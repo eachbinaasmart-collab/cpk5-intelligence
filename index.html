@@ -1,63 +1,47 @@
-
 <!doctype html>
-<html lang="fr">
-<head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>CPK5 Intelligence — V1</title>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CPK5 Intelligence</title>
 <style>
-:root{font-family:Inter,system-ui,Arial;color:#172033;background:#f4f6fa}
-body{margin:0}.wrap{max-width:1180px;margin:auto;padding:22px}
-header{background:#111d35;color:white;padding:24px;border-radius:16px;margin-bottom:18px}
-h1{margin:0 0 6px;font-size:26px}.muted{color:#68758b}.white-muted{color:#c4ccda}
-.panel{background:white;border:1px solid #e2e7ef;border-radius:14px;padding:18px;margin:14px 0}
-textarea{width:100%;min-height:330px;box-sizing:border-box;font:13px ui-monospace,monospace;padding:12px;border:1px solid #cbd4e1;border-radius:9px}
+:root{font-family:Inter,system-ui,Arial;color:#172033;background:#f4f6fa}*{box-sizing:border-box}
+body{margin:0}.wrap{max-width:1180px;margin:auto;padding:20px}header{background:#111d35;color:white;padding:24px;border-radius:16px}
+h1{margin:0 0 6px}.muted{color:#68758b}.panel{background:white;border:1px solid #e2e7ef;border-radius:14px;padding:18px;margin:14px 0}
+textarea{width:100%;min-height:360px;font:13px ui-monospace,monospace;padding:12px;border:1px solid #cbd4e1;border-radius:9px}
 button{background:#155eef;color:white;border:0;border-radius:9px;padding:12px 18px;font-weight:700;cursor:pointer}
 button:disabled{opacity:.5}.stats{display:flex;gap:12px;flex-wrap:wrap}.stat{background:#f2f5fa;padding:12px 16px;border-radius:10px;min-width:120px}
-table{border-collapse:collapse;width:100%;font-size:14px}th,td{text-align:left;padding:11px;border-bottom:1px solid #e8ecf2}th{background:#f7f9fc}
-.pill{padding:4px 8px;border-radius:20px;background:#edf2ff;font-size:12px}.err{color:#b42318;white-space:pre-wrap}
+table{border-collapse:collapse;width:100%;font-size:14px}th,td{text-align:left;padding:10px;border-bottom:1px solid #e8ecf2}th{background:#f7f9fc}
+.err{color:#b42318;white-space:pre-wrap}.notice{background:#fff8e6;padding:12px;border-radius:8px;margin:10px 0}
 @media(max-width:700px){.wrap{padding:12px}table{font-size:12px}th,td{padding:7px}}
-</style></head>
-<body><div class="wrap">
-<header><h1>CPK5 Intelligence</h1><div class="white-muted">Analyse P5 · Comparaison marché · Maroc + France</div></header>
-<div class="panel">
-<h2>1. Importer une course</h2>
-<p class="muted">Modifiez les données JSON ci-dessous. Les notes sportives sont des scores de 0 à 100. Les cotes sont facultatives.</p>
-<textarea id="payload"></textarea>
-<p><button id="run">Calculer l'analyse CPK5</button> <span id="status" class="muted"></span></p>
-<div class="muted">V1 : saisie/import JSON. Connexion SOREC/PMU automatique à activer après validation des accès et formats.</div>
-</div>
-<div class="panel" id="output" style="display:none">
-<h2>2. Résultat de l'analyse</h2><div id="meta" class="stats"></div><p id="notice" class="muted"></p>
+</style></head><body><div class="wrap">
+<header><h1>CPK5 Intelligence</h1><div>Analyse P5 · Comparaison marché · Maroc + France</div></header>
+<section class="panel"><h2>1. Importer une course</h2>
+<p class="muted">Saisis ou colle les données JSON. Notes sportives de 0 à 100. Pour le calcul marché, renseigne les cotes gagnantes décimales de tous les partants.</p>
+<textarea id="payload"></textarea><p><button id="run">Calculer l'analyse CPK5</button> <span id="status" class="muted"></span></p>
+<div class="muted">V1 : import JSON manuel. Les connecteurs SOREC/PMU automatiques ne sont pas encore activés.</div></section>
+<section class="panel" id="output" hidden><h2>2. Résultats</h2><div id="meta" class="stats"></div><p id="notice" class="muted"></p>
 <div style="overflow-x:auto"><table><thead><tr><th>Rang</th><th>N°</th><th>Cheval</th><th>P5 modèle</th><th>P5 marché</th><th>CPK5</th><th>Lecture</th></tr></thead><tbody id="rows"></tbody></table></div>
-</div>
-<div class="panel"><h2>3. Méthode et limites</h2>
-<p>Le P5 modèle est une estimation issue d'une simulation probabiliste des classements. Les coefficients sont provisoires et doivent être calibrés sur des résultats historiques.</p>
-<p>Lorsque seules les cotes gagnantes sont fournies, la P5 marché est un proxy statistique et non une cote de place. Ne pas interpréter un CPK5 élevé comme une garantie de résultat.</p></div>
+<div id="caveats" class="notice"></div></section>
+<section class="panel"><h2>3. Historique local</h2><button id="history">Actualiser l'historique</button><ul id="historyList"></ul></section>
+<section class="panel"><h2>Méthode et limites</h2><p>Le P5 modèle utilise un score sportif pondéré puis une simulation Monte-Carlo de type Plackett–Luce. Les cotes ne sont pas injectées dans ce score. La P5 marché est calculée séparément à partir des probabilités gagnantes implicites : c'est un proxy, pas une cote de placé.</p><p>Les poids et paramètres sont expérimentaux et doivent être calibrés sur un historique de courses et résultats vérifiés avant toute décision de pari.</p></section>
 </div>
 <script>
-const example={race_name:"Course test — 8 partants",country:"FR",discipline:"plat",simulations:12000,runners:[
-{number:1,name:"CHEVAL 1",odds:4.5,form:82,consistency:75,distance_fit:80,jockey_top5:78,trainer_top5:70,class_fit:76},
-{number:2,name:"CHEVAL 2",odds:7.0,form:72,consistency:80,distance_fit:75,jockey_top5:70,trainer_top5:74,class_fit:70},
-{number:3,name:"CHEVAL 3",odds:12,form:65,consistency:62,distance_fit:80,jockey_top5:68,trainer_top5:65,class_fit:70},
-{number:4,name:"CHEVAL 4",odds:3.2,form:88,consistency:84,distance_fit:82,jockey_top5:85,trainer_top5:80,class_fit:85},
-{number:5,name:"CHEVAL 5",odds:18,form:58,consistency:66,distance_fit:70,jockey_top5:62,trainer_top5:60,class_fit:62},
-{number:6,name:"CHEVAL 6",odds:9.5,form:70,consistency:72,distance_fit:68,jockey_top5:75,trainer_top5:69,class_fit:72},
-{number:7,name:"CHEVAL 7",odds:25,form:55,consistency:58,distance_fit:64,jockey_top5:60,trainer_top5:62,class_fit:58},
-{number:8,name:"CHEVAL 8",odds:14,form:67,consistency:70,distance_fit:74,jockey_top5:66,trainer_top5:72,class_fit:68}]};
-document.getElementById('payload').value=JSON.stringify(example,null,2);
-document.getElementById('run').onclick=async()=>{
- const status=document.getElementById('status'), btn=document.getElementById('run');
- btn.disabled=true;status.textContent='Calcul en cours…';
- try{
-  const data=JSON.parse(document.getElementById('payload').value);
-  const res=await fetch('/api/analyze',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
-  const out=await res.json(); if(!res.ok||out.error) throw new Error(out.detail||out.error||'Erreur API');
-  document.getElementById('output').style.display='block';
-  document.getElementById('meta').innerHTML=`<div class="stat"><b>${out.runners_count}</b><br><small>Partants</small></div><div class="stat"><b>${out.simulations.toLocaleString('fr-FR')}</b><br><small>Simulations</small></div><div class="stat"><b>${out.country}</b><br><small>Origine</small></div>`;
-  document.getElementById('notice').textContent=out.method+' — Marché : '+out.market_method+(out.missing_fields.length?' — Valeurs par défaut utilisées : '+out.missing_fields.join(', '):'');
-  document.getElementById('rows').innerHTML=out.results.map((r,i)=>`<tr><td>${i+1}</td><td>${r.number}</td><td><b>${r.name}</b></td><td>${r.p5_model.toFixed(1)}%</td><td>${r.p5_market===null?'—':r.p5_market.toFixed(1)+'%'}</td><td>${r.cpk5===null?'—':r.cpk5.toFixed(2)}</td><td><span class="pill">${r.reading}</span></td></tr>`).join('');
-  status.textContent='Analyse terminée';
- }catch(e){status.innerHTML='<span class="err">'+e.message+'</span>'}
- finally{btn.disabled=false}
-};
+const sample={race_name:"Course test — 8 partants",country:"FR",discipline:"plat",simulations:20000,runners:[
+{number:1,name:"CHEVAL 1",odds:4.5,form:82,consistency:75,distance_fit:80,jockey_top5:78,trainer_top5:70,class_fit:76,reliability:75,group1:50},
+{number:2,name:"CHEVAL 2",odds:7,form:72,consistency:80,distance_fit:75,jockey_top5:70,trainer_top5:74,class_fit:70,reliability:80,group1:50},
+{number:3,name:"CHEVAL 3",odds:12,form:65,consistency:62,distance_fit:80,jockey_top5:68,trainer_top5:65,class_fit:70,reliability:62,group1:50},
+{number:4,name:"CHEVAL 4",odds:3.2,form:88,consistency:84,distance_fit:82,jockey_top5:85,trainer_top5:80,class_fit:85,reliability:85,group1:50},
+{number:5,name:"CHEVAL 5",odds:18,form:58,consistency:66,distance_fit:70,jockey_top5:62,trainer_top5:60,class_fit:62,reliability:65,group1:50},
+{number:6,name:"CHEVAL 6",odds:9.5,form:70,consistency:72,distance_fit:68,jockey_top5:75,trainer_top5:69,class_fit:72,reliability:72,group1:50},
+{number:7,name:"CHEVAL 7",odds:25,form:55,consistency:58,distance_fit:64,jockey_top5:60,trainer_top5:62,class_fit:58,reliability:58,group1:50},
+{number:8,name:"CHEVAL 8",odds:14,form:67,consistency:70,distance_fit:74,jockey_top5:66,trainer_top5:72,class_fit:68,reliability:70,group1:50}]};
+document.getElementById('payload').value=JSON.stringify(sample,null,2);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+document.getElementById('run').onclick=async()=>{const b=document.getElementById('run'),s=document.getElementById('status');b.disabled=true;s.textContent='Calcul…';
+try{const data=JSON.parse(document.getElementById('payload').value);const res=await fetch('/api/analyze',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});const out=await res.json();if(!res.ok)throw Error(out.detail||'Erreur API');
+document.getElementById('output').hidden=false;
+document.getElementById('meta').innerHTML=`<div class="stat"><b>${out.runners_count}</b><br>Partants</div><div class="stat"><b>${out.simulations.toLocaleString('fr-FR')}</b><br>Simulations</div><div class="stat"><b>${esc(out.country)}</b><br>Origine</div>`;
+document.getElementById('notice').textContent=out.method+' — '+out.market_method;
+document.getElementById('rows').innerHTML=out.results.map((r,i)=>`<tr><td>${i+1}</td><td>${r.number}</td><td><b>${esc(r.name)}</b></td><td>${r.p5_model.toFixed(1)}%</td><td>${r.p5_market===null?'—':r.p5_market.toFixed(1)+'%'}</td><td>${r.cpk5===null?'—':r.cpk5.toFixed(2)}</td><td>${esc(r.reading)}</td></tr>`).join('');
+document.getElementById('caveats').innerHTML=out.caveats.map(esc).join('<br>');s.textContent='Analyse enregistrée (ID '+out.analysis_id+')';
+}catch(e){s.innerHTML='<span class="err">'+esc(e.message)+'</span>'}finally{b.disabled=false}};
+document.getElementById('history').onclick=async()=>{const r=await fetch('/api/history');const d=await r.json();document.getElementById('historyList').innerHTML=d.items.map(x=>`<li>#${x.id} — ${esc(x.race_name)} — ${esc(x.created_at)}</li>`).join('')||'<li>Aucune analyse.</li>'};
 </script></body></html>
