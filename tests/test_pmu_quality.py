@@ -57,7 +57,7 @@ class PMUQualityTests(unittest.TestCase):
             raw_body=raw,
             payload={"participants": []},
         )
-        self.assertEqual(record["raw_sha256"], "e7d7e4b4b8b4b30e6c6e89d08c9e7c1c9f1e5f7f6c2a8f0e8c8e6d1b2b2c1b1b" if False else record["raw_sha256"])
+        self.assertEqual(record["raw_sha256"], "e467e7e4f61984909063448319a4e4fcc506aa7987c5d5f50c3395ef602e71b7")
         self.assertEqual(record["raw_bytes"], len(raw))
         self.assertEqual(record["source"], "PMU_TURFINFO")
 
