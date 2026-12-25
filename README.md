@@ -28,9 +28,9 @@ Ouvrir http://127.0.0.1:8000 ; documentation API : http://127.0.0.1:8000/docs.
 La branche `feat/pmu-ingestion-phase2` ajoute deux routes en lecture seule :
 
 - `GET /api/pmu/programme/YYYY-MM-DD`
-- `GET /api/pmu/participants/YYYY-MM-DD/R1/C1` (remplacer réunion/course)
+- `GET /api/pmu/participants/YYYY-MM-DD/R1/C1` (remplacer réunion/course)\n- `GET /api/pmu/snapshot/programme/YYYY-MM-DD`\n- `GET /api/pmu/snapshot/participants/YYYY-MM-DD/R1/C1`
 
-Les réponses PMU brutes sont renvoyées sans mapping métier prématuré. Cette première intégration ne persiste pas encore les données, ne lance pas de collecte planifiée et ne prétend pas fournir un historique complet. Elle utilise des endpoints exposés par le site PMU, susceptibles d'évoluer et non garantis comme API publique stable. Prévoir contrôle des conditions d'utilisation, limitation de fréquence, surveillance des changements de schéma et validation de complétude avant entraînement du modèle.
+Les routes `snapshot` renvoient le payload PMU accompagné de sa provenance calculée à la réception : URL source, horodatage UTC, statut HTTP, type de contenu, taille et SHA-256 des octets exacts, ainsi que SHA-256 du JSON canonisé. Les routes historiques restent compatibles et renvoient le payload brut. Cette provenance est calculée à la volée : les snapshots ne sont pas encore archivés durablement, aucune collecte planifiée n'est active et aucun historique complet n'est revendiqué. Elle utilise des endpoints exposés par le site PMU, susceptibles d'évoluer et non garantis comme API publique stable. Prévoir contrôle des conditions d'utilisation, limitation de fréquence, surveillance des changements de schéma et validation de complétude avant entraînement du modèle.
 
 **Périmètre source : PMU uniquement** pour le trot et le galop. SOREC est exclu.
 
