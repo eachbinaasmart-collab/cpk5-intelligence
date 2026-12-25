@@ -11,6 +11,7 @@ Application web FastAPI pour estimer les probabilités P5, comparer un proxy de 
 - Historisation SQLite locale et endpoint `GET /api/history`.
 - Health check `GET /api/health`.
 - Blueprint Render (`render.yaml`).
+- Routes PMU Turfinfo en lecture seule : programme journalier et participants par course (Phase 2 initiale).
 
 ## Lancer localement
 ```bash
@@ -21,6 +22,17 @@ pip install -r requirements.txt
 uvicorn app.main:app --reload
 ```
 Ouvrir http://127.0.0.1:8000 ; documentation API : http://127.0.0.1:8000/docs.
+
+## Collecte PMU — Phase 2 initiale
+
+La branche `feat/pmu-ingestion-phase2` ajoute deux routes en lecture seule :
+
+- `GET /api/pmu/programme/YYYY-MM-DD`
+- `GET /api/pmu/participants/YYYY-MM-DD/R1/C1` (remplacer réunion/course)
+
+Les réponses PMU brutes sont renvoyées sans mapping métier prématuré. Cette première intégration ne persiste pas encore les données, ne lance pas de collecte planifiée et ne prétend pas fournir un historique complet. Elle utilise des endpoints exposés par le site PMU, susceptibles d'évoluer et non garantis comme API publique stable. Prévoir contrôle des conditions d'utilisation, limitation de fréquence, surveillance des changements de schéma et validation de complétude avant entraînement du modèle.
+
+**Périmètre source : PMU uniquement** pour le trot et le galop. SOREC est exclu.
 
 ## Déploiement Render
 1. Envoyer les fichiers de cette archive à la racine du dépôt GitHub.
@@ -34,7 +46,7 @@ Le Blueprint utilise le plan gratuit et SQLite dans `/tmp` : l’historique est 
 Chaque note est un score entre 0 et 100 : `class_fit`, `form`, `consistency`, `distance_fit`, `jockey_top5`, `trainer_top5`, `reliability`, `group1`. Les champs omis valent 50 (neutre) : ne pas confondre cette valeur par défaut avec une donnée mesurée.
 
 ## Limites importantes
-- Aucun connecteur SOREC ou PMU n'est activé.
+- La collecte PMU est exposée en lecture seule; l'ingestion planifiée et la persistance PMU restent à réaliser.
 - La P5 marché issue des seules cotes gagnantes est un proxy statistique, pas une probabilité de placé officielle.
 - Le moteur n'est pas encore calibré hors échantillon sur un historique réel; les poids sont provisoires.
 - Le modèle ne gère pas encore explicitement les règles spécifiques de trot (disqualification, départ volté/autostart, ferrure) ou les particularités détaillées du galop.
