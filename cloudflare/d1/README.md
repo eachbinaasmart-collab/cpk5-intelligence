@@ -1,0 +1,52 @@
+# Archive PMU CPK5 — Cloudflare D1 (option gratuite)
+
+Ce composant fournit un stockage durable pour les snapshots PMU bruts et leur provenance. Il est séparé de l'application FastAPI : aucun déploiement ni compte Cloudflare n'est créé automatiquement par ce dépôt.
+
+## Périmètre
+
+- Données PMU uniquement.
+- Snapshots de programme, participants et résultats officiels.
+- Conservation de l'URL source, horodatage, statut HTTP, type de contenu et SHA-256.
+- Déduplication par URL + instant de collecte + empreinte brute.
+- API protégée par un secret Bearer.
+- Aucun endpoint de pari ni aucune écriture vers PMU.
+
+## Limites gratuites officielles vérifiées le 26/12/2026
+
+La page officielle Cloudflare indique, sur Workers Free :
+- D1 : 5 Go de stockage total, 5 millions de lignes lues par jour et 100 000 lignes écrites par jour.
+- Workers : 100 000 requêtes par jour.
+- D1 est disponible sur Workers Free et Workers Paid.
+
+Sources : https://developers.cloudflare.com/workers/platform/pricing/
+
+Le projet doit rester sur Workers Free. Ne pas activer Workers Paid, un plan payant, ni un service nécessitant un moyen de paiement. Les limites gratuites sont susceptibles d'évoluer.
+
+## Mise en place (à faire dans le compte Cloudflare du propriétaire)
+
+1. Créer un compte Cloudflare et ouvrir **Workers & Pages**.
+2. Créer une base D1 nommée `cpk5-pmu-archive`.
+3. Copier son identifiant dans `wrangler.toml` à la place de `REPLACE_WITH_CLOUDFLARE_D1_DATABASE_ID`.
+4. Depuis un terminal avec Wrangler installé, exécuter :
+   `npx wrangler d1 migrations apply cpk5-pmu-archive --remote`
+5. Créer un Worker depuis ce dossier avec Wrangler et déployer :
+   `npx wrangler deploy`
+6. Définir un secret fort :
+   `npx wrangler secret put INGEST_TOKEN`
+7. Copier l'URL `workers.dev` du Worker et configurer dans GitHub → Settings → Secrets and variables → Actions :
+   - `CPK5_ARCHIVE_URL` = URL Worker, sans slash final ;
+   - `CPK5_ARCHIVE_TOKEN` = même secret que `INGEST_TOKEN`.
+
+Ne jamais écrire le token dans le dépôt, le code, les issues ou les journaux.
+
+## API
+
+- `GET /health` : état du Worker et test D1.
+- `POST /v1/snapshots` : insère un snapshot PMU validé.
+- `GET /v1/snapshots?date=YYYY-MM-DD&type=participants&include_payload=1` : lecture authentifiée, limite de 100 lignes.
+
+La route POST accepte uniquement les sources `online.turfinfo.api.pmu.fr`, les trois types `programme`, `participants`, `result`, une réponse HTTP 200 et des empreintes SHA-256 valides. Taille maximale du payload : 5 Mo.
+
+## État
+
+Le schéma SQL et le Worker sont préparés dans le dépôt. Le stockage n'est **pas activé** tant que le propriétaire n'a pas créé D1, déployé le Worker et configuré les deux secrets GitHub. Les artefacts GitHub de l'audit restent la seule conservation temporaire tant que cette étape n'est pas faite.
