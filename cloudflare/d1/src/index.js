@@ -31,8 +31,9 @@ async function authorized(request, env) {
 }
 
 function validDate(value) {
-  return typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value)
-    && !Number.isNaN(Date.parse(value));
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const parsed = new Date(`${value}T00:00:00Z`);
+  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
 }
 
 export default {
@@ -139,7 +140,10 @@ export default {
         conditions.push("race = ?");
         values.push(Number(race));
       }
-      const limit = Math.min(100, Math.max(1, Number(url.searchParams.get("limit") || 50)));
+      const requestedLimit = Number.parseInt(url.searchParams.get("limit") || "50", 10);
+      const limit = Number.isFinite(requestedLimit)
+        ? Math.min(100, Math.max(1, requestedLimit))
+        : 50;
       const includePayload = url.searchParams.get("include_payload") === "1";
       const columns = includePayload ? "*" :
         "snapshot_id, schema_version, snapshot_type, race_date, meeting, race, fetched_at, source_url, http_status, content_type, raw_sha256, payload_sha256, created_at";
