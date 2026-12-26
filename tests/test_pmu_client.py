@@ -6,8 +6,8 @@ from urllib.error import URLError
 
 from app import pmu_client
 from app.pmu_client import (
-    PMUError, _date_token, get_participants, get_programme,
-    get_participants_snapshot, get_programme_snapshot,
+    PMUError, _date_token, get_participants, get_programme, get_course_result,
+    get_participants_snapshot, get_programme_snapshot, get_course_result_snapshot,
 )
 
 
@@ -45,6 +45,21 @@ class PMUClientTests(unittest.TestCase):
         mocked.return_value = response_for(b'{"participants":[]}')
         self.assertEqual(get_participants("2026-12-25", 1, 5), {"participants": []})
         self.assertIn("/R1/C5/participants?", mocked.call_args.args[0].full_url)
+
+    @patch("app.pmu_client.urlopen")
+    def test_course_result_path(self, mocked):
+        payload = {"arriveeDefinitive": True, "ordreArrivee": [[3], [1]]}
+        mocked.return_value = response_for(json.dumps(payload).encode())
+        self.assertEqual(get_course_result("2026-12-25", 1, 5), payload)
+        self.assertIn("/R1/C5?", mocked.call_args.args[0].full_url)
+        self.assertNotIn("/participants", mocked.call_args.args[0].full_url)
+
+    @patch("app.pmu_client.urlopen")
+    def test_course_result_snapshot(self, mocked):
+        mocked.return_value = response_for(b'{"arriveeDefinitive":true}')
+        result = get_course_result_snapshot("2026-12-25", 1, 5)
+        self.assertTrue(result["payload"]["arriveeDefinitive"])
+        self.assertIn("/R1/C5?", result["provenance"]["source_url"])
 
     def test_invalid_meeting_or_race(self):
         for meeting, race in ((0, 1), (100, 1), (1, 0), (1, 100)):
