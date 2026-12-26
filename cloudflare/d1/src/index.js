@@ -87,8 +87,8 @@ export default {
         const result = await env.DB.prepare(
           `INSERT OR IGNORE INTO pmu_snapshots
           (snapshot_id, snapshot_type, race_date, meeting, race, fetched_at,
-           source_url, http_status, content_type, raw_sha256, payload_sha256, payload_json)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+           source_url, http_status, content_type, raw_bytes, raw_sha256, payload_sha256, payload_json)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
         ).bind(
           snapshotId,
           body.snapshot_type,
