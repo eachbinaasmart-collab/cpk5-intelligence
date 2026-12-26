@@ -1,0 +1,162 @@
+const encoder = new TextEncoder();
+
+function json(data, status = 200) {
+  return Response.json(data, {
+    status,
+    headers: { "Cache-Control": "no-store" },
+  });
+}
+
+function isSha256(value) {
+  return typeof value === "string" && /^[a-f0-9]{64}$/i.test(value);
+}
+
+async function digest(value) {
+  return new Uint8Array(await crypto.subtle.digest("SHA-256", encoder.encode(value)));
+}
+
+async function constantTimeEqual(left, right) {
+  const a = await digest(left);
+  const b = await digest(right);
+  let mismatch = 0;
+  for (let i = 0; i < a.length; i += 1) mismatch |= a[i] ^ b[i];
+  return mismatch === 0;
+}
+
+async function authorized(request, env) {
+  const configured = env.INGEST_TOKEN;
+  const supplied = (request.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
+  if (!configured || !supplied) return false;
+  return constantTimeEqual(configured, supplied);
+}
+
+function validDate(value) {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const parsed = new Date(`${value}T00:00:00Z`);
+  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
+}
+
+export default {
+  async fetch(request, env) {
+    const url = new URL(request.url);
+
+    if (request.method === "GET" && url.pathname === "/health") {
+      try {
+        await env.DB.prepare("SELECT 1 AS ok").first();
+        return json({ status: "ok", service: "cpk5-pmu-archive" });
+      } catch {
+        return json({ status: "unavailable", service: "cpk5-pmu-archive" }, 503);
+      }
+    }
+
+    if (!(await authorized(request, env))) {
+      return json({ error: "unauthorized" }, 401);
+    }
+
+    if (request.method === "POST" && url.pathname === "/v1/snapshots") {
+      let body;
+      try {
+        body = await request.json();
+      } catch {
+        return json({ error: "invalid_json" }, 400);
+      }
+
+      const provenance = body?.provenance;
+      const payload = body?.payload;
+      const allowedTypes = ["programme", "participants", "result"];
+      if (!allowedTypes.includes(body?.snapshot_type)
+        || !validDate(body?.race_date)
+        || typeof provenance?.source_url !== "string"
+        || !provenance.source_url.startsWith("https://online.turfinfo.api.pmu.fr/rest/client/")
+        || typeof provenance?.fetched_at !== "string"
+        || provenance.http_status !== 200
+        || !isSha256(provenance.raw_sha256)
+        || !isSha256(provenance.payload_sha256)
+        || !Number.isInteger(provenance.raw_bytes) || provenance.raw_bytes < 0
+        || !payload || typeof payload !== "object") {
+        return json({ error: "invalid_snapshot" }, 422);
+      }
+
+      const payloadJson = JSON.stringify(payload);
+      if (encoder.encode(payloadJson).length > 1_900_000) {
+        return json({ error: "payload_too_large", max_bytes: 1900000 }, 413);
+      }
+
+      const snapshotId = crypto.randomUUID();
+      try {
+        const result = await env.DB.prepare(
+          `INSERT OR IGNORE INTO pmu_snapshots
+          (snapshot_id, snapshot_type, race_date, meeting, race, fetched_at,
+           source_url, http_status, content_type, raw_bytes, raw_sha256, payload_sha256, payload_json)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        ).bind(
+          snapshotId,
+          body.snapshot_type,
+          body.race_date,
+          Number.isInteger(body.meeting) ? body.meeting : null,
+          Number.isInteger(body.race) ? body.race : null,
+          provenance.fetched_at,
+          provenance.source_url,
+          provenance.http_status,
+          String(provenance.content_type || "application/json"),
+          provenance.raw_bytes,
+          provenance.raw_sha256,
+          provenance.payload_sha256,
+          payloadJson,
+        ).run();
+
+        return json({
+          status: "stored",
+          inserted: (result.meta?.changes || 0) === 1,
+          snapshot_id: snapshotId,
+        }, 201);
+      } catch {
+        return json({ error: "database_write_failed" }, 503);
+      }
+    }
+
+    if (request.method === "GET" && url.pathname === "/v1/snapshots") {
+      const conditions = [];
+      const values = [];
+      const raceDate = url.searchParams.get("date");
+      const snapshotType = url.searchParams.get("type");
+      const meeting = url.searchParams.get("meeting");
+      const race = url.searchParams.get("race");
+      if (raceDate) {
+        if (!validDate(raceDate)) return json({ error: "invalid_date" }, 422);
+        conditions.push("race_date = ?");
+        values.push(raceDate);
+      }
+      if (snapshotType) {
+        if (!["programme", "participants", "result"].includes(snapshotType)) {
+          return json({ error: "invalid_type" }, 422);
+        }
+        conditions.push("snapshot_type = ?");
+        values.push(snapshotType);
+      }
+      if (meeting && /^\d+$/.test(meeting)) {
+        conditions.push("meeting = ?");
+        values.push(Number(meeting));
+      }
+      if (race && /^\d+$/.test(race)) {
+        conditions.push("race = ?");
+        values.push(Number(race));
+      }
+      const requestedLimit = Number.parseInt(url.searchParams.get("limit") || "50", 10);
+      const limit = Number.isFinite(requestedLimit)
+        ? Math.min(100, Math.max(1, requestedLimit))
+        : 50;
+      const includePayload = url.searchParams.get("include_payload") === "1";
+      const columns = includePayload ? "*" :
+        "snapshot_id, schema_version, snapshot_type, race_date, meeting, race, fetched_at, source_url, http_status, content_type, raw_bytes, raw_sha256, payload_sha256, created_at";
+      const where = conditions.length ? `WHERE ${conditions.join(" AND ")}` : "";
+      const statement = env.DB.prepare(
+        `SELECT ${columns} FROM pmu_snapshots ${where} ORDER BY fetched_at DESC LIMIT ?`
+      ).bind(...values, limit);
+      const result = await statement.all();
+      return json({ results: result.results || [], count: result.results?.length || 0 });
+    }
+
+    return json({ error: "not_found" }, 404);
+  },
+};
