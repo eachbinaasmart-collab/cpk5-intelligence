@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 from collections import Counter
 import re
 import sys
@@ -26,6 +27,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from app.pmu_quality import audit_participants, provenance_record
+from app.pmu_archive import PMUArchiveError, archive_snapshot
 
 BASE_URL = "https://online.turfinfo.api.pmu.fr/rest/client/61"
 USER_AGENT = "CPK5-Intelligence/1.0 (PMU read-only audit)"
@@ -260,6 +262,14 @@ def run_audit(
         raw_body=raw,
         payload=programme,
     )
+    snapshots: list[dict[str, Any]] = [{
+        "snapshot_type": "programme",
+        "race_date": race_date,
+        "meeting": None,
+        "race": None,
+        "provenance": programme_provenance,
+        "payload": programme,
+    }]
 
     selected: dict[str, dict[str, Any]] = {}
     for meeting in extract_meetings(programme):
@@ -299,6 +309,14 @@ def run_audit(
             raw_body=body,
             payload=payload,
         )
+        snapshots.append({
+            "snapshot_type": "participants",
+            "race_date": race_date,
+            "meeting": meeting_number,
+            "race": race_number,
+            "provenance": provenance,
+            "payload": payload,
+        })
         checks.append({
             "category": category,
             "meeting": meeting_number,
@@ -345,28 +363,48 @@ def run_audit(
             )
             result_url = _url(f"programme/{history_token}/R{meeting_number}/C{race_number}")
             result_payload, result_body, result_http, result_type = _get_json(result_url, opener)
+            participants_provenance = provenance_record(
+                source_url=participants_url,
+                fetched_at=datetime.now(timezone.utc).isoformat(),
+                http_status=participants_http,
+                content_type=participants_type,
+                raw_body=participants_body,
+                payload=participants_payload,
+            )
+            result_provenance = provenance_record(
+                source_url=result_url,
+                fetched_at=datetime.now(timezone.utc).isoformat(),
+                http_status=result_http,
+                content_type=result_type,
+                raw_body=result_body,
+                payload=result_payload,
+            )
+            snapshots.extend([
+                {
+                    "snapshot_type": "participants",
+                    "race_date": historical_date,
+                    "meeting": meeting_number,
+                    "race": race_number,
+                    "provenance": participants_provenance,
+                    "payload": participants_payload,
+                },
+                {
+                    "snapshot_type": "result",
+                    "race_date": historical_date,
+                    "meeting": meeting_number,
+                    "race": race_number,
+                    "provenance": result_provenance,
+                    "payload": result_payload,
+                },
+            ])
             history_checks.append({
                 "category": category,
                 "meeting": meeting_number,
                 "race": race_number,
                 "race_name": item["course"].get("libelle"),
                 "arrival_audit": audit_official_result(participants_payload, result_payload),
-                "participants_provenance": provenance_record(
-                    source_url=participants_url,
-                    fetched_at=datetime.now(timezone.utc).isoformat(),
-                    http_status=participants_http,
-                    content_type=participants_type,
-                    raw_body=participants_body,
-                    payload=participants_payload,
-                ),
-                "result_provenance": provenance_record(
-                    source_url=result_url,
-                    fetched_at=datetime.now(timezone.utc).isoformat(),
-                    http_status=result_http,
-                    content_type=result_type,
-                    raw_body=result_body,
-                    payload=result_payload,
-                ),
+                "participants_provenance": participants_provenance,
+                "result_provenance": result_provenance,
             })
         if not history_checks:
             history_error = "Aucune course historique classifiable pour la date précédente."
@@ -395,6 +433,7 @@ def run_audit(
         "historical_date": historical_date,
         "historical_checks": history_checks,
         "historical_error": history_error,
+        "snapshots": snapshots,
         "limitations": [
             "Les catégories absentes du programme du jour ne peuvent pas être validées ce jour-là.",
             "L'audit vérifie la disponibilité et la structure, pas l'exactitude sportive de chaque champ.",
@@ -419,8 +458,38 @@ def main() -> int:
     output = Path(args.output)
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
+
+    archive_url = os.getenv("CPK5_ARCHIVE_URL", "").strip()
+    archive_token = os.getenv("CPK5_ARCHIVE_TOKEN", "").strip()
+    archive_summary: dict[str, Any] = {"status": "disabled", "snapshots": 0}
+    if archive_url and archive_token:
+        stored = 0
+        duplicates = 0
+        archive_errors: list[str] = []
+        for snapshot in result["snapshots"]:
+            try:
+                archived = archive_snapshot(
+                    snapshot, archive_url=archive_url, token=archive_token
+                )
+                if archived.get("inserted"):
+                    stored += 1
+                else:
+                    duplicates += 1
+            except PMUArchiveError as exc:
+                archive_errors.append(str(exc))
+        archive_summary = {
+            "status": "WARN" if archive_errors else "PASS",
+            "stored": stored,
+            "duplicates": duplicates,
+            "errors": archive_errors,
+        }
+        if archive_errors:
+            result["status"] = "WARN"
+            output.write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
+
     print(json.dumps({
         "status": result["status"],
+        "archive": archive_summary,
         "race_date": result["race_date"],
         "categories_checked": result["categories_checked"],
         "categories_not_present_today": result["categories_not_present_today"],
