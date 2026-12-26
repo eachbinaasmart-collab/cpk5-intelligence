@@ -130,17 +130,34 @@ def audit_official_result(participants_payload: Any, result_payload: Any) -> dic
 
     starters: set[int] = set()
     non_starters: set[int] = set()
-    for runner in participants:
-        if not isinstance(runner, dict) or runner.get("numPmu") in (None, ""):
+    participant_numbers: list[int] = []
+    unknown_status_numbers: list[Any] = []
+    missing_number_count = 0
+    for index, runner in enumerate(participants):
+        if not isinstance(runner, dict):
+            unknown_status_numbers.append(f"index:{index}")
             continue
-        try:
-            number = int(runner["numPmu"])
-        except (TypeError, ValueError):
-            continue
-        if runner.get("statut") == "PARTANT":
+        raw_number = runner.get("numPmu")
+        if raw_number in (None, ""):
+            missing_number_count += 1
+            number: int | None = None
+        else:
+            try:
+                number = int(raw_number)
+                participant_numbers.append(number)
+            except (TypeError, ValueError):
+                missing_number_count += 1
+                number = None
+        status_value = runner.get("statut")
+        if status_value == "PARTANT" and number is not None:
             starters.add(number)
-        elif runner.get("statut") == "NON_PARTANT":
+        elif status_value == "NON_PARTANT" and number is not None:
             non_starters.add(number)
+        else:
+            unknown_status_numbers.append(number if number is not None else f"index:{index}")
+    duplicate_participant_numbers = sorted({
+        number for number in participant_numbers if participant_numbers.count(number) > 1
+    })
 
     arrival_numbers = _arrival_numbers(result_payload.get("ordreArrivee"))
     incidents = result_payload.get("incidents")
@@ -176,7 +193,11 @@ def audit_official_result(participants_payload: Any, result_payload: Any) -> dic
         or result_payload.get("isArriveeDefinitive") is True
     )
     result_status = str(result_payload.get("statut") or "")
-    is_complete = definitive and not missing and not unknown and not duplicates and bool(starters)
+    is_complete = (
+        definitive and not missing and not unknown and not duplicates and bool(starters)
+        and not unknown_status_numbers and not missing_number_count
+        and not duplicate_participant_numbers
+    )
     if is_complete:
         status = "PASS"
     else:
@@ -192,6 +213,12 @@ def audit_official_result(participants_payload: Any, result_payload: Any) -> dic
         reasons.append("Numéros dupliqués entre arrivée et incidents.")
     if not starters:
         reasons.append("Aucun partant PMU identifié.")
+    if unknown_status_numbers:
+        reasons.append("Statut PMU inconnu pour un ou plusieurs participants.")
+    if missing_number_count:
+        reasons.append("Numéro PMU absent ou invalide.")
+    if duplicate_participant_numbers:
+        reasons.append("Numéros PMU dupliqués dans les participants.")
     return {
         "status": status,
         "result_status": result_status,
@@ -199,6 +226,9 @@ def audit_official_result(participants_payload: Any, result_payload: Any) -> dic
         "participants_count": len(participants),
         "starters_count": len(starters),
         "non_starters_count": len(non_starters),
+        "unknown_status_numbers": unknown_status_numbers,
+        "missing_number_count": missing_number_count,
+        "duplicate_participant_numbers": duplicate_participant_numbers,
         "arrivals_count": len(arrival_set),
         "incident_starters_count": len(incident_numbers),
         "incident_type_counts": dict(sorted(incident_type_counts.items())),
