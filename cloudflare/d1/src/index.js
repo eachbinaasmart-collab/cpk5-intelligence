@@ -77,8 +77,8 @@ export default {
       }
 
       const payloadJson = JSON.stringify(payload);
-      if (encoder.encode(payloadJson).length > 5_000_000) {
-        return json({ error: "payload_too_large", max_bytes: 5000000 }, 413);
+      if (encoder.encode(payloadJson).length > 1_900_000) {
+        return json({ error: "payload_too_large", max_bytes: 1900000 }, 413);
       }
 
       const snapshotId = crypto.randomUUID();
