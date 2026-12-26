@@ -80,9 +80,25 @@ def get_participants(race_date: str, meeting: int, race: int) -> Any:
     return _get_json(_participants_path(race_date, meeting, race))
 
 
+def _course_path(race_date: str, meeting: int, race: int) -> str:
+    if meeting < 1 or meeting > 99 or race < 1 or race > 99:
+        raise ValueError("Numéro de réunion ou de course invalide.")
+    return f"programme/{_date_token(race_date)}/R{meeting}/C{race}"
+
+
+def get_course_result(race_date: str, meeting: int, race: int) -> Any:
+    """Retourne l'arrivée officielle PMU et les incidents de la course."""
+    return _get_json(_course_path(race_date, meeting, race))
+
+
 def get_programme_snapshot(race_date: str) -> dict[str, Any]:
     return _get_snapshot(f"programme/{_date_token(race_date)}")
 
 
 def get_participants_snapshot(race_date: str, meeting: int, race: int) -> dict[str, Any]:
     return _get_snapshot(_participants_path(race_date, meeting, race))
+
+
+def get_course_result_snapshot(race_date: str, meeting: int, race: int) -> dict[str, Any]:
+    """Retourne le résultat officiel avec la provenance de la réponse PMU."""
+    return _get_snapshot(_course_path(race_date, meeting, race))
