@@ -38,6 +38,10 @@ Les routes `snapshot` renvoient le payload PMU accompagné de sa provenance calc
 
 **Périmètre source : PMU uniquement** pour le trot et le galop. SOREC est exclu.
 
+## Archivage PMU durable (option gratuite, activation manuelle)
+
+Un Worker Cloudflare + D1 est préparé dans `cloudflare/d1/` pour conserver les snapshots bruts PMU et leurs empreintes. L'audit GitHub Actions sait envoyer les snapshots lorsque les secrets `CPK5_ARCHIVE_URL` et `CPK5_ARCHIVE_TOKEN` sont configurés. Sans ces secrets, l'archivage reste désactivé et seul l'artefact temporaire de 14 jours est conservé. Voir [le guide D1](cloudflare/d1/README.md).
+
 ## Déploiement Render
 1. Envoyer les fichiers de cette archive à la racine du dépôt GitHub.
 2. Dans Render, choisir **New > Blueprint** et sélectionner le dépôt.
