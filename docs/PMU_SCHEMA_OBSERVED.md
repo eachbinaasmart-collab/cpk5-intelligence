@@ -107,3 +107,29 @@ La propriété `musique` est une chaîne compacte de résultats récents. Il fau
 - Le programme du 25/12/2026 fournit un exemple trot et un exemple obstacle, mais aucun exemple de plat dans les réunions observées.
 - La disponibilité historique complète des performances et des arrivées reste à vérifier.
 - Aucune base durable, planification automatique ou collecte en production n'est activée à ce stade.
+
+## 6. Résultat officiel de course — ressource `/R{n}/C{n}`
+
+Observation directe du 25/12/2026 sur les courses PMU R1C1, R1C2 et R2C1. L'endpoint de course, sans suffixe `/participants`, expose les éléments nécessaires à la réconciliation des partants :
+
+| Champ | Sens observé | Traitement CPK5 |
+|---|---|---|
+| `arriveeDefinitive` / `isArriveeDefinitive` | Booléen de définitivité | Bloquer l'éligibilité si faux ou absent |
+| `statut` | Ex. `ARRIVEE_DEFINITIVE_COMPLETE` | Conserver le statut source |
+| `ordreArrivee` | Groupes de numéros PMU par rang, ex. `[[12],[7],[11]]` | Aplatir en conservant les ex æquo |
+| `incidents[]` | Incidents associés à `numeroParticipants[]` | Classer les non-partants, disqualifiés, tombés, etc. |
+| `categorieStatut` | Catégorie d'état de course | Conserver pour audit |
+
+Le payload de course contient aussi un tableau `participants` qui peut être vide dans cette ressource. Il faut donc continuer à utiliser `/participants` comme référence pour identifier les partants, puis croiser avec le résultat de `/R{n}/C{n}`.
+
+### Règle de réconciliation
+
+Pour un résultat définitif, chaque numéro ayant le statut PMU `PARTANT` doit apparaître soit dans `ordreArrivee`, soit dans un incident autre que `NON_PARTANT`. Les numéros `NON_PARTANT` ne font pas partie du dénominateur des partants. Les doublons, numéros inconnus et partants non couverts doivent être signalés séparément. Un résultat incomplet ou non définitif n'est pas éligible au backtest.
+
+### Exemples observés le 25/12/2026
+
+- R1C1 attelé : 13 partants = 8 classés + 5 disqualifiés.
+- R1C2 monté : 13 partants = 8 classés + 5 disqualifiés ; 1 non-partant exclu.
+- R2C1 obstacle : 6 partants = 5 classés + 1 tombé.
+
+Ces exemples valident la structure sur trois courses observées, pas l'exhaustivité historique de PMU.
