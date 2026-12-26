@@ -18,7 +18,7 @@ La page officielle Cloudflare indique, sur Workers Free :
 - Workers : 100 000 requêtes par jour.
 - D1 est disponible sur Workers Free et Workers Paid.
 
-Sources : https://developers.cloudflare.com/workers/platform/pricing/
+Sources : https://developers.cloudflare.com/workers/platform/pricing/ et https://developers.cloudflare.com/d1/platform/limits/
 
 Le projet doit rester sur Workers Free. Ne pas activer Workers Paid, un plan payant, ni un service nécessitant un moyen de paiement. Les limites gratuites sont susceptibles d'évoluer.
 
@@ -45,7 +45,7 @@ Ne jamais écrire le token dans le dépôt, le code, les issues ou les journaux.
 - `POST /v1/snapshots` : insère un snapshot PMU validé.
 - `GET /v1/snapshots?date=YYYY-MM-DD&type=participants&include_payload=1` : lecture authentifiée, limite de 100 lignes.
 
-La route POST accepte uniquement les sources `online.turfinfo.api.pmu.fr`, les trois types `programme`, `participants`, `result`, une réponse HTTP 200 et des empreintes SHA-256 valides. Taille maximale du payload : 5 Mo.
+La route POST accepte uniquement les sources `online.turfinfo.api.pmu.fr`, les trois types `programme`, `participants`, `result`, une réponse HTTP 200 et des empreintes SHA-256 valides. Taille maximale du payload acceptée par le Worker : 1,9 Mo, sous la limite D1 officielle de 2 000 000 octets par ligne.
 
 ## État
 
