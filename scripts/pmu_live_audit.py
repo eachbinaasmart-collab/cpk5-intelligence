@@ -12,7 +12,7 @@ import argparse
 import json
 import re
 import sys
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Callable
 from urllib.error import HTTPError, URLError
@@ -95,6 +95,32 @@ def _url(path: str) -> str:
     return f"{BASE_URL}/{path}?{urlencode({'specialisation': 'INTERNET'})}"
 
 
+def audit_arrival_completeness(payload: Any) -> dict[str, Any]:
+    participants = payload.get("participants") if isinstance(payload, dict) else None
+    if not isinstance(participants, list) or not participants:
+        return {"status": "WARN", "participants_count": 0, "starters_count": 0,
+                "arrivals_count": 0, "missing_arrivals_count": 0,
+                "reason": "Liste historique de participants absente ou vide."}
+    starters = [
+        runner for runner in participants
+        if isinstance(runner, dict) and runner.get("statut") != "NON_PARTANT"
+    ]
+    arrivals = [
+        runner for runner in starters
+        if runner.get("ordreArrivee") not in (None, "")
+    ]
+    missing = len(starters) - len(arrivals)
+    return {
+        "status": "PASS" if starters and missing == 0 else "WARN",
+        "participants_count": len(participants),
+        "starters_count": len(starters),
+        "arrivals_count": len(arrivals),
+        "missing_arrivals_count": missing,
+        "reason": None if missing == 0 and starters else
+            "Ordre d'arrivée absent pour tout ou partie des partants; course non éligible au backtest.",
+    }
+
+
 def run_audit(
     race_date: str,
     *,
@@ -161,12 +187,66 @@ def run_audit(
             "provenance": provenance,
         })
 
+    # Contrôle séparé des résultats de la veille : l'ordre d'arrivée est
+    # vérifié avant de considérer une course comme candidate au backtest.
+    historical_date = (datetime.strptime(race_date, "%Y-%m-%d") - timedelta(days=1)).date().isoformat()
+    history_checks: list[dict[str, Any]] = []
+    history_error = None
+    try:
+        history_token = date_token(historical_date)
+        history_url = _url(f"programme/{history_token}")
+        history_programme, history_raw, history_status, history_type = _get_json(history_url, opener)
+        history_selected: dict[str, dict[str, Any]] = {}
+        for meeting in extract_meetings(history_programme):
+            if not isinstance(meeting, dict):
+                continue
+            meeting_number = meeting.get("numOfficiel")
+            courses = meeting.get("courses")
+            if not isinstance(courses, list):
+                continue
+            for course in courses:
+                if not isinstance(course, dict):
+                    continue
+                category = classify_course(course)
+                race_number = course.get("numOrdre") or course.get("numCourse")
+                if category != "unknown" and category not in history_selected and meeting_number and race_number:
+                    history_selected[category] = {
+                        "meeting": int(meeting_number), "race": int(race_number), "course": course
+                    }
+        for category, item in history_selected.items():
+            meeting_number, race_number = item["meeting"], item["race"]
+            participants_url = _url(
+                f"programme/{history_token}/R{meeting_number}/C{race_number}/participants"
+            )
+            payload, body, http_status, response_type = _get_json(participants_url, opener)
+            history_checks.append({
+                "category": category,
+                "meeting": meeting_number,
+                "race": race_number,
+                "race_name": item["course"].get("libelle"),
+                "arrival_audit": audit_arrival_completeness(payload),
+                "provenance": provenance_record(
+                    source_url=participants_url,
+                    fetched_at=datetime.now(timezone.utc).isoformat(),
+                    http_status=http_status,
+                    content_type=response_type,
+                    raw_body=body,
+                    payload=payload,
+                ),
+            })
+        if not history_checks:
+            history_error = "Aucune course historique classifiable pour la date précédente."
+    except (RuntimeError, ValueError) as exc:
+        history_error = str(exc)
+
     categories_expected = ["trot_attele", "trot_monte", "plat", "obstacle"]
     missing = [category for category in categories_expected if category not in selected]
     failed = any(check["quality"]["status"] == "FAIL" for check in checks)
-    status_value = "FAIL" if failed or not checks else ("WARN" if missing or any(
-        check["quality"]["status"] == "WARN" for check in checks
-    ) else "PASS")
+    current_warning = missing or any(check["quality"]["status"] == "WARN" for check in checks)
+    history_warning = history_error is not None or any(
+        check["arrival_audit"]["status"] != "PASS" for check in history_checks
+    )
+    status_value = "FAIL" if failed or not checks else ("WARN" if current_warning or history_warning else "PASS")
 
     return {
         "audit_version": "1.0",
@@ -178,6 +258,9 @@ def run_audit(
         "categories_checked": sorted(selected),
         "categories_not_present_today": missing,
         "checks": checks,
+        "historical_date": historical_date,
+        "historical_checks": history_checks,
+        "historical_error": history_error,
         "limitations": [
             "Les catégories absentes du programme du jour ne peuvent pas être validées ce jour-là.",
             "L'audit vérifie la disponibilité et la structure, pas l'exactitude sportive de chaque champ.",
@@ -207,6 +290,17 @@ def main() -> int:
         "race_date": result["race_date"],
         "categories_checked": result["categories_checked"],
         "categories_not_present_today": result["categories_not_present_today"],
+        "historical_date": result["historical_date"],
+        "historical_error": result["historical_error"],
+        "historical_checks": [
+            {
+                "category": check["category"],
+                "meeting": check["meeting"],
+                "race": check["race"],
+                **check["arrival_audit"],
+            }
+            for check in result["historical_checks"]
+        ],
         "checks": [
             {
                 "category": check["category"],
