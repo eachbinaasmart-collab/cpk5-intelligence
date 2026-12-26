@@ -9,6 +9,7 @@ CREATE TABLE IF NOT EXISTS pmu_snapshots (
     source_url TEXT NOT NULL,
     http_status INTEGER NOT NULL,
     content_type TEXT NOT NULL,
+    raw_bytes INTEGER NOT NULL,
     raw_sha256 TEXT NOT NULL,
     payload_sha256 TEXT NOT NULL,
     payload_json TEXT NOT NULL,
