@@ -19,6 +19,11 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
+# Ensure the repository root is importable when this file is run as a script.
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
 from app.pmu_quality import audit_participants, provenance_record
 
 BASE_URL = "https://online.turfinfo.api.pmu.fr/rest/client/61"
