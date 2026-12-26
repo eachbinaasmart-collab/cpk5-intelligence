@@ -2,7 +2,7 @@ import json
 import unittest
 from unittest.mock import Mock
 
-from scripts.pmu_live_audit import classify_course, date_token, extract_meetings, run_audit
+from scripts.pmu_live_audit import audit_arrival_completeness, classify_course, date_token, extract_meetings, run_audit
 
 
 class PMULiveAuditTests(unittest.TestCase):
@@ -23,6 +23,26 @@ class PMULiveAuditTests(unittest.TestCase):
         self.assertEqual(extract_meetings({"programme": {"reunions": meetings}}), meetings)
         self.assertEqual(extract_meetings({"reunions": meetings}), meetings)
         self.assertEqual(extract_meetings([]), [])
+
+    def test_historical_arrivals_require_complete_order_for_backtest(self):
+        payload = {"participants": [
+            {"statut": "PARTANT", "ordreArrivee": 1},
+            {"statut": "PARTANT", "ordreArrivee": 2},
+            {"statut": "NON_PARTANT", "ordreArrivee": None},
+        ]}
+        result = audit_arrival_completeness(payload)
+        self.assertEqual(result["status"], "PASS")
+        self.assertEqual(result["starters_count"], 2)
+        self.assertEqual(result["arrivals_count"], 2)
+
+    def test_incomplete_historical_arrivals_are_warning(self):
+        payload = {"participants": [
+            {"statut": "PARTANT", "ordreArrivee": 1},
+            {"statut": "PARTANT", "ordreArrivee": None},
+        ]}
+        result = audit_arrival_completeness(payload)
+        self.assertEqual(result["status"], "WARN")
+        self.assertEqual(result["missing_arrivals_count"], 1)
 
     def test_run_audit_selects_one_race_per_available_category(self):
         programme = {
