@@ -1,0 +1,53 @@
+name: PMU live read-only audit
+
+on:
+  workflow_dispatch:
+    inputs:
+      race_date:
+        description: "Date YYYY-MM-DD (laisser vide pour aujourd'hui)"
+        required: false
+        type: string
+  schedule:
+    - cron: "15 8 * * *"
+  push:
+    branches: [main, "feat/**"]
+    paths:
+      - "scripts/pmu_live_audit.py"
+      - "app/pmu_quality.py"
+      - "tests/test_pmu_live_audit.py"
+      - ".github/workflows/pmu-live-audit.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Run deterministic tests
+        run: |
+          python -m compileall -q app scripts tests
+          python -m unittest discover -s tests -v
+      - name: Run read-only PMU live audit
+        env:
+          RACE_DATE: ${{ inputs.race_date }}
+        run: |
+          if [ -n "$RACE_DATE" ]; then
+            python scripts/pmu_live_audit.py --date "$RACE_DATE" --output artifacts/pmu_live_audit.json
+          else
+            python scripts/pmu_live_audit.py --output artifacts/pmu_live_audit.json
+          fi
+      - name: Upload audit report (temporary evidence)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pmu-live-audit-${{ github.run_id }}
+          path: artifacts/pmu_live_audit.json
+          if-no-files-found: warn
+          retention-days: 14
