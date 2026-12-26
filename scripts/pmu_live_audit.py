@@ -207,6 +207,19 @@ def main() -> int:
         "race_date": result["race_date"],
         "categories_checked": result["categories_checked"],
         "categories_not_present_today": result["categories_not_present_today"],
+        "checks": [
+            {
+                "category": check["category"],
+                "meeting": check["meeting"],
+                "race": check["race"],
+                "quality_status": check["quality"]["status"],
+                "participants_count": check["quality"]["participants_count"],
+                "partants_count": check["quality"]["partants_count"],
+                "non_partants_count": check["quality"]["non_partants_count"],
+                "issues": check["quality"]["issues"],
+            }
+            for check in result["checks"]
+        ],
         "output": str(output),
     }, ensure_ascii=False))
     return 1 if result["status"] == "FAIL" else 0
