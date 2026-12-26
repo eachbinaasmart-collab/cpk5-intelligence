@@ -41,7 +41,7 @@ Créer une couche de normalisation prudente entre les réponses PMU brutes et le
 
 ## Stockage PMU — état observé au 26/12/2026
 
-Le workflow d'audit du commit de Phase 2 a retourné `archive.status=PASS`, avec 11 snapshots stockés, 0 doublon et 0 erreur. La lecture authentifiée directe de ces lignes depuis D1 reste à effectuer ; le statut d'écriture ne vaut pas preuve de lecture et de réconciliation.
+Le workflow d'audit du commit de Phase 2 a retourné `archive.status=PASS`, avec 11 snapshots stockés, 0 doublon et 0 erreur. Ce résultat confirme l'écriture, mais ne prouve pas à lui seul la lecture. La présente PR ajoute une vérification GET authentifiée, strictement en lecture seule, qui compare les empreintes `payload_sha256` des snapshots attendus aux lignes renvoyées par D1. Le statut de lecture n'est considéré `PASS` que si toutes les empreintes attendues sont retrouvées.
 
 ## Tests
 
