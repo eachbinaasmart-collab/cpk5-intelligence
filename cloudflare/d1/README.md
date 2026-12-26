@@ -26,7 +26,7 @@ Le projet doit rester sur Workers Free. Ne pas activer Workers Paid, un plan pay
 
 1. Créer un compte Cloudflare et ouvrir **Workers & Pages**.
 2. Créer une base D1 nommée `cpk5-pmu-archive`.
-3. Copier son identifiant dans `wrangler.toml` à la place de `REPLACE_WITH_CLOUDFLARE_D1_DATABASE_ID`.
+3. L'identifiant de la base `cpk5-pmu-archive` est maintenant renseigné dans `wrangler.toml`.
 4. Depuis un terminal avec Wrangler installé, se placer dans `cloudflare/d1/`, puis exécuter :
    `npx wrangler d1 migrations apply cpk5-pmu-archive --remote`
 5. Toujours depuis `cloudflare/d1/`, déployer le Worker :
@@ -49,4 +49,4 @@ La route POST accepte uniquement les sources `online.turfinfo.api.pmu.fr`, les t
 
 ## État
 
-Le schéma SQL et le Worker sont préparés dans le dépôt. Le stockage n'est **pas activé** tant que le propriétaire n'a pas créé D1, déployé le Worker et configuré les deux secrets GitHub. Les artefacts GitHub de l'audit restent la seule conservation temporaire tant que cette étape n'est pas faite.
+La base D1 `cpk5-pmu-archive` a été créée par le propriétaire et son identifiant est renseigné dans `wrangler.toml`. Le schéma SQL et le Worker sont préparés dans le dépôt. Le stockage n'est **pas encore opérationnel** : il reste à appliquer la migration, déployer le Worker et configurer les secrets GitHub. Les artefacts GitHub de l'audit restent la seule conservation temporaire tant que ces étapes ne sont pas terminées.
