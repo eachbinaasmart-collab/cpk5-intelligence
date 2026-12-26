@@ -43,6 +43,7 @@ class PMULiveAuditTests(unittest.TestCase):
         result = audit_arrival_completeness(payload)
         self.assertEqual(result["status"], "WARN")
         self.assertEqual(result["missing_arrivals_count"], 1)
+        self.assertEqual(result["missing_status_counts"], {"PARTANT": 1})
 
     def test_run_audit_selects_one_race_per_available_category(self):
         programme = {
