@@ -11,8 +11,11 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
+from app.pmu_routes import router as pmu_router
+
 
 app = FastAPI(title="CPK5 Intelligence", version="1.0.0")
+app.include_router(pmu_router)
 
 DB_PATH = os.getenv("CPK5_DB_PATH", "/tmp/cpk5.sqlite3")
 ROOT = Path(__file__).resolve().parent.parent

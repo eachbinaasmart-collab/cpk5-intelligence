@@ -16,7 +16,7 @@ table{border-collapse:collapse;width:100%;font-size:14px}th,td{text-align:left;p
 <section class="panel"><h2>1. Importer une course</h2>
 <p class="muted">Saisis ou colle les données JSON. Notes sportives de 0 à 100. Pour le calcul marché, renseigne les cotes gagnantes décimales de tous les partants.</p>
 <textarea id="payload"></textarea><p><button id="run">Calculer l'analyse CPK5</button> <span id="status" class="muted"></span></p>
-<div class="muted">V1 : import JSON manuel. Les connecteurs SOREC/PMU automatiques ne sont pas encore activés.</div></section>
+<div class="muted">Phase 2 initiale : endpoints PMU en lecture seule disponibles via /docs. L'import des partants dans l'analyse reste manuel à ce stade. Source prévue : PMU uniquement.</div></section>
 <section class="panel" id="output" hidden><h2>2. Résultats</h2><div id="meta" class="stats"></div><p id="notice" class="muted"></p>
 <div style="overflow-x:auto"><table><thead><tr><th>Rang</th><th>N°</th><th>Cheval</th><th>P5 modèle</th><th>P5 marché</th><th>CPK5</th><th>Lecture</th></tr></thead><tbody id="rows"></tbody></table></div>
 <div id="caveats" class="notice"></div></section>
