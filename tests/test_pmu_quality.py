@@ -41,9 +41,16 @@ class PMUQualityTests(unittest.TestCase):
         self.assertEqual(result["status"], "WARN")
         self.assertIn("ODDS_MISSING", [x["code"] for x in result["issues"]])
 
-    def test_missing_required_field_fails(self):
+    def test_missing_musique_is_warning_not_identity_failure(self):
         runner = self._runner(1)
         del runner["musique"]
+        result = audit_participants({"participants": [runner]})
+        self.assertEqual(result["status"], "WARN")
+        self.assertIn("HISTORY_MISSING", [x["code"] for x in result["issues"]])
+
+    def test_missing_identity_field_fails(self):
+        runner = self._runner(1)
+        del runner["nom"]
         result = audit_participants({"participants": [runner]})
         self.assertEqual(result["status"], "FAIL")
 
