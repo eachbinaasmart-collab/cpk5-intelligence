@@ -44,3 +44,20 @@ Le rapport conserve l'URL, le statut HTTP, le type de contenu, l'horodatage UTC,
 3. L'artefact de 14 jours ne remplace pas une base persistante. Le stockage durable doit être choisi et testé sur une offre gratuite sans carte bancaire avant activation.
 4. Les arrivées historiques et leur complétude ne sont pas validées par ce workflow. Aucun backtest ni calibrage P5 ne doit être déclaré fiable avant un audit distinct des résultats officiels.
 5. La P5 marché calculée à partir des cotes gagnantes reste un proxy, pas une probabilité officielle de placé.
+
+## Premier échantillon en direct — 26/12/2026
+
+Le runner GitHub Actions a bien reçu le programme du jour et les fiches participants des quatre catégories :
+
+| Catégorie | Course échantillonnée | Fiches reçues |
+|---|---:|---:|
+| Trot monté | R1C1 | 12 |
+| Trot attelé | R1C2 | 12 |
+| Galop plat | R2C1 | 6 |
+| Galop obstacle | R6C1 | 11 |
+
+Les comptes reçus sont cohérents avec les déclarations du programme sur cet échantillon. Aucun doublon de numéro ou d'identifiant n'a été signalé. Les rapports directs étaient absents sur les fiches de cet instant de collecte : ils restent donc indisponibles pour le calcul P5 marché à cette heure. Deux fiches de la course de plat ne comportaient pas de musique.
+
+La musique absente ne doit pas faire échouer l'identification ou l'ingestion d'un partant : ce champ est désormais un avertissement de complétude historique, pas un champ d'identité obligatoire. Les rapports absents restent eux aussi des avertissements, sans valeur de cote inventée.
+
+Cet échantillon valide l'accès réseau et la lecture des quatre familles de course à la date indiquée. Il ne valide ni la complétude des historiques, ni les arrivées, ni la calibration du modèle.
