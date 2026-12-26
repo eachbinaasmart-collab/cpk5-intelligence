@@ -61,7 +61,12 @@ class PMULiveAuditTests(unittest.TestCase):
             "musique": "1a", "nombreCourses": 1, "nombreVictoires": 1,
             "nombrePlaces": 1, "dernierRapportDirect": {"rapport": 2.0},
         }]}
-        responses = [json.dumps(programme).encode(), json.dumps(participant).encode(), json.dumps(participant).encode()]
+        responses = [
+            json.dumps(programme).encode(),
+            json.dumps(participant).encode(),
+            json.dumps(participant).encode(),
+            json.dumps({"programme": {"reunions": []}}).encode(),
+        ]
 
         def fake_open(_request, timeout):
             raw = responses.pop(0)
