@@ -128,20 +128,19 @@ def audit_official_result(participants_payload: Any, result_payload: Any) -> dic
     if not isinstance(result_payload, dict):
         result_payload = {}
 
-    starters = {
-        int(runner["numPmu"])
-        for runner in participants
-        if isinstance(runner, dict)
-        and runner.get("statut") == "PARTANT"
-        and runner.get("numPmu") not in (None, "")
-    }
-    non_starters = {
-        int(runner["numPmu"])
-        for runner in participants
-        if isinstance(runner, dict)
-        and runner.get("statut") == "NON_PARTANT"
-        and runner.get("numPmu") not in (None, "")
-    }
+    starters: set[int] = set()
+    non_starters: set[int] = set()
+    for runner in participants:
+        if not isinstance(runner, dict) or runner.get("numPmu") in (None, ""):
+            continue
+        try:
+            number = int(runner["numPmu"])
+        except (TypeError, ValueError):
+            continue
+        if runner.get("statut") == "PARTANT":
+            starters.add(number)
+        elif runner.get("statut") == "NON_PARTANT":
+            non_starters.add(number)
 
     arrival_numbers = _arrival_numbers(result_payload.get("ordreArrivee"))
     incidents = result_payload.get("incidents")
