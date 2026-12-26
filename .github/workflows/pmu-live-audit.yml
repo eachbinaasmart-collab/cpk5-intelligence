@@ -1,8 +1,12 @@
-name: PMU live read-only audit
+name: PMU live audit
 
 on:
   workflow_dispatch:
     inputs:
+      archive:
+        description: "Écrire et vérifier dans D1 (main uniquement)"
+        type: boolean
+        default: false
       race_date:
         description: "Date YYYY-MM-DD (laisser vide pour aujourd'hui)"
         required: false
@@ -31,17 +35,20 @@ jobs:
         run: |
           python -m compileall -q app scripts tests
           python -m unittest discover -s tests -v
-      - name: Run read-only PMU live audit
+      - name: Audit PMU sans écriture
+        if: github.event_name != 'schedule' && !inputs.archive
         env:
           RACE_DATE: ${{ inputs.race_date }}
-          CPK5_ARCHIVE_URL: ${{ secrets.CPK5_ARCHIVE_URL }}
-          CPK5_ARCHIVE_TOKEN: ${{ secrets.CPK5_ARCHIVE_TOKEN }}
+        run: python scripts/pmu_live_audit.py ${RACE_DATE:+--date "$RACE_DATE"}
+      - name: Audit et archivage D1
+        if: github.event_name == 'schedule' || inputs.archive
+        env:
+          RACE_DATE: ${{ inputs.race_date }}
+          CPK5_ARCHIVE_URL: ${{ github.ref == 'refs/heads/main' && secrets.CPK5_ARCHIVE_URL || '' }}
+          CPK5_ARCHIVE_TOKEN: ${{ github.ref == 'refs/heads/main' && secrets.CPK5_ARCHIVE_TOKEN || '' }}
         run: |
-          if [ -n "$RACE_DATE" ]; then
-            python scripts/pmu_live_audit.py --date "$RACE_DATE" --output artifacts/pmu_live_audit.json
-          else
-            python scripts/pmu_live_audit.py --output artifacts/pmu_live_audit.json
-          fi
+          test "$GITHUB_REF" = refs/heads/main
+          python scripts/pmu_live_audit.py --archive ${RACE_DATE:+--date "$RACE_DATE"}
       - name: Upload audit report (temporary evidence)
         if: always()
         uses: actions/upload-artifact@v4

@@ -105,11 +105,12 @@ export default {
           payloadJson,
         ).run();
 
-        return json({
-          status: "stored",
-          inserted: (result.meta?.changes || 0) === 1,
-          snapshot_id: snapshotId,
-        }, 201);
+        const inserted = result.meta?.changes === 1;
+        const saved = inserted ? { snapshot_id: snapshotId } : await env.DB.prepare(
+          "SELECT snapshot_id FROM pmu_snapshots WHERE source_url = ? AND fetched_at = ? AND raw_sha256 = ?"
+        ).bind(provenance.source_url, provenance.fetched_at, provenance.raw_sha256).first();
+        if (!saved?.snapshot_id) return json({ error: "snapshot_not_found" }, 503);
+        return json({ status: "stored", inserted, snapshot_id: saved.snapshot_id }, inserted ? 201 : 200);
       } catch {
         return json({ error: "database_write_failed" }, 503);
       }
@@ -141,6 +142,17 @@ export default {
       if (race && /^\d+$/.test(race)) {
         conditions.push("race = ?");
         values.push(Number(race));
+      }
+      const fingerprint = url.searchParams.get("payload_sha256");
+      if (fingerprint !== null) {
+        if (!isSha256(fingerprint)) return json({ error: "invalid_hash" }, 422);
+        conditions.push("payload_sha256 = ?");
+        values.push(fingerprint);
+      }
+      const fetched = url.searchParams.get("fetched_at");
+      if (fetched !== null) {
+        conditions.push("fetched_at = ?");
+        values.push(fetched);
       }
       const requestedLimit = Number.parseInt(url.searchParams.get("limit") || "50", 10);
       const limit = Number.isFinite(requestedLimit)
