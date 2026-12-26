@@ -34,6 +34,8 @@ jobs:
       - name: Run read-only PMU live audit
         env:
           RACE_DATE: ${{ inputs.race_date }}
+          CPK5_ARCHIVE_URL: ${{ secrets.CPK5_ARCHIVE_URL }}
+          CPK5_ARCHIVE_TOKEN: ${{ secrets.CPK5_ARCHIVE_TOKEN }}
         run: |
           if [ -n "$RACE_DATE" ]; then
             python scripts/pmu_live_audit.py --date "$RACE_DATE" --output artifacts/pmu_live_audit.json
