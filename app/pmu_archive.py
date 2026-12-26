@@ -1,4 +1,4 @@
-""""Client optionnel d'archivage durable vers le Worker Cloudflare D1 CPK5."""
+"""Client optionnel d'archivage durable vers le Worker Cloudflare D1 CPK5."""
 from __future__ import annotations
 
 import json
