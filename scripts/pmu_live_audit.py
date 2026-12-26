@@ -1,0 +1,211 @@
+"""Audit PMU en lecture seule des disciplines présentes dans le programme du jour.
+
+Usage:
+  python scripts/pmu_live_audit.py --date 2026-12-26 --output artifacts/pmu_live_audit.json
+
+Le script ne modifie aucune donnée PMU. Il conserve dans le rapport les empreintes
+cryptographiques des réponses reçues; l'archivage durable est assuré séparément.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import sys
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any, Callable
+from urllib.error import HTTPError, URLError
+from urllib.parse import urlencode
+from urllib.request import Request, urlopen
+
+from app.pmu_quality import audit_participants, provenance_record
+
+BASE_URL = "https://online.turfinfo.api.pmu.fr/rest/client/61"
+USER_AGENT = "CPK5-Intelligence/1.0 (PMU read-only audit)"
+TIMEOUT_SECONDS = 20
+MAX_RESPONSE_BYTES = 8_000_000
+
+
+def date_token(value: str) -> str:
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", value):
+        raise ValueError("Date attendue au format YYYY-MM-DD.")
+    parsed = datetime.strptime(value, "%Y-%m-%d")
+    if parsed.strftime("%Y-%m-%d") != value:
+        raise ValueError("Date attendue au format YYYY-MM-DD.")
+    return parsed.strftime("%d%m%Y")
+
+
+def classify_course(course: dict[str, Any]) -> str:
+    text = " ".join(
+        str(course.get(key) or "")
+        for key in ("discipline", "specialite", "libelle")
+    ).upper()
+    if "TROT_MONTE" in text or "MONTE" in text:
+        return "trot_monte"
+    if "TROT_ATTELE" in text or "ATTELE" in text:
+        return "trot_attele"
+    if "OBSTACLE" in text or any(token in text for token in ("STEEPLE", "HAIE", "CROSS")):
+        return "obstacle"
+    if "PLAT" in text or "GALOP" in text:
+        return "plat"
+    return "unknown"
+
+
+def extract_meetings(payload: Any) -> list[dict[str, Any]]:
+    if not isinstance(payload, dict):
+        return []
+    root = payload.get("programme", payload)
+    if not isinstance(root, dict):
+        return []
+    meetings = root.get("reunions")
+    return meetings if isinstance(meetings, list) else []
+
+
+def _get_json(url: str, opener: Callable[..., Any]) -> tuple[Any, bytes, int, str]:
+    request = Request(url, headers={
+        "Accept": "application/json",
+        "User-Agent": USER_AGENT,
+    })
+    try:
+        with opener(request, timeout=TIMEOUT_SECONDS) as response:
+            status = response.status
+            content_type = response.headers.get("Content-Type", "")
+            if status != 200:
+                raise RuntimeError(f"PMU HTTP {status}: {url}")
+            raw = response.read(MAX_RESPONSE_BYTES + 1)
+            if len(raw) > MAX_RESPONSE_BYTES:
+                raise RuntimeError("Réponse PMU supérieure à 8 Mo.")
+            payload = json.loads(raw.decode("utf-8"))
+            return payload, raw, status, content_type
+    except HTTPError as exc:
+        raise RuntimeError(f"PMU HTTP {exc.code}: {url}") from exc
+    except (URLError, TimeoutError) as exc:
+        raise RuntimeError(f"PMU inaccessible: {exc}") from exc
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise RuntimeError("Réponse PMU non JSON ou encodage inattendu.") from exc
+
+
+def _url(path: str) -> str:
+    return f"{BASE_URL}/{path}?{urlencode({'specialisation': 'INTERNET'})}"
+
+
+def run_audit(
+    race_date: str,
+    *,
+    opener: Callable[..., Any] = urlopen,
+) -> dict[str, Any]:
+    token = date_token(race_date)
+    fetched_at = datetime.now(timezone.utc).isoformat()
+    programme_url = _url(f"programme/{token}")
+    programme, raw, status, content_type = _get_json(programme_url, opener)
+    programme_provenance = provenance_record(
+        source_url=programme_url,
+        fetched_at=fetched_at,
+        http_status=status,
+        content_type=content_type,
+        raw_body=raw,
+        payload=programme,
+    )
+
+    selected: dict[str, dict[str, Any]] = {}
+    for meeting in extract_meetings(programme):
+        if not isinstance(meeting, dict):
+            continue
+        meeting_number = meeting.get("numOfficiel")
+        courses = meeting.get("courses")
+        if not isinstance(courses, list):
+            continue
+        for course in courses:
+            if not isinstance(course, dict):
+                continue
+            category = classify_course(course)
+            race_number = course.get("numOrdre") or course.get("numCourse")
+            if category != "unknown" and category not in selected and meeting_number and race_number:
+                selected[category] = {
+                    "meeting": int(meeting_number),
+                    "race": int(race_number),
+                    "course": course,
+                }
+
+    checks: list[dict[str, Any]] = []
+    for category, item in selected.items():
+        meeting_number = item["meeting"]
+        race_number = item["race"]
+        participants_url = _url(
+            f"programme/{token}/R{meeting_number}/C{race_number}/participants"
+        )
+        payload, body, http_status, response_type = _get_json(participants_url, opener)
+        declared = item["course"].get("nombreDeclaresPartants")
+        quality = audit_participants(payload, declared_count=declared if isinstance(declared, int) else None)
+        provenance = provenance_record(
+            source_url=participants_url,
+            fetched_at=datetime.now(timezone.utc).isoformat(),
+            http_status=http_status,
+            content_type=response_type,
+            raw_body=body,
+            payload=payload,
+        )
+        checks.append({
+            "category": category,
+            "meeting": meeting_number,
+            "race": race_number,
+            "race_name": item["course"].get("libelle"),
+            "declared_count": declared,
+            "quality": quality,
+            "provenance": provenance,
+        })
+
+    categories_expected = ["trot_attele", "trot_monte", "plat", "obstacle"]
+    missing = [category for category in categories_expected if category not in selected]
+    failed = any(check["quality"]["status"] == "FAIL" for check in checks)
+    status_value = "FAIL" if failed or not checks else ("WARN" if missing or any(
+        check["quality"]["status"] == "WARN" for check in checks
+    ) else "PASS")
+
+    return {
+        "audit_version": "1.0",
+        "source": "PMU_TURFINFO",
+        "race_date": race_date,
+        "collected_at": datetime.now(timezone.utc).isoformat(),
+        "status": status_value,
+        "programme_provenance": programme_provenance,
+        "categories_checked": sorted(selected),
+        "categories_not_present_today": missing,
+        "checks": checks,
+        "limitations": [
+            "Les catégories absentes du programme du jour ne peuvent pas être validées ce jour-là.",
+            "L'audit vérifie la disponibilité et la structure, pas l'exactitude sportive de chaque champ.",
+            "Les endpoints Turfinfo ne constituent pas une API développeur contractuellement garantie.",
+            "Le rapport local/artefact GitHub n'est pas un stockage durable de production.",
+        ],
+    }
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Audit PMU Turfinfo en lecture seule.")
+    parser.add_argument("--date", default=datetime.now().astimezone().date().isoformat())
+    parser.add_argument("--output", default="artifacts/pmu_live_audit.json")
+    args = parser.parse_args()
+
+    try:
+        result = run_audit(args.date)
+    except (ValueError, RuntimeError) as exc:
+        print(f"ÉCHEC AUDIT PMU: {exc}", file=sys.stderr)
+        return 1
+
+    output = Path(args.output)
+    output.parent.mkdir(parents=True, exist_ok=True)
+    output.write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
+    print(json.dumps({
+        "status": result["status"],
+        "race_date": result["race_date"],
+        "categories_checked": result["categories_checked"],
+        "categories_not_present_today": result["categories_not_present_today"],
+        "output": str(output),
+    }, ensure_ascii=False))
+    return 1 if result["status"] == "FAIL" else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
