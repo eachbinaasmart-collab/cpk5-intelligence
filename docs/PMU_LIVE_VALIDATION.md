@@ -29,6 +29,8 @@ Le workflow `.github/workflows/pmu-live-audit.yml` se déclenche :
 
 Le rapport JSON est conservé comme artefact GitHub pendant 14 jours. Il s'agit d'une preuve temporaire, pas d'un stockage durable. Aucun service payant, aucune carte bancaire et aucun secret PMU ne sont requis.
 
+Le contrôle récupère également le programme de la veille et vérifie, pour une course échantillon par discipline présente, la complétude du champ `ordreArrivee`. Une course avec un ordre d'arrivée absent pour certains partants reste exclue du backtest et est marquée `WARN`.
+
 ## Interprétation
 
 - `PASS` : les courses détectées et contrôlées ont passé les contrôles qualité.
@@ -44,6 +46,7 @@ Le rapport conserve l'URL, le statut HTTP, le type de contenu, l'horodatage UTC,
 3. L'artefact de 14 jours ne remplace pas une base persistante. Le stockage durable doit être choisi et testé sur une offre gratuite sans carte bancaire avant activation.
 4. Les arrivées historiques et leur complétude ne sont pas validées par ce workflow. Aucun backtest ni calibrage P5 ne doit être déclaré fiable avant un audit distinct des résultats officiels.
 5. La P5 marché calculée à partir des cotes gagnantes reste un proxy, pas une probabilité officielle de placé.
+6. Le contrôle `ordreArrivee` sur la veille est un premier filtre de complétude, pas encore une validation indépendante des résultats définitifs ni un backtest statistique.
 
 ## Premier échantillon en direct — 26/12/2026
 
