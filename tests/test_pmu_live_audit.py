@@ -135,6 +135,10 @@ class PMULiveAuditTests(unittest.TestCase):
         self.assertEqual(result["categories_checked"], ["plat", "trot_attele"])
         self.assertEqual(len(result["checks"]), 2)
         self.assertEqual(result["checks"][0]["quality"]["status"], "PASS")
+        self.assertEqual(
+            [snapshot["snapshot_type"] for snapshot in result["snapshots"]],
+            ["programme", "participants", "participants"],
+        )
 
 
 if __name__ == "__main__":
