@@ -163,6 +163,7 @@ def audit_official_result(participants_payload: Any, result_payload: Any) -> dic
     incidents = result_payload.get("incidents")
     incidents = incidents if isinstance(incidents, list) else []
     incident_numbers: set[int] = set()
+    incident_number_list: list[int] = []
     incident_type_counts: dict[str, int] = {}
     for incident in incidents:
         if not isinstance(incident, dict):
@@ -176,14 +177,17 @@ def audit_official_result(participants_payload: Any, result_payload: Any) -> dic
         incident_type_counts[incident_type] = incident_type_counts.get(incident_type, 0) + len(numbers)
         for number in numbers:
             try:
-                incident_numbers.add(int(number))
+                parsed_number = int(number)
+                incident_numbers.add(parsed_number)
+                incident_number_list.append(parsed_number)
             except (TypeError, ValueError):
                 continue
 
     arrival_set = set(arrival_numbers)
+    result_number_list = arrival_numbers + incident_number_list
     duplicates = sorted({
-        number for number in arrival_numbers + list(incident_numbers)
-        if (arrival_numbers + list(incident_numbers)).count(number) > 1
+        number for number in result_number_list
+        if result_number_list.count(number) > 1
     })
     covered = arrival_set | incident_numbers
     missing = sorted(starters - covered)
