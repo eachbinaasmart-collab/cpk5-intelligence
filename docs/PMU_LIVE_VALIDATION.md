@@ -64,3 +64,15 @@ Les comptes reçus sont cohérents avec les déclarations du programme sur cet �
 La musique absente ne doit pas faire échouer l'identification ou l'ingestion d'un partant : ce champ est désormais un avertissement de complétude historique, pas un champ d'identité obligatoire. Les rapports absents restent eux aussi des avertissements, sans valeur de cote inventée.
 
 Cet échantillon valide l'accès réseau et la lecture des quatre familles de course à la date indiquée. Il ne valide ni la complétude des historiques, ni les arrivées, ni la calibration du modèle.
+
+## Premier contrôle historique — 25/12/2026
+
+Sur l'échantillon de la veille, les réponses PMU contenaient un champ `ordreArrivee` pour une partie seulement des partants :
+
+| Discipline | Fiches | Partants | Avec ordre d'arrivée | Sans ordre |
+|---|---:|---:|---:|---:|
+| Trot attelé | 13 | 13 | 8 | 5 |
+| Trot monté | 14 | 13 | 8 | 5 |
+| Obstacle | 6 | 6 | 5 | 1 |
+
+Le plat n'était pas présent dans l'échantillon historique sélectionné. Les courses avec des ordres manquants sont classées `WARN` et exclues du backtest. Il faut encore vérifier le statut des chevaux sans ordre (arrêt, chute, disqualification ou résultat incomplet) et croiser les arrivées avec un flux officiel de résultats avant d'utiliser ces courses pour entraîner ou calibrer le P5.
