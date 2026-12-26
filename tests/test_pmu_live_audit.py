@@ -2,7 +2,7 @@ import json
 import unittest
 from unittest.mock import Mock
 
-from scripts.pmu_live_audit import audit_arrival_completeness, classify_course, date_token, extract_meetings, run_audit
+from scripts.pmu_live_audit import audit_official_result, classify_course, date_token, extract_meetings, run_audit
 
 
 class PMULiveAuditTests(unittest.TestCase):
@@ -24,26 +24,49 @@ class PMULiveAuditTests(unittest.TestCase):
         self.assertEqual(extract_meetings({"reunions": meetings}), meetings)
         self.assertEqual(extract_meetings([]), [])
 
-    def test_historical_arrivals_require_complete_order_for_backtest(self):
-        payload = {"participants": [
-            {"statut": "PARTANT", "ordreArrivee": 1},
-            {"statut": "PARTANT", "ordreArrivee": 2},
-            {"statut": "NON_PARTANT", "ordreArrivee": None},
+    def test_official_result_arrival_and_incidents_cover_all_starters(self):
+        participants = {"participants": [
+            {"numPmu": n, "statut": "NON_PARTANT" if n == 2 else "PARTANT"}
+            for n in range(1, 15)
         ]}
-        result = audit_arrival_completeness(payload)
+        official = {
+            "arriveeDefinitive": True,
+            "statut": "ARRIVEE_DEFINITIVE_COMPLETE",
+            "ordreArrivee": [[3], [12], [13], [9], [10], [4], [8], [6]],
+            "incidents": [
+                {"type": "NON_PARTANT", "numeroParticipants": [2]},
+                {"type": "DISQUALIFIE_POUR_ALLURE_IRREGULIERE", "numeroParticipants": [1, 5, 7, 11, 14]},
+            ],
+        }
+        result = audit_official_result(participants, official)
         self.assertEqual(result["status"], "PASS")
-        self.assertEqual(result["starters_count"], 2)
-        self.assertEqual(result["arrivals_count"], 2)
+        self.assertEqual(result["starters_count"], 13)
+        self.assertEqual(result["arrivals_count"], 8)
+        self.assertEqual(result["incident_starters_count"], 5)
+        self.assertEqual(result["missing_starters"], [])
 
-    def test_incomplete_historical_arrivals_are_warning(self):
-        payload = {"participants": [
-            {"statut": "PARTANT", "ordreArrivee": 1},
-            {"statut": "PARTANT", "ordreArrivee": None},
+    def test_official_result_identifies_true_missing_starters(self):
+        participants = {"participants": [
+            {"numPmu": 1, "statut": "PARTANT"},
+            {"numPmu": 2, "statut": "PARTANT"},
+            {"numPmu": 3, "statut": "PARTANT"},
         ]}
-        result = audit_arrival_completeness(payload)
+        official = {
+            "arriveeDefinitive": True,
+            "statut": "ARRIVEE_DEFINITIVE_COMPLETE",
+            "ordreArrivee": [[1], [2]],
+            "incidents": [],
+        }
+        result = audit_official_result(participants, official)
         self.assertEqual(result["status"], "WARN")
-        self.assertEqual(result["missing_arrivals_count"], 1)
-        self.assertEqual(result["missing_status_counts"], {"PARTANT": 1})
+        self.assertEqual(result["missing_starters"], [3])
+
+    def test_non_final_arrival_is_not_backtest_eligible(self):
+        participants = {"participants": [{"numPmu": 1, "statut": "PARTANT"}]}
+        official = {"arriveeDefinitive": False, "ordreArrivee": [[1]], "incidents": []}
+        result = audit_official_result(participants, official)
+        self.assertEqual(result["status"], "WARN")
+        self.assertFalse(result["arrivee_definitive"])
 
     def test_run_audit_selects_one_race_per_available_category(self):
         programme = {
