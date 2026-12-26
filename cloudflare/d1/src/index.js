@@ -72,6 +72,7 @@ export default {
         || provenance.http_status !== 200
         || !isSha256(provenance.raw_sha256)
         || !isSha256(provenance.payload_sha256)
+        || !Number.isInteger(provenance.raw_bytes) || provenance.raw_bytes < 0
         || !payload || typeof payload !== "object") {
         return json({ error: "invalid_snapshot" }, 422);
       }
@@ -98,6 +99,7 @@ export default {
           provenance.source_url,
           provenance.http_status,
           String(provenance.content_type || "application/json"),
+          provenance.raw_bytes,
           provenance.raw_sha256,
           provenance.payload_sha256,
           payloadJson,
@@ -146,7 +148,7 @@ export default {
         : 50;
       const includePayload = url.searchParams.get("include_payload") === "1";
       const columns = includePayload ? "*" :
-        "snapshot_id, schema_version, snapshot_type, race_date, meeting, race, fetched_at, source_url, http_status, content_type, raw_sha256, payload_sha256, created_at";
+        "snapshot_id, schema_version, snapshot_type, race_date, meeting, race, fetched_at, source_url, http_status, content_type, raw_bytes, raw_sha256, payload_sha256, created_at";
       const where = conditions.length ? `WHERE ${conditions.join(" AND ")}` : "";
       const statement = env.DB.prepare(
         `SELECT ${columns} FROM pmu_snapshots ${where} ORDER BY fetched_at DESC LIMIT ?`
