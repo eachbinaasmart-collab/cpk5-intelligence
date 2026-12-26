@@ -61,6 +61,34 @@ class PMULiveAuditTests(unittest.TestCase):
         self.assertEqual(result["status"], "WARN")
         self.assertEqual(result["missing_starters"], [3])
 
+    def test_unknown_participant_status_blocks_reconciliation(self):
+        participants = {"participants": [
+            {"numPmu": 1, "statut": "PARTANT"},
+            {"numPmu": 2, "statut": "INDETERMINE"},
+        ]}
+        official = {
+            "arriveeDefinitive": True,
+            "ordreArrivee": [[1]],
+            "incidents": [],
+        }
+        result = audit_official_result(participants, official)
+        self.assertEqual(result["status"], "WARN")
+        self.assertEqual(result["unknown_status_numbers"], [2])
+
+    def test_duplicate_result_number_blocks_reconciliation(self):
+        participants = {"participants": [
+            {"numPmu": 1, "statut": "PARTANT"},
+            {"numPmu": 2, "statut": "PARTANT"},
+        ]}
+        official = {
+            "arriveeDefinitive": True,
+            "ordreArrivee": [[1], [2]],
+            "incidents": [{"type": "TOMBE", "numeroParticipants": [2]}],
+        }
+        result = audit_official_result(participants, official)
+        self.assertEqual(result["status"], "WARN")
+        self.assertEqual(result["duplicate_result_numbers"], [2])
+
     def test_non_final_arrival_is_not_backtest_eligible(self):
         participants = {"participants": [{"numPmu": 1, "statut": "PARTANT"}]}
         official = {"arriveeDefinitive": False, "ordreArrivee": [[1]], "incidents": []}
