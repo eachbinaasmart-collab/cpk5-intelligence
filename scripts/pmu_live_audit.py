@@ -96,39 +96,119 @@ def _url(path: str) -> str:
     return f"{BASE_URL}/{path}?{urlencode({'specialisation': 'INTERNET'})}"
 
 
-def audit_arrival_completeness(payload: Any) -> dict[str, Any]:
-    participants = payload.get("participants") if isinstance(payload, dict) else None
+def _arrival_numbers(value: Any) -> list[int]:
+    """Flatten PMU ordreArrivee, which is a list of tied-position groups."""
+    numbers: list[int] = []
+    if not isinstance(value, list):
+        return numbers
+    for group in value:
+        values = group if isinstance(group, list) else [group]
+        for item in values:
+            try:
+                numbers.append(int(item))
+            except (TypeError, ValueError):
+                continue
+    return numbers
+
+
+def audit_official_result(participants_payload: Any, result_payload: Any) -> dict[str, Any]:
+    """Cross-check all starters against PMU's official arrival and incident feed."""
+    participants = (
+        participants_payload.get("participants")
+        if isinstance(participants_payload, dict) else None
+    )
     if not isinstance(participants, list) or not participants:
-        return {"status": "WARN", "participants_count": 0, "starters_count": 0,
-                "arrivals_count": 0, "missing_arrivals_count": 0,
-                "reason": "Liste historique de participants absente ou vide."}
-    starters = [
-        runner for runner in participants
-        if isinstance(runner, dict) and runner.get("statut") != "NON_PARTANT"
-    ]
-    arrivals = [
-        runner for runner in starters
-        if runner.get("ordreArrivee") not in (None, "")
-    ]
-    missing_runners = [
-        runner for runner in starters
-        if runner.get("ordreArrivee") in (None, "")
-    ]
-    missing = len(missing_runners)
-    missing_status_counts = dict(sorted(Counter(
-        str(runner.get("statut") or "UNKNOWN") for runner in missing_runners
-    ).items()))
-    return {
-        "status": "PASS" if starters and missing == 0 else "WARN",
-        "participants_count": len(participants),
-        "starters_count": len(starters),
-        "arrivals_count": len(arrivals),
-        "missing_arrivals_count": missing,
-        "missing_status_counts": missing_status_counts,
-        "reason": None if missing == 0 and starters else
-            "Ordre d'arrivée absent pour tout ou partie des partants; course non éligible au backtest.",
+        return {
+            "status": "WARN", "participants_count": 0, "starters_count": 0,
+            "non_starters_count": 0, "arrivals_count": 0,
+            "incident_starters_count": 0, "missing_starters": [],
+            "unknown_result_numbers": [], "duplicate_result_numbers": [],
+            "reason": "Liste PMU des participants absente ou vide.",
+        }
+    if not isinstance(result_payload, dict):
+        result_payload = {}
+
+    starters = {
+        int(runner["numPmu"])
+        for runner in participants
+        if isinstance(runner, dict)
+        and runner.get("statut") == "PARTANT"
+        and runner.get("numPmu") not in (None, "")
+    }
+    non_starters = {
+        int(runner["numPmu"])
+        for runner in participants
+        if isinstance(runner, dict)
+        and runner.get("statut") == "NON_PARTANT"
+        and runner.get("numPmu") not in (None, "")
     }
 
+    arrival_numbers = _arrival_numbers(result_payload.get("ordreArrivee"))
+    incidents = result_payload.get("incidents")
+    incidents = incidents if isinstance(incidents, list) else []
+    incident_numbers: set[int] = set()
+    incident_type_counts: dict[str, int] = {}
+    for incident in incidents:
+        if not isinstance(incident, dict):
+            continue
+        incident_type = str(incident.get("type") or "UNKNOWN")
+        numbers = incident.get("numeroParticipants")
+        if not isinstance(numbers, list):
+            continue
+        if incident_type == "NON_PARTANT":
+            continue
+        incident_type_counts[incident_type] = incident_type_counts.get(incident_type, 0) + len(numbers)
+        for number in numbers:
+            try:
+                incident_numbers.add(int(number))
+            except (TypeError, ValueError):
+                continue
+
+    arrival_set = set(arrival_numbers)
+    duplicates = sorted({
+        number for number in arrival_numbers + list(incident_numbers)
+        if (arrival_numbers + list(incident_numbers)).count(number) > 1
+    })
+    covered = arrival_set | incident_numbers
+    missing = sorted(starters - covered)
+    unknown = sorted(covered - starters)
+    definitive = (
+        result_payload.get("arriveeDefinitive") is True
+        or result_payload.get("isArriveeDefinitive") is True
+    )
+    result_status = str(result_payload.get("statut") or "")
+    is_complete = definitive and not missing and not unknown and not duplicates and bool(starters)
+    if is_complete:
+        status = "PASS"
+    else:
+        status = "WARN"
+    reasons = []
+    if not definitive:
+        reasons.append("Arrivée PMU non déclarée définitive.")
+    if missing:
+        reasons.append("Partants sans classement ni incident officiel.")
+    if unknown:
+        reasons.append("Numéros de résultat absents de la liste des partants.")
+    if duplicates:
+        reasons.append("Numéros dupliqués entre arrivée et incidents.")
+    if not starters:
+        reasons.append("Aucun partant PMU identifié.")
+    return {
+        "status": status,
+        "result_status": result_status,
+        "arrivee_definitive": definitive,
+        "participants_count": len(participants),
+        "starters_count": len(starters),
+        "non_starters_count": len(non_starters),
+        "arrivals_count": len(arrival_set),
+        "incident_starters_count": len(incident_numbers),
+        "incident_type_counts": dict(sorted(incident_type_counts.items())),
+        "missing_starters": missing,
+        "unknown_result_numbers": unknown,
+        "duplicate_result_numbers": duplicates,
+        "official_arrival_order": result_payload.get("ordreArrivee") or [],
+        "reason": " ".join(reasons) if reasons else None,
+    }
 
 def run_audit(
     race_date: str,
@@ -227,20 +307,32 @@ def run_audit(
             participants_url = _url(
                 f"programme/{history_token}/R{meeting_number}/C{race_number}/participants"
             )
-            payload, body, http_status, response_type = _get_json(participants_url, opener)
+            participants_payload, participants_body, participants_http, participants_type = _get_json(
+                participants_url, opener
+            )
+            result_url = _url(f"programme/{history_token}/R{meeting_number}/C{race_number}")
+            result_payload, result_body, result_http, result_type = _get_json(result_url, opener)
             history_checks.append({
                 "category": category,
                 "meeting": meeting_number,
                 "race": race_number,
                 "race_name": item["course"].get("libelle"),
-                "arrival_audit": audit_arrival_completeness(payload),
-                "provenance": provenance_record(
+                "arrival_audit": audit_official_result(participants_payload, result_payload),
+                "participants_provenance": provenance_record(
                     source_url=participants_url,
                     fetched_at=datetime.now(timezone.utc).isoformat(),
-                    http_status=http_status,
-                    content_type=response_type,
-                    raw_body=body,
-                    payload=payload,
+                    http_status=participants_http,
+                    content_type=participants_type,
+                    raw_body=participants_body,
+                    payload=participants_payload,
+                ),
+                "result_provenance": provenance_record(
+                    source_url=result_url,
+                    fetched_at=datetime.now(timezone.utc).isoformat(),
+                    http_status=result_http,
+                    content_type=result_type,
+                    raw_body=result_body,
+                    payload=result_payload,
                 ),
             })
         if not history_checks:
