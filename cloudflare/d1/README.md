@@ -27,9 +27,9 @@ Le projet doit rester sur Workers Free. Ne pas activer Workers Paid, un plan pay
 1. Créer un compte Cloudflare et ouvrir **Workers & Pages**.
 2. Créer une base D1 nommée `cpk5-pmu-archive`.
 3. Copier son identifiant dans `wrangler.toml` à la place de `REPLACE_WITH_CLOUDFLARE_D1_DATABASE_ID`.
-4. Depuis un terminal avec Wrangler installé, exécuter :
+4. Depuis un terminal avec Wrangler installé, se placer dans `cloudflare/d1/`, puis exécuter :
    `npx wrangler d1 migrations apply cpk5-pmu-archive --remote`
-5. Créer un Worker depuis ce dossier avec Wrangler et déployer :
+5. Toujours depuis `cloudflare/d1/`, déployer le Worker :
    `npx wrangler deploy`
 6. Définir un secret fort :
    `npx wrangler secret put INGEST_TOKEN`
