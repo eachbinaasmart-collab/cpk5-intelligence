@@ -28,11 +28,11 @@ class D1MigrationTests(unittest.TestCase):
             connection.execute(
                 """INSERT INTO pmu_snapshots
                 (snapshot_id, snapshot_type, race_date, fetched_at, source_url,
-                 http_status, content_type, raw_sha256, payload_sha256, payload_json)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                 http_status, content_type, raw_bytes, raw_sha256, payload_sha256, payload_json)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                 ("two", "result", "2026-12-25", "2026-12-26T00:00:00Z",
                  "https://online.turfinfo.api.pmu.fr/rest/client/61/result",
-                 200, "application/json", "a" * 64, "b" * 64, "{}"),
+                 200, "application/json", 42, "a" * 64, "b" * 64, "{}"),
             )
         connection.close()
 
