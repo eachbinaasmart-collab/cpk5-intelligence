@@ -7,7 +7,7 @@ from datetime import datetime, timezone
 from typing import Any
 
 REQUIRED_PARTICIPANT_FIELDS = (
-    "idCheval", "nom", "numPmu", "statut", "musique",
+    "idCheval", "nom", "numPmu", "statut",
     "nombreCourses", "nombreVictoires", "nombrePlaces",
 )
 KNOWN_STATUSES = {"PARTANT", "NON_PARTANT"}
@@ -74,6 +74,9 @@ def audit_participants(
         for field in REQUIRED_PARTICIPANT_FIELDS:
             if runner.get(field) is None or runner.get(field) == "":
                 add("ERROR", "REQUIRED_FIELD_MISSING", f"Participant {index}: champ {field} absent")
+        if runner.get("musique") in (None, ""):
+            add("WARNING", "HISTORY_MISSING", f"Participant {runner.get('numPmu', index)}: musique absente")
+
         status = runner.get("statut")
         if status == "PARTANT":
             partants += 1

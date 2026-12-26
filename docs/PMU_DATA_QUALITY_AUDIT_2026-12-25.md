@@ -72,3 +72,21 @@ Les tests dédiés couvrent les cas normaux, les doublons, le décalage de nombr
 - Cet audit est une photographie d'une course et d'un jour.
 - Les unités métier des gains et rapports, et la définition exacte des statistiques de places, restent à documenter avant exploitation statistique.
 - Aucune automatisation planifiée ni base durable n'est activée.
+
+
+## Addendum — 26/12/2026
+
+L'audit historique complémentaire a confirmé que la ressource de course `/R{n}/C{n}` expose l'arrivée officielle et les incidents. Le contrôle a été étendu pour réconcilier les partants de `/participants` avec les chevaux classés et les incidents.
+
+Sur l'échantillon historique du 25/12/2026 :
+- R1C1 attelé : 13 partants couverts par 8 classés et 5 disqualifiés.
+- R1C2 monté : 13 partants couverts par 8 classés et 5 disqualifiés ; 1 non-partant exclu.
+- R2C1 obstacle : 6 partants couverts par 5 classés et 1 tombé.
+
+Les trois résultats portent le statut PMU `ARRIVEE_DEFINITIVE_COMPLETE`. Les anciennes alertes de partants sans arrivée provenaient donc d'un contrôle incomplet de la seule ressource participants.
+
+Le client FastAPI expose maintenant :
+- `GET /api/pmu/result/YYYY-MM-DD/R1/C1`
+- `GET /api/pmu/snapshot/result/YYYY-MM-DD/R1/C1`
+
+Un archivage optionnel Cloudflare D1 est préparé dans `cloudflare/d1/`. Il n'est pas actif tant que le propriétaire n'a pas créé la base, déployé le Worker et configuré les secrets GitHub. Jusqu'à cette activation, aucun stockage durable des snapshots n'est revendiqué ; l'artefact de l'audit reste temporaire (14 jours).

@@ -5,6 +5,8 @@ from app.pmu_client import (
     PMUError,
     get_participants,
     get_participants_snapshot,
+    get_course_result,
+    get_course_result_snapshot,
     get_programme,
     get_programme_snapshot,
 )
@@ -46,6 +48,34 @@ def programme_snapshot(race_date: str = ApiPath(pattern=r"^\d{4}-\d{2}-\d{2}$"))
     try:
         return {"source": "PMU Turfinfo", "race_date": race_date,
                 **get_programme_snapshot(race_date)}
+    except (ValueError, PMUError) as exc:
+        raise _http_error(exc) from exc
+
+
+@router.get("/result/{race_date}/R{meeting}/C{race}")
+def course_result(
+    race_date: str = ApiPath(pattern=r"^\d{4}-\d{2}-\d{2}$"),
+    meeting: int = ApiPath(ge=1, le=99),
+    race: int = ApiPath(ge=1, le=99),
+):
+    try:
+        data = get_course_result(race_date, meeting, race)
+        return {"source": "PMU Turfinfo", "race_date": race_date,
+                "meeting": meeting, "race": race, "raw": data}
+    except (ValueError, PMUError) as exc:
+        raise _http_error(exc) from exc
+
+
+@router.get("/snapshot/result/{race_date}/R{meeting}/C{race}")
+def course_result_snapshot(
+    race_date: str = ApiPath(pattern=r"^\d{4}-\d{2}-\d{2}$"),
+    meeting: int = ApiPath(ge=1, le=99),
+    race: int = ApiPath(ge=1, le=99),
+):
+    try:
+        return {"source": "PMU Turfinfo", "race_date": race_date,
+                "meeting": meeting, "race": race,
+                **get_course_result_snapshot(race_date, meeting, race)}
     except (ValueError, PMUError) as exc:
         raise _http_error(exc) from exc
 
