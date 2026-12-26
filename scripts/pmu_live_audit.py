@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import argparse
 import json
+from collections import Counter
 import re
 import sys
 from datetime import datetime, timedelta, timezone
@@ -109,13 +110,21 @@ def audit_arrival_completeness(payload: Any) -> dict[str, Any]:
         runner for runner in starters
         if runner.get("ordreArrivee") not in (None, "")
     ]
-    missing = len(starters) - len(arrivals)
+    missing_runners = [
+        runner for runner in starters
+        if runner.get("ordreArrivee") in (None, "")
+    ]
+    missing = len(missing_runners)
+    missing_status_counts = dict(sorted(Counter(
+        str(runner.get("statut") or "UNKNOWN") for runner in missing_runners
+    ).items()))
     return {
         "status": "PASS" if starters and missing == 0 else "WARN",
         "participants_count": len(participants),
         "starters_count": len(starters),
         "arrivals_count": len(arrivals),
         "missing_arrivals_count": missing,
+        "missing_status_counts": missing_status_counts,
         "reason": None if missing == 0 and starters else
             "Ordre d'arrivée absent pour tout ou partie des partants; course non éligible au backtest.",
     }
