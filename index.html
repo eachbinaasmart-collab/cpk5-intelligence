@@ -12,7 +12,7 @@ table{border-collapse:collapse;width:100%;font-size:14px}th,td{text-align:left;p
 .err{color:#b42318;white-space:pre-wrap}.notice{background:#fff8e6;padding:12px;border-radius:8px;margin:10px 0}
 @media(max-width:700px){.wrap{padding:12px}table{font-size:12px}th,td{padding:7px}}
 </style></head><body><div class="wrap">
-<header><h1>CPK5 Intelligence</h1><div>Analyse P5 · Comparaison marché · Maroc + France</div></header>
+<header><h1>CPK5 Intelligence</h1><div>Analyse P5 · Comparaison marché · PMU · Modèle expérimental</div></header>
 <section class="panel"><h2>1. Importer une course</h2>
 <p class="muted">Saisis ou colle les données JSON. Notes sportives de 0 à 100. Pour le calcul marché, renseigne les cotes gagnantes décimales de tous les partants.</p>
 <textarea id="payload"></textarea><p><button id="run">Calculer l'analyse CPK5</button> <span id="status" class="muted"></span></p>
@@ -35,12 +35,12 @@ const sample={race_name:"Course test — 8 partants",country:"FR",discipline:"pl
 {number:8,name:"CHEVAL 8",odds:14,form:67,consistency:70,distance_fit:74,jockey_top5:66,trainer_top5:72,class_fit:68,reliability:70,group1:50}]};
 document.getElementById('payload').value=JSON.stringify(sample,null,2);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-document.getElementById('run').onclick=async()=>{const b=document.getElementById('run'),s=document.getElementById('status');b.disabled=true;s.textContent='Calcul…';
+document.getElementById('run').onclick=async()=>{const b=document.getElementById('run'),s=document.getElementById('status');b.disabled=true;document.getElementById('output').hidden=true;s.textContent='Calcul…';
 try{const data=JSON.parse(document.getElementById('payload').value);const res=await fetch('/api/analyze',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});const out=await res.json();if(!res.ok)throw Error(out.detail||'Erreur API');
 document.getElementById('output').hidden=false;
 document.getElementById('meta').innerHTML=`<div class="stat"><b>${out.runners_count}</b><br>Partants</div><div class="stat"><b>${out.simulations.toLocaleString('fr-FR')}</b><br>Simulations</div><div class="stat"><b>${esc(out.country)}</b><br>Origine</div>`;
 document.getElementById('notice').textContent=out.method+' — '+out.market_method;
-document.getElementById('rows').innerHTML=out.results.map((r,i)=>`<tr><td>${i+1}</td><td>${r.number}</td><td><b>${esc(r.name)}</b></td><td>${r.p5_model.toFixed(1)}%</td><td>${r.p5_market===null?'—':r.p5_market.toFixed(1)+'%'}</td><td>${r.cpk5===null?'—':r.cpk5.toFixed(2)}</td><td>${esc(r.reading)}</td></tr>`).join('');
+document.getElementById('rows').innerHTML=out.results.map((r,i)=>`<tr><td>${i+1}</td><td>${r.number}</td><td><b>${esc(r.name)}</b>${r.missing_features.length ? "<br>Notes imputées à 50 — "+esc(r.missing_features.join(", ")) : ""}</td><td>${r.p5_model.toFixed(1)}%</td><td>${r.p5_market===null?'—':r.p5_market.toFixed(1)+'%'}</td><td>${r.cpk5===null?'—':r.cpk5.toFixed(2)}</td><td>${esc(r.reading)}</td></tr>`).join('');
 document.getElementById('caveats').innerHTML=out.caveats.map(esc).join('<br>');s.textContent='Analyse enregistrée (ID '+out.analysis_id+')';
 }catch(e){s.innerHTML='<span class="err">'+esc(e.message)+'</span>'}finally{b.disabled=false}};
 document.getElementById('history').onclick=async()=>{const r=await fetch('/api/history');const d=await r.json();document.getElementById('historyList').innerHTML=d.items.map(x=>`<li>#${x.id} — ${esc(x.race_name)} — ${esc(x.created_at)}</li>`).join('')||'<li>Aucune analyse.</li>'};

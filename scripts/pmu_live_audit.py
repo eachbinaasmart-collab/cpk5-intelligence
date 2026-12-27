@@ -45,18 +45,18 @@ def date_token(value: str) -> str:
 
 
 def classify_course(course: dict[str, Any]) -> str:
-    text = " ".join(
-        str(course.get(key) or "")
-        for key in ("discipline", "specialite", "libelle")
-    ).upper()
-    if "TROT_MONTE" in text or "MONTE" in text:
-        return "trot_monte"
-    if "TROT_ATTELE" in text or "ATTELE" in text:
-        return "trot_attele"
-    if "OBSTACLE" in text or any(token in text for token in ("STEEPLE", "HAIE", "CROSS")):
-        return "obstacle"
-    if "PLAT" in text or "GALOP" in text:
-        return "plat"
+    # Les champs structurés priment sur le nom du prix.
+    for key in ("specialite", "discipline", "libelle"):
+        text = str(course.get(key) or "").upper().replace("É", "E")
+        words = set(re.findall(r"[A-Z]+", text))
+        if "MONTE" in words:
+            return "trot_monte"
+        if "ATTELE" in words:
+            return "trot_attele"
+        if words & {"OBSTACLE", "STEEPLE", "STEEPLECHASE", "HAIE", "HAIES", "CROSS"}:
+            return "obstacle"
+        if "PLAT" in words:
+            return "plat"
     return "unknown"
 
 
@@ -445,6 +445,7 @@ def run_audit(
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Audit PMU Turfinfo en lecture seule.")
+    parser.add_argument("--archive", action="store_true", help="Écrire et vérifier les snapshots D1")
     parser.add_argument("--date", default=datetime.now().astimezone().date().isoformat())
     parser.add_argument("--output", default="artifacts/pmu_live_audit.json")
     args = parser.parse_args()
@@ -457,12 +458,13 @@ def main() -> int:
 
     output = Path(args.output)
     output.parent.mkdir(parents=True, exist_ok=True)
-    output.write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
-
+    result["pmu_status"] = result["status"]
     archive_url = os.getenv("CPK5_ARCHIVE_URL", "").strip()
     archive_token = os.getenv("CPK5_ARCHIVE_TOKEN", "").strip()
     archive_summary: dict[str, Any] = {"status": "disabled", "snapshots": 0}
-    if archive_url and archive_token:
+    if args.archive and not (archive_url and archive_token):
+        archive_summary = {"status": "FAIL", "reason": "Configuration D1 absente ou incomplète."}
+    elif args.archive:
         stored = 0
         duplicates = 0
         archive_errors: list[str] = []
@@ -488,15 +490,18 @@ def main() -> int:
             except PMUArchiveError as exc:
                 readback_summary = {"status": "FAIL", "error": str(exc)}
         archive_summary = {
-            "status": "PASS" if not archive_errors and readback_summary.get("status") == "PASS" else "WARN",
+            "status": "PASS" if not archive_errors and readback_summary.get("status") == "PASS" else "FAIL",
             "stored": stored,
             "duplicates": duplicates,
             "errors": archive_errors,
             "readback": readback_summary,
         }
-        if archive_summary["status"] != "PASS":
-            result["status"] = "WARN"
-            output.write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
+    result["archive"] = archive_summary
+    if archive_summary["status"] == "FAIL":
+        result["status"] = "FAIL"
+    output.write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
+    if result["status"] == "WARN":
+        print("::warning::Audit PMU incomplet, consulter le rapport JSON.")
 
     print(json.dumps({
         "status": result["status"],

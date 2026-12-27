@@ -8,7 +8,7 @@ async function sha(value) {
   return Array.from(new Uint8Array(bytes), (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
-function fakeDb() {
+function fakeDb(changes = 1) {
   const state = { sql: "", values: [], writes: 0 };
   return {
     state,
@@ -20,13 +20,13 @@ function fakeDb() {
           return {
             async run() {
               state.writes += 1;
-              return { meta: { changes: 1 } };
+              return { meta: { changes } };
             },
             async all() {
               return { results: [] };
             },
             async first() {
-              return { ok: 1 };
+              return { snapshot_id: "existing" };
             },
           };
         },
@@ -66,6 +66,9 @@ test("POST stores a validated PMU result snapshot with raw byte metadata", async
     },
     body: JSON.stringify(snapshot),
   });
+  const duplicate = await worker.fetch(request.clone(), { DB: fakeDb(0), INGEST_TOKEN: "test-token" });
+  assert.equal(duplicate.status, 200);
+  assert.deepEqual(await duplicate.json(), { status: "stored", inserted: false, snapshot_id: "existing" });
   const response = await worker.fetch(request, { DB: db, INGEST_TOKEN: "test-token" });
   const result = await response.json();
 
@@ -95,4 +98,19 @@ test("GET health checks D1 without exposing archive data", async () => {
   const response = await worker.fetch(request, { DB: db });
   assert.equal(response.status, 200);
   assert.deepEqual(await response.json(), { status: "ok", service: "cpk5-pmu-archive" });
+});
+
+test("GET filters before LIMIT by fingerprint and collection time", async () => {
+  const db = fakeDb();
+  const digest = "a".repeat(64);
+  const stamp = "2026-12-26T08:00:00+00:00";
+  const params = new URLSearchParams({ payload_sha256: digest, fetched_at: stamp });
+  const req = new Request("https://example.org/v1/snapshots?" + params, {
+    headers: { Authorization: "Bearer fake" }
+  });
+  const res = await worker.fetch(req, { DB: db, INGEST_TOKEN: "fake" });
+  assert.equal(res.status, 200);
+  assert.match(db.state.sql, /payload_sha256 = \? AND fetched_at = \?.*LIMIT/);
+  assert.deepEqual(db.state.values, [digest, stamp, 50]);
+  assert.equal(db.state.writes, 0);
 });
