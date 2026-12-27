@@ -273,6 +273,7 @@ def run_audit(
     race_date: str,
     *,
     opener: Callable[..., Any] = urlopen,
+    previous_checks=(),
 ) -> dict[str, Any]:
     token = date_token(race_date)
     programme_url = _url(f"programme/{token}")
@@ -371,6 +372,8 @@ def run_audit(
         history_url = _url(f"programme/{history_token}")
         history_programme, history_raw, history_status, history_type = _get_json(history_url, opener)
         history_selected: dict[str, dict[str, Any]] = {}
+        targets = {(c["meeting"], c["race"]) for c in previous_checks
+                   if (c.get("forecast") or {}).get("analysis")}
         for meeting in extract_meetings(history_programme):
             if not isinstance(meeting, dict):
                 continue
@@ -383,7 +386,10 @@ def run_audit(
                     continue
                 category = classify_course(course)
                 race_number = course.get("numOrdre") or course.get("numCourse")
-                if category != "unknown" and category not in history_selected and meeting_number and race_number:
+                if category != "unknown" and meeting_number and race_number:
+                    chosen = (meeting_number, race_number) in targets
+                    if category in history_selected and not chosen:
+                        continue
                     history_selected[category] = {
                         "meeting": int(meeting_number), "race": int(race_number), "course": course
                     }
@@ -456,7 +462,7 @@ def run_audit(
     status_value = "FAIL" if failed or not checks else ("WARN" if current_warning or history_warning else "PASS")
 
     return {
-        "audit_version": "1.2",
+        "audit_version": "1.3",
         "source": "PMU_TURFINFO",
         "race_date": race_date,
         "collected_at": datetime.now(timezone.utc).isoformat(),
@@ -482,11 +488,19 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="Audit PMU Turfinfo en lecture seule.")
     parser.add_argument("--archive", action="store_true", help="Écrire et vérifier les snapshots D1")
     parser.add_argument("--date", default=datetime.now().astimezone().date().isoformat())
+    parser.add_argument("--prior-dir", type=Path, help="Rapports planifiés antérieurs")
     parser.add_argument("--output", default="artifacts/pmu_live_audit.json")
     args = parser.parse_args()
 
     try:
-        result = run_audit(args.date)
+        previous = []
+        if args.prior_dir:
+            yesterday = (datetime.strptime(args.date, "%Y-%m-%d").date() - timedelta(days=1)).isoformat()
+            for file in sorted(args.prior_dir.glob("*/pmu_live_audit.json")):
+                report = json.loads(file.read_text(encoding="utf-8"))
+                if report.get("race_date") == yesterday:
+                    previous.extend(report["checks"])
+        result = run_audit(args.date, previous_checks=previous)
     except (ValueError, RuntimeError) as exc:
         print(f"ÉCHEC AUDIT PMU: {exc}", file=sys.stderr)
         return 1

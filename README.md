@@ -63,3 +63,7 @@ Chaque note est un score entre 0 et 100 : `class_fit`, `form`, `consistency`, `d
 ## Moteur sportif expérimental
 
 La route `POST /api/sporting/analyze` traite directement les participants PMU. Consulter [le calcul et les règles de sélection 3E + 2F](docs/MOTEUR_SPORTIF.md) pour les conditions d'abstention et la relecture hors ligne.
+
+## Contrôle statistique 0.4
+
+La commande `python -m scripts.evaluate_sport jour1.json jour2.json --output evaluation.json --summary bilan.md` rapproche les prévisions déjà enregistrées et les arrivées définitives. Voir [les conditions d’évaluation et les indicateurs](docs/CONTROLE_STATISTIQUE.md).

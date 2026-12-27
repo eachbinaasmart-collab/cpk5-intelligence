@@ -18,6 +18,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
   audit:
@@ -35,6 +36,19 @@ jobs:
         run: |
           python -m compileall -q app scripts tests
           python -m unittest discover -s tests -v
+      - name: Lire les rapports planifiés précédents de main
+        if: github.event_name == 'schedule' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p prior
+          gh run list --workflow pmu-live-audit.yml --branch main --event schedule --limit 14 \
+            --json databaseId --jq '.[].databaseId' > prior/ids
+          while read -r id; do
+            if [ "$id" != "$GITHUB_RUN_ID" ]; then
+              gh run download "$id" -n "pmu-live-audit-$id" -D "prior/$id" || echo "::warning::Rapport $id indisponible"
+            fi
+          done < prior/ids
       - name: Audit PMU sans écriture
         if: github.event_name != 'schedule' && !inputs.archive
         env:
@@ -48,7 +62,7 @@ jobs:
           CPK5_ARCHIVE_TOKEN: ${{ github.ref == 'refs/heads/main' && secrets.CPK5_ARCHIVE_TOKEN || '' }}
         run: |
           test "$GITHUB_REF" = refs/heads/main
-          python scripts/pmu_live_audit.py --archive ${RACE_DATE:+--date "$RACE_DATE"}
+          python scripts/pmu_live_audit.py --archive --prior-dir prior ${RACE_DATE:+--date "$RACE_DATE"}
       - name: Upload audit report (temporary evidence)
         if: always()
         uses: actions/upload-artifact@v4
@@ -56,4 +70,19 @@ jobs:
           name: pmu-live-audit-${{ github.run_id }}
           path: artifacts/pmu_live_audit.json
           if-no-files-found: warn
+          retention-days: 14
+      - name: Évaluer les prévisions disponibles
+        if: always() && hashFiles('artifacts/pmu_live_audit.json') != ''
+        run: |
+          shopt -s nullglob
+          python -m scripts.evaluate_sport prior/*/pmu_live_audit.json artifacts/pmu_live_audit.json --output artifacts/evaluation.json --summary artifacts/bilan.md
+          cat artifacts/bilan.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Conserver le bilan statistique
+        if: always() && hashFiles('artifacts/evaluation.json') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: cpk5-evaluation-${{ github.run_id }}
+          path: |
+            artifacts/evaluation.json
+            artifacts/bilan.md
           retention-days: 14
