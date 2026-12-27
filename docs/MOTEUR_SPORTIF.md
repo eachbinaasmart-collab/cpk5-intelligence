@@ -1,4 +1,4 @@
-# Moteur sportif CPK5 — sport-music-0.1
+# Moteur sportif CPK5 — sport-music-0.2
 
 Prototype de recherche. Les seuils et poids ci-dessous sont des hypothèses. Ils ne sont ni appris ni calibrés. Aucun pronostic de production ne doit être déduit de la relecture d'une arrivée passée.
 
@@ -17,11 +17,11 @@ La route ne persiste rien. Le client doit fournir le champ complet et vérifier 
 ## Calcul par partant
 
 - La musique PMU est lue de la sortie la plus récente à la plus ancienne. Conserver au plus dix sorties correspondantes. Attelé a, monté m, plat p, haies h, steeple s, cross c. La catégorie générique obstacle regroupe h, s et c. Un repère annuel ne donne pas la durée d'une absence.
-- Au moins trois sorties pertinentes sont nécessaires. Les inédits, incohérences, formats inconnus et historiques insuffisants sont signalés sans score. Les non-partants restent visibles et exclus. Les doublons de numéro ou d'identifiant fourni et les statuts inconnus bloquent la requête.
+- Au moins trois sorties pertinentes sont nécessaires pour le score complet. Les inédits, incohérences et formats inconnus restent sans score. Les historiques courts sont signalés à part. Les non-partants restent visibles et exclus. Les doublons de numéro ou d'identifiant fourni et les statuts inconnus bloquent la requête.
 - Pour une place de 1 à 9, les points valent (10 − place) / 9. Zéro et incidents donnent zéro point sans inventer le rang. Forme = moyenne pondérée des points avec les poids 1, 0,8, 0,64 et ainsi de suite.
 - Régularité = proportion de Top 5 visibles. Fiabilité = proportion sans D, A, T ou J. Le taux de D est fourni séparément. Ces fréquences descriptives ne prédisent pas à elles seules un incident futur.
 - Score sur 100 = 45 × forme + 35 × régularité + 20 × fiabilité. Les incidents influencent plusieurs composantes. Il faudra mesurer l'effet de cette pénalisation et la sensibilité aux petits échantillons.
-- Si tous les partants sont scorés et qu'ils sont au moins cinq, simulation Plackett-Luce sur les poids exp((score − meilleur score) / 18), 20 000 tirages et graine 42. Les P5 en pourcentage totalisent 500 avant arrondi. À cinq partants, elles valent toutes 100 par construction. La simulation suppose cinq places attribuées et ne simule pas les incidents séparément.
+- Si tous les partants ont un score complet et qu'ils sont au moins cinq, simulation Plackett-Luce sur les poids exp((score − meilleur score) / 18), 20 000 tirages et graine 42. Les P5 en pourcentage totalisent 500 avant arrondi. À cinq partants, elles valent toutes 100 par construction. La simulation suppose cinq places attribuées et ne simule pas les incidents séparément.
 
 ## Sélection 3E + 2F
 
@@ -47,3 +47,38 @@ Depuis la racine, exécuter `python -m scripts.replay_sport pmu_live_audit.json`
 | 25 décembre | R2C1 | Obstacle | 6 / 6 | Oui | Non, moins de trois E |
 
 40 partants scorés sur 69. Les 29 autres restent visibles. Une musique lisible ne garantit pas trois sorties dans la spécialité. Les deux sélections concernent uniquement l'attelé. Suivre séparément la couverture et les performances par discipline, y compris les abstentions. Comparer ultérieurement la sélection contrainte au classement sportif libre et au marché sur les mêmes courses, avec séparation chronologique.
+
+## Couverture étendue en version 0.2
+
+Les sorties sont comptées uniquement dans la spécialité demandée, ou dans la famille h/s/c si la catégorie fournie est OBSTACLE. Le champ `score` et le compteur `scored` restent réservés aux profils complets. Le champ `coverage` distingue strict (complets), provisional (provisoires), assessed (somme des deux), unassessed (sans évaluation) et archive_used (historique remplacé par des résultats vérifiés). Les non-partants sont exclus.
+
+Pour une ou deux sorties, `observed_score` décrit les performances visibles. Si au moins deux autres partants ont des sorties pertinentes, le moteur calcule `provisional_score` en rapprochant le score observé de la moyenne des scores observés des autres chevaux. Chaque autre partant compte une fois, y compris les profils courts, sans réutiliser les scores provisoires. Le poids individuel n / (n + 2) vaut un tiers pour une sortie et la moitié pour deux. Le coefficient 2 est expérimental. Les champs own_weight, peer_count et peer_mean permettent de vérifier le calcul.
+
+Cette estimation dépend de la composition du peloton. Elle ne constitue ni une P5 ni une preuve de régularité. Le statut INSUFFICIENT_HISTORY est maintenu. Aucun cheval provisoire ne peut remplir un quota E ou F. Les P5 de la course entière restent suspendues dès qu'un partant est sans score complet.
+
+### Enrichissement hors ligne
+
+Exécuter depuis la racine :
+
+```sh
+python -m scripts.replay_sport cible.json --history ancien1.json --history ancien2.json
+```
+
+Utiliser des rapports PMU d'origine fiable. Chaque option ajoute un rapport de référence. Les empreintes valident la cohérence du contenu avec le rapport sans authentifier sa provenance. La relecture exige une arrivée définitive réconciliée et un identifiant idCheval. Elle exclut les disciplines ambiguës, les ex æquo et les incidents non reconnus. Un résultat doit concerner un jour antérieur et les deux collectes doivent précéder à la fois la capture cible et minuit à Paris le jour de la course cible. Les doublons sont dédupliqués et les contradictions entre rapports bloquent le traitement.
+
+Lorsqu'une musique est courte ou absente, la série archivée doit être plus longue et reprendre exactement les performances visibles les plus récentes dans la spécialité. Elle remplace la série au lieu de s'y ajouter. La liste archive_races conserve les références des courses. Les inédits sont exclus de cette procédure. Les archives peuvent être lacunaires et les courses les plus récentes ne sont pas nécessairement toutes connues. L'API en ligne ne reçoit aucune archive de l'appelant.
+
+### Comparaison hors ligne sur le rapport 52020956305
+
+| Course | Complets | Provisoires | Sans évaluation |
+|---|---:|---:|---:|
+| 26 décembre R1C1 | 8 | 3 | 1 |
+| 26 décembre R1C2 | 11 | 0 | 0 |
+| 26 décembre R2C1 | 1 | 2 | 1 |
+| 26 décembre R6C1 | 1 | 8 | 1 |
+| 25 décembre R1C1 | 13 | 0 | 0 |
+| 25 décembre R1C2 | 0 | 7 | 6 |
+| 25 décembre R2C1 | 6 | 0 | 0 |
+| Total | 40 | 20 | 9 |
+
+Sur 69 partants, la couverture descriptive atteint 60/69 (87,0 %). La couverture complète reste à 40/69 (58,0 %). Les 32 observations individuelles des trois arrivées archivées ne fournissent aucun remplacement admissible sur cet échantillon. Cinq inédits et quatre chevaux sans sortie visible dans la spécialité sont sans évaluation. Les trois courses avec P5 et les deux sélections restent identiques à la version 0.1. Aucun gain de précision n'est établi.
