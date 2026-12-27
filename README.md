@@ -66,3 +66,10 @@ La route indépendante `POST /api/v2/sporting/analyze` propose une P5 exacte,
 une sélection sportive libre et une sélection E3+F2 contrainte, sans cotes.
 Elle signale les données nécessaires manquantes et ne remplace pas V1.
 Voir [hypothèses, contrat et validation](docs/SPORTING_V2_EXPERIMENTAL.md).
+
+### Pilote de données et apprentissage continu
+
+Le pilote CLI fournit une collecte PMU bornée, une lecture D1 exacte, un
+journal prospectif SQLite, un rapprochement strict avec l'arrivée officielle
+et des rapports de qualité/calibration. Aucun déploiement automatique.
+Voir [protocole et commandes](docs/SPORTING_PIPELINE_PILOT.md).

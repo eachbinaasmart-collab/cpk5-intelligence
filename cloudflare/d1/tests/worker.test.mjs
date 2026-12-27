@@ -114,3 +114,41 @@ test("GET filters before LIMIT by fingerprint and collection time", async () => 
   assert.deepEqual(db.state.values, [digest, stamp, 50]);
   assert.equal(db.state.writes, 0);
 });
+
+test("POST preserves verified canonical numeric representation and rejects mismatch", async () => {
+  const db = fakeDb();
+  const canonical = '{"rapport":2.0,"x":true}';
+  const snapshot = {
+    snapshot_type: "participants", race_date: "2026-12-25", meeting: 1, race: 1,
+    provenance: {
+      source_url: "https://online.turfinfo.api.pmu.fr/rest/client/61/programme/25122026/R1/C1/participants",
+      fetched_at: "2026-12-25T12:00:00Z", http_status: 200,
+      raw_bytes: encoder.encode(canonical).length,
+      raw_sha256: await sha(canonical), payload_sha256: await sha(canonical)
+    },
+    payload: { x: true, rapport: 2 },
+    payload_canonical_json: canonical
+  };
+  const make = body => new Request("https://archive.example.workers.dev/v1/snapshots", {
+    method: "POST", headers: { Authorization: "Bearer test-token" }, body: JSON.stringify(body)
+  });
+  const ok = await worker.fetch(make(snapshot), {DB: db, INGEST_TOKEN: "test-token"});
+  assert.equal(ok.status, 201);
+  assert.equal(db.state.values[12], canonical);
+  const bad = await worker.fetch(make({...snapshot,payload_canonical_json:'{"rapport":3.0,"x":true}'}),
+                                 {DB: db, INGEST_TOKEN:"test-token"});
+  assert.equal(bad.status,422);
+  assert.equal(db.state.writes,1);
+});
+
+test("separate read token can read but cannot write", async () => {
+  const db = fakeDb();
+  const env = {DB: db, INGEST_TOKEN: "writer", READ_TOKEN: "reader"};
+  const get = new Request("https://archive.example/v1/snapshots?date=2026-12-25",
+                          {headers: {Authorization: "Bearer reader"}});
+  assert.equal((await worker.fetch(get,env)).status,200);
+  const post = new Request("https://archive.example/v1/snapshots",
+                           {method:"POST", headers:{Authorization:"Bearer reader"},body:"{}"});
+  assert.equal((await worker.fetch(post,env)).status,401);
+  assert.equal(db.state.writes,0);
+});

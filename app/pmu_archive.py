@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import hashlib
 import re
 from typing import Any, Callable
 from urllib.error import HTTPError, URLError
@@ -45,7 +46,16 @@ def archive_snapshot(
     if not archive_url or not token:
         raise ValueError("URL et token d'archive requis.")
     url = f"{archive_url.rstrip('/')}/v1/snapshots"
-    body = json.dumps(snapshot, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    # Preserve Python's canonical representation (including e.g. 2.0).
+    try:
+        canonical = json.dumps(snapshot["payload"], ensure_ascii=False, sort_keys=True,
+                               separators=(",", ":"), allow_nan=False)
+        if hashlib.sha256(canonical.encode()).hexdigest() != snapshot["provenance"]["payload_sha256"]:
+            raise PMUArchiveError("Empreinte source incohérente avant archivage.")
+    except (KeyError, TypeError, ValueError) as exc:
+        raise PMUArchiveError("Snapshot invalide avant archivage.") from exc
+    body = json.dumps({**snapshot, "payload_canonical_json": canonical}, ensure_ascii=False,
+                      separators=(",", ":"), allow_nan=False).encode("utf-8")
     request = Request(
         url,
         data=body,

@@ -15,6 +15,18 @@ async function digest(value) {
   return new Uint8Array(await crypto.subtle.digest("SHA-256", encoder.encode(value)));
 }
 
+function stableValue(value) {
+  if (Array.isArray(value)) return value.map(stableValue);
+  if (value && typeof value === "object") {
+    return Object.fromEntries(Object.keys(value).sort().map(k => [k, stableValue(value[k])]));
+  }
+  return value;
+}
+
+async function shaHex(value) {
+  return Array.from(await digest(value), b => b.toString(16).padStart(2, "0")).join("");
+}
+
 async function constantTimeEqual(left, right) {
   const a = await digest(left);
   const b = await digest(right);
@@ -26,8 +38,11 @@ async function constantTimeEqual(left, right) {
 async function authorized(request, env) {
   const configured = env.INGEST_TOKEN;
   const supplied = (request.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
-  if (!configured || !supplied) return false;
-  return constantTimeEqual(configured, supplied);
+  if (!supplied) return false;
+  if (configured && await constantTimeEqual(configured, supplied)) return true;
+  // Optional separate token: read access only, cannot ingest or mutate.
+  return request.method === "GET" && Boolean(env.READ_TOKEN) &&
+    await constantTimeEqual(env.READ_TOKEN, supplied);
 }
 
 function validDate(value) {
@@ -77,7 +92,22 @@ export default {
         return json({ error: "invalid_snapshot" }, 422);
       }
 
-      const payloadJson = JSON.stringify(payload);
+      let payloadJson = JSON.stringify(payload);
+      // Legacy clients remain accepted, but a new client sends the exact
+      // canonical text so Python's float representation is not lost.
+      if (body.payload_canonical_json !== undefined) {
+        const canonical = body.payload_canonical_json;
+        try {
+          if (typeof canonical !== "string" ||
+              JSON.stringify(stableValue(JSON.parse(canonical))) !== JSON.stringify(stableValue(payload)) ||
+              await shaHex(canonical) !== provenance.payload_sha256.toLowerCase()) {
+            return json({ error: "payload_integrity_mismatch" }, 422);
+          }
+          payloadJson = canonical;
+        } catch {
+          return json({ error: "payload_integrity_mismatch" }, 422);
+        }
+      }
       if (encoder.encode(payloadJson).length > 1_900_000) {
         return json({ error: "payload_too_large", max_bytes: 1900000 }, 413);
       }
