@@ -402,6 +402,7 @@ def run_audit(
                 "meeting": meeting_number,
                 "race": race_number,
                 "race_name": item["course"].get("libelle"),
+                "history_starters": audit_participants(participants_payload)["history_starters"],
                 "arrival_audit": audit_official_result(participants_payload, result_payload),
                 "participants_provenance": participants_provenance,
                 "result_provenance": result_provenance,
@@ -421,7 +422,7 @@ def run_audit(
     status_value = "FAIL" if failed or not checks else ("WARN" if current_warning or history_warning else "PASS")
 
     return {
-        "audit_version": "1.0",
+        "audit_version": "1.1",
         "source": "PMU_TURFINFO",
         "race_date": race_date,
         "collected_at": datetime.now(timezone.utc).isoformat(),
@@ -516,6 +517,7 @@ def main() -> int:
                 "category": check["category"],
                 "meeting": check["meeting"],
                 "race": check["race"],
+                "history_starters": check["history_starters"],
                 **check["arrival_audit"],
             }
             for check in result["historical_checks"]
@@ -525,6 +527,7 @@ def main() -> int:
                 "category": check["category"],
                 "meeting": check["meeting"],
                 "race": check["race"],
+                "history_starters": check["quality"]["history_starters"],
                 "quality_status": check["quality"]["status"],
                 "participants_count": check["quality"]["participants_count"],
                 "partants_count": check["quality"]["partants_count"],

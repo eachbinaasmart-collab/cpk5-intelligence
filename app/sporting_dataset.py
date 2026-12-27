@@ -8,7 +8,9 @@ from __future__ import annotations
 from typing import Any
 from math import isfinite
 
-SCHEMA_VERSION = "cpk5-sporting-v1"
+from app.pmu_history import read_history
+
+SCHEMA_VERSION = "cpk5-sporting-v2"
 
 DRIVER_DISCIPLINES = {"ATTELE", "TROT_ATTELE"}
 GALOP_DISCIPLINES = {"PLAT", "GALOP", "OBSTACLE", "STEEPLECHASE", "HAIE", "CROSS"}
@@ -78,16 +80,26 @@ def normalize_pmu_participant(participant: dict[str, Any], *,
     reference_report = participant.get("dernierRapportReference")
 
     missing = []
-    if music is None:
-        missing.append("MUSIQUE_MANQUANTE")
+    history = read_history(participant)
+    flag = {"MISSING": "MUSIQUE_MANQUANTE", "INVALID": "MUSIQUE_INVALIDE",
+            "CONFLICT": "MUSIQUE_INCOHERENTE"}.get(history["status"])
+    if flag:
+        missing.append(flag)
     if _number(participant.get("nombreCourses")) is None:
         missing.append("NOMBRE_COURSES_MANQUANT")
     if _number(participant.get("nombreVictoires")) is None:
         missing.append("NOMBRE_VICTOIRES_MANQUANT")
-    if direct_report is None:
+    withdrawn = participant.get("statut") == "NON_PARTANT"
+    if withdrawn:
+        market_status = "NOT_APPLICABLE"
+    elif direct_report is None:
+        market_status = "MISSING"
         missing.append("COTE_DIRECTE_MANQUANTE")
     elif not valid_market_report(direct_report):
+        market_status = "INVALID"
         missing.append("COTE_DIRECTE_INVALIDE")
+    else:
+        market_status = "AVAILABLE"
 
     return {
         "schema_version": SCHEMA_VERSION,
@@ -117,8 +129,9 @@ def normalize_pmu_participant(participant: dict[str, Any], *,
         "trot_handicap_distance_raw": participant.get("handicapDistance"),
         "chrono": None,
         "chrono_status": "CHRONO_MANQUANT",
-        "music_parse_status": "RAW_ONLY" if music is not None else "MUSIC_MISSING",
-        "market_data_status": "AVAILABLE" if valid_market_report(direct_report) else ("MISSING" if direct_report is None else "INVALID"),
+        "music_parse_status": history["status"],
+        "music_history": history,
+        "market_data_status": market_status,
         "quality_flags": missing,
         "source_raw": participant,
     }
