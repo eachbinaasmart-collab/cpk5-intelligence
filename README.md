@@ -59,3 +59,7 @@ Chaque note est un score entre 0 et 100 : `class_fit`, `form`, `consistency`, `d
 - Le moteur n'est pas encore calibré hors échantillon sur un historique réel; les poids sont provisoires.
 - Le modèle ne gère pas encore explicitement les règles spécifiques de trot (disqualification, départ volté/autostart, ferrure) ou les particularités détaillées du galop.
 - Pas de conseil de mise automatique.
+
+## Moteur sportif expérimental
+
+La route `POST /api/sporting/analyze` traite directement les participants PMU. Consulter [le calcul et les règles de sélection 3E + 2F](docs/MOTEUR_SPORTIF.md) pour les conditions d'abstention et la relecture hors ligne.

@@ -12,6 +12,8 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from app.pmu_routes import router as pmu_router
+from app.probabilities import top5_probabilities
+from app.sporting_engine import analyze_sport
 
 
 app = FastAPI(title="CPK5 Intelligence", version="1.0.0")
@@ -70,28 +72,6 @@ def sport_score(r):
     )
 
 
-def top5_probabilities(weights, simulations, rng):
-    weights = np.asarray(weights, dtype=float)
-    weights = np.maximum(weights, 1e-9)
-    counts = np.zeros(len(weights), dtype=np.int64)
-
-    # Simulation Plackett-Luce par course complète.
-    for start in range(0, simulations, 2000):
-        batch = min(2000, simulations - start)
-        u = np.clip(rng.random((batch, len(weights))), 1e-12, 1)
-        keys = -np.log(u) / weights
-        order = np.argsort(keys, axis=1)
-        top = order[:, :min(5, len(weights))]
-        counts += np.bincount(top.ravel(), minlength=len(weights))
-
-    # Sous Plackett-Luce, des poids identiques sont échangeables.
-    probabilities = counts / simulations * 100
-    for weight in np.unique(weights):
-        mask = weights == weight
-        probabilities[mask] = probabilities[mask].mean()
-    return probabilities
-
-
 def reading(cpk):
     if cpk is None:
         return "Marché indisponible"
@@ -119,6 +99,20 @@ def home():
 @app.get("/api/health")
 def health():
     return {"status": "ok", "service": "CPK5 Intelligence", "version": "1.0.0"}
+
+
+class SportingInput(BaseModel):
+    discipline: str
+    participants: list[dict] = Field(min_length=1, max_length=100)
+
+
+@app.post("/api/sporting/analyze")
+def sporting_analysis(race: SportingInput):
+    """Analyse expérimentale du champ participants PMU, sans stockage."""
+    try:
+        return analyze_sport(race.participants, race.discipline)
+    except ValueError as exc:
+        raise HTTPException(422, detail=str(exc)) from exc
 
 
 @app.post("/api/analyze")
