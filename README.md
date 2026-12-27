@@ -82,3 +82,11 @@ content-addressed, des reçus D1 conservés, une sauvegarde SQLite cohérente et
 une restauration sans écrasement sont disponibles en CLI. La connexion OAuth
 au compte propriétaire et le pilote réel restent à autoriser. Aucun accès
 Google ou déploiement implicite. [Architecture et procédure d'installation](docs/STORAGE_ARCHITECTURE.md).
+
+### CPK5-RIC (prototype expérimental)
+
+Simulation de course avec scénarios corrélés, réseau de confrontations et
+risque d'incident distinct. Le moteur compare la sélection des meilleures P5
+au groupe exact le plus probable, ainsi que leurs variantes E3 + F2.
+Les paramètres ne sont pas encore calibrés sur des courses réelles.
+Voir [l'architecture et les contrôles RIC](docs/CPK5_RIC_EXPERIMENTAL.md).

@@ -13,11 +13,13 @@ from pydantic import BaseModel, Field
 
 from app.pmu_routes import router as pmu_router
 from app.sporting_v2_routes import router as sporting_v2_router
+from app.ric_routes import router as ric_router
 
 
 app = FastAPI(title="CPK5 Intelligence", version="1.0.0")
 app.include_router(pmu_router)
 app.include_router(sporting_v2_router)
+app.include_router(ric_router)
 
 DB_PATH = os.getenv("CPK5_DB_PATH", "/tmp/cpk5.sqlite3")
 ROOT = Path(__file__).resolve().parent.parent
