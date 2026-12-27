@@ -73,3 +73,12 @@ Le pilote CLI fournit une collecte PMU bornée, une lecture D1 exacte, un
 journal prospectif SQLite, un rapprochement strict avec l'arrivée officielle
 et des rapports de qualité/calibration. Aucun déploiement automatique.
 Voir [protocole et commandes](docs/SPORTING_PIPELINE_PILOT.md).
+
+### Architecture de stockage hybride (Drive / D1)
+
+Google Drive est le coffre d'archives et de sauvegardes choisi pour CPK5.
+Cloudflare D1 demeure le stockage opérationnel de snapshots. Une outbox ZIP
+content-addressed, des reçus D1 conservés, une sauvegarde SQLite cohérente et
+une restauration sans écrasement sont disponibles en CLI. La connexion OAuth
+au compte propriétaire et le pilote réel restent à autoriser. Aucun accès
+Google ou déploiement implicite. [Architecture et procédure d'installation](docs/STORAGE_ARCHITECTURE.md).

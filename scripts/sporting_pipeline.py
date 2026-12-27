@@ -13,6 +13,7 @@ from pathlib import Path
 from app.pmu_archive_reader import ArchiveReader, SnapshotRef, PMUArchiveError
 from app.pmu_sporting_bridge import SportingReview
 from app.sporting_ledger import SportingLedger, replay_baseline, summarize
+from app.drive_archive import archived_d1_snapshot, digest_file
 
 
 def _json_file(path):
@@ -37,6 +38,8 @@ def main():
     report.add_argument("--end", help="UTC ISO end exclusive")
     replay = cli.add_parser("replay", help="Rejeu historique de la référence musicale, sans écriture du journal")
     replay.add_argument("--manifest", required=True, help="JSON contenant une liste de manifestes")
+    replay_archive = cli.add_parser("replay-archive", help="Rejeu local à partir d'exports D1 restaurés depuis le coffre")
+    replay_archive.add_argument("--manifest", required=True, help="Liste de manifestes capture_file/capture_sha256/snapshot_id")
     args = parser.parse_args()
     try:
         if args.command == "report":
@@ -44,6 +47,28 @@ def main():
             if not Path(args.db).is_file():
                 raise ValueError("Journal SQLite inexistant.")
             output = SportingLedger(args.db).report(start=args.start, end=args.end)
+        elif args.command=="replay-archive":
+            manifest=_json_file(args.manifest)
+            if not isinstance(manifest,list):
+                raise ValueError("Liste de manifestes requise.")
+            evaluated,rejected,seen=[],[],set()
+            for i,m in enumerate(manifest):
+                try:
+                    items=[]
+                    for k in ("programme","pre","after","result"):
+                        ref=m[k]
+                        if digest_file(ref["capture_file"])[0]!=ref["capture_sha256"]:
+                            raise ValueError("Empreinte externe de l'export restauré divergente.")
+                        items.append(archived_d1_snapshot(ref["capture_file"],ref["snapshot_id"]))
+                    row=replay_baseline(*items)
+                    if row["race_id"] in seen:
+                        raise ValueError("Course dupliquée dans le replay.")
+                    seen.add(row["race_id"])
+                    evaluated.append(row)
+                except (ValueError,KeyError,TypeError,OSError) as exc:
+                    rejected.append({"manifest_index":i,"reason":str(exc)})
+            output={"mode":"HISTORICAL_REPLAY_ONLY","source":"RESTORED_D1_EXPORT_TRUSTED_COPY",
+                    "evaluated_races":len(evaluated),"excluded":rejected,"races":evaluated,"summary":summarize(evaluated)}
         else:
             reader = ArchiveReader(os.environ.get("CPK5_ARCHIVE_URL", ""), os.environ.get("CPK5_ARCHIVE_READ_TOKEN") or os.environ.get("CPK5_ARCHIVE_TOKEN", ""))
             if args.command == "list":

@@ -81,3 +81,10 @@ La mise à jour gamma s'effectue ensuite sur les scores sans recul figés, en or
 
 Avant tout choix de pondérations, préparer un protocole daté, séparer périodes d'entraînement/validation/test gelé, définir la couverture et le risque de non-partants, et éviter les biais de sélection des seules courses complètes. Mesurer aussi le nombre de courses rejetées et les incertitudes. Étendre les modèles aux autres disciplines ensuite.
 
+
+## Extension stockage
+
+Adoption de Google Drive pour les archives volumineuses et les sauvegardes
+du journal : [architecture de stockage et runbook](STORAGE_ARCHITECTURE.md).
+Le fonctionnement prospectif D1/SQLite reste inchangé. Le rejeu local d'un
+export D1 restauré est séparé et ne peut pas alimenter le posterior.

@@ -10,3 +10,7 @@ artifacts/
 *.sqlite-shm
 *.sqlite3-wal
 *.sqlite3-shm
+drive-outbox/
+*.oauth.json
+client_secret*.json
+*drive_credentials*.json
