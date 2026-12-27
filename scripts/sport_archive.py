@@ -4,6 +4,7 @@ from datetime import date, datetime, time
 from zoneinfo import ZoneInfo
 
 from app.sporting_engine import DISCIPLINES
+from app.sport_context import label, course_features
 from scripts.pmu_live_audit import audit_official_result
 from scripts.replay_history import replay
 
@@ -73,13 +74,17 @@ def build_index(reports):
             day = date.fromisoformat(key[0])
             if known.astimezone(ZoneInfo("Europe/Paris")).date() < day:
                 continue
-            entries = {horse: codes[r["numPmu"]] for horse, r in zip(ids, starters)}
+            entries = {
+                horse: dict(code=codes[r["numPmu"]], trainer=label(r.get("entraineur")),
+                            rider=label(r.get("driver")), **course_features(result))
+                for horse, r in zip(ids, starters)
+            }
             if key in seen and seen[key] != (discipline, entries):
                 raise ValueError(f"Résultats contradictoires pour {key}")
             if key not in seen:
                 seen[key] = (discipline, entries)
-                for horse, code in entries.items():
-                    index[horse].append(dict(day=day, race_key=key, code=code,
+                for horse, details in entries.items():
+                    index[horse].append(dict(day=day, race_key=key, **details,
                                              discipline=discipline, known=known))
             else:
                 for horse in entries:

@@ -26,6 +26,8 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+from app.capture import capture_status, priority
+from app.sporting_engine import analyze_sport
 from app.pmu_quality import audit_participants, provenance_record
 from app.pmu_archive import PMUArchiveError, archive_snapshot, verify_snapshot_reads
 
@@ -245,15 +247,39 @@ def audit_official_result(participants_payload: Any, result_payload: Any) -> dic
         "reason": " ".join(reasons) if reasons else None,
     }
 
+def scheduled_forecast(course, payload, category):
+    """Conserver une prévision expérimentale horodatée ou une abstention explicite."""
+    if any(data.get("arriveeDefinitive") or data.get("isArriveeDefinitive") or data.get("ordreArrivee")
+           for data in (course, payload)):
+        return {"status": "RESULT_PRESENT"}
+    participants = payload["participants"]
+    if any(r.get("statut") not in ("PARTANT", "NON_PARTANT") for r in participants):
+        return {"status": "INVALID_FIELD"}
+    if any(r.get("ordreArrivee") is not None or r.get("commentaireApresCourse")
+           or r.get("incident") for r in participants if r.get("statut") == "PARTANT"):
+        return {"status": "RESULT_PRESENT"}
+    try:
+        analysis = analyze_sport(participants, category)
+    except ValueError as exc:
+        return {"status": "INVALID_FIELD", "reason": str(exc)}
+    generated = datetime.now(timezone.utc)
+    if generated.timestamp() * 1000 >= course["heureDepart"]:
+        return {"status": "TOO_LATE"}
+    return {"generated_at": generated.isoformat(), "scheduled_ms": course["heureDepart"],
+            "analysis": analysis, "status": analysis["status"]}
+
+
 def run_audit(
     race_date: str,
     *,
     opener: Callable[..., Any] = urlopen,
 ) -> dict[str, Any]:
     token = date_token(race_date)
-    fetched_at = datetime.now(timezone.utc).isoformat()
     programme_url = _url(f"programme/{token}")
     programme, raw, status, content_type = _get_json(programme_url, opener)
+    received = datetime.now(timezone.utc)
+    fetched_at = received.isoformat()
+    now_ms = received.timestamp() * 1000
     programme_provenance = provenance_record(
         source_url=programme_url,
         fetched_at=fetched_at,
@@ -284,7 +310,9 @@ def run_audit(
                 continue
             category = classify_course(course)
             race_number = course.get("numOrdre") or course.get("numCourse")
-            if category != "unknown" and category not in selected and meeting_number and race_number:
+            if category != "unknown" and meeting_number and race_number:
+                if category in selected and priority(course, now_ms) >= priority(selected[category]["course"], now_ms):
+                    continue
                 selected[category] = {
                     "meeting": int(meeting_number),
                     "race": int(race_number),
@@ -317,7 +345,13 @@ def run_audit(
             "provenance": provenance,
             "payload": payload,
         })
+        capture = capture_status(item["course"], fetched_at, provenance["fetched_at"])
+        forecast = None
+        if capture == "BEFORE_SCHEDULE" and quality["status"] != "FAIL":
+            forecast = scheduled_forecast(item["course"], payload, category)
         checks.append({
+            "capture_status": capture,
+            "forecast": forecast,
             "category": category,
             "meeting": meeting_number,
             "race": race_number,
@@ -422,7 +456,7 @@ def run_audit(
     status_value = "FAIL" if failed or not checks else ("WARN" if current_warning or history_warning else "PASS")
 
     return {
-        "audit_version": "1.1",
+        "audit_version": "1.2",
         "source": "PMU_TURFINFO",
         "race_date": race_date,
         "collected_at": datetime.now(timezone.utc).isoformat(),
@@ -528,6 +562,8 @@ def main() -> int:
                 "meeting": check["meeting"],
                 "race": check["race"],
                 "history_starters": check["quality"]["history_starters"],
+                "capture_status": check["capture_status"],
+                "forecast_status": (check["forecast"] or {}).get("status"),
                 "quality_status": check["quality"]["status"],
                 "participants_count": check["quality"]["participants_count"],
                 "partants_count": check["quality"]["partants_count"],

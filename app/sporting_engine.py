@@ -4,7 +4,7 @@ import numpy as np
 from app.pmu_history import read_history
 from app.probabilities import top5_probabilities
 
-VERSION = "sport-music-0.2"
+VERSION = "sport-music-0.3"
 DISCIPLINES = {
     "ATTELE": "a", "TROT_ATTELE": "a", "MONTE": "m", "TROT_MONTE": "m",
     "PLAT": "p", "HAIE": "h", "HAIES": "h", "STEEPLE": "s",

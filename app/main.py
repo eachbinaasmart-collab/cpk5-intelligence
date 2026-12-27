@@ -14,6 +14,7 @@ from pydantic import BaseModel, Field
 from app.pmu_routes import router as pmu_router
 from app.probabilities import top5_probabilities
 from app.sporting_engine import analyze_sport
+from app.sport_context import add_context
 
 
 app = FastAPI(title="CPK5 Intelligence", version="1.0.0")
@@ -102,6 +103,7 @@ def health():
 
 
 class SportingInput(BaseModel):
+    course: dict | None = None
     discipline: str
     participants: list[dict] = Field(min_length=1, max_length=100)
 
@@ -110,7 +112,8 @@ class SportingInput(BaseModel):
 def sporting_analysis(race: SportingInput):
     """Analyse expérimentale du champ participants PMU, sans stockage."""
     try:
-        return analyze_sport(race.participants, race.discipline)
+        analysis = analyze_sport(race.participants, race.discipline)
+        return add_context(analysis, race.participants, race.course)
     except ValueError as exc:
         raise HTTPException(422, detail=str(exc)) from exc
 

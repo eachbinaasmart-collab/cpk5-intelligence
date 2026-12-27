@@ -1,4 +1,4 @@
-# Moteur sportif CPK5 — sport-music-0.2
+# Moteur sportif CPK5 — sport-music-0.3
 
 Prototype de recherche. Les seuils et poids ci-dessous sont des hypothèses. Ils ne sont ni appris ni calibrés. Aucun pronostic de production ne doit être déduit de la relecture d'une arrivée passée.
 
@@ -82,3 +82,22 @@ Lorsqu'une musique est courte ou absente, la série archivée doit être plus lo
 | Total | 40 | 20 | 9 |
 
 Sur 69 partants, la couverture descriptive atteint 60/69 (87,0 %). La couverture complète reste à 40/69 (58,0 %). Les 32 observations individuelles des trois arrivées archivées ne fournissent aucun remplacement admissible sur cet échantillon. Cinq inédits et quatre chevaux sans sortie visible dans la spécialité sont sans évaluation. Les trois courses avec P5 et les deux sélections restent identiques à la version 0.1. Aucun gain de précision n'est établi.
+
+## Version 0.3 — contexte et chronologie
+
+La route sportive accepte en complément un objet PMU `course` facultatif. Elle lit `distance` avec `distanceUnit=METRE` et `hippodrome.codeHippodrome`. Chaque partant reçoit une fiche `context`. Les gains par sortie restent dans l’unité source. Les gains dépendent de la dotation, du pays et du circuit. Ils ne constituent pas une mesure validée de la classe. Les résultats dans les autres disciplines restent séparés, y compris pour un cheval passant de l’attelé au monté.
+
+Un inédit peut avoir des références d’entourage. En l’absence de preuve, les taux sont nuls au sens JSON (null). Un effectif de zéro signale l’absence d’observation admissible. La route en ligne ne consulte aucune base historique et ne reçoit aucun résultat externe. Les statistiques historiques sont disponibles en relecture avec `--history`.
+
+La relecture compte les sorties, les Top 5 et les disqualifications pour le professionnel, l’entraîneur, le cheval à distance exacte et le cheval sur le même hippodrome. Les filtres de date et de discipline restent actifs. Les noms PMU sont rapprochés en majuscules après normalisation des espaces. Les homonymes et les variantes de nom restent une limite. Les effectifs concernent des partants, y compris plusieurs chevaux du même entraîneur dans une course. Ces indicateurs restent descriptifs et ne modifient ni le score, ni les P5, ni la sélection.
+
+### Contrôle temporel
+
+Le rapport 1.2 privilégie la course à venir la plus proche par catégorie, sans ajouter de requêtes. À défaut, il conserve une course pour le diagnostic de structure. Le programme et les participants doivent tous deux avoir été reçus strictement avant `heureDepart` (millisecondes UTC). Les états sont BEFORE_SCHEDULE, AT_OR_AFTER_SCHEDULE et UNKNOWN. Une date prévue ne garantit pas l’heure réelle du départ.
+
+Le champ `checks[].forecast` du rapport JSON conserve le calcul expérimental ou une abstention. Le moteur refuse les indices d’arrivée déjà renseignés, les champs invalides et un calcul terminé trop tard. La prévision figure dans l’artefact temporaire du workflow. Elle n’est pas ajoutée aux snapshots D1. La relecture n’antidate jamais une prévision. Pour évaluer les résultats futurs, conserver les rapports de prévision avant expiration, rapprocher les partants définitifs et valider les arrivées officielles.
+
+### Vérification sur les archives du 26 décembre 2026
+
+- [Run 52020956305](https://github.com/eachbinaasmart-collab/cpk5-intelligence/actions/runs/52020956305) : 64 profils avec gains par sortie et taux de victoire, 5 inédits. Les 4 profils limités à une autre discipline sont inclus dans les 64. Quatre captures après l’heure prévue et trois sans horaire associé.
+- [Run 51948377693](https://github.com/eachbinaasmart-collab/cpk5-intelligence/actions/runs/51948377693) : deux captures avant l’heure prévue, R1C2 et R6C1, deux tardives et trois sans horaire associé. Les courses recoupent le premier échantillon. Les résultats d’un calcul effectué aujourd’hui sur ces données restent rétrospectifs.
