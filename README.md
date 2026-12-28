@@ -119,3 +119,12 @@ modification du journal prospectif. Le pilote réel de l'artefact #68 conserve
 3 courses (32 départs), exclut 4 paires incomplètes. Le benchmark Turfin
 CC BY 4.0 est descriptif seulement, sans cotes ni injection automatique Q.
 Voir [sources alternatives et protocole](docs/HISTORICAL_SOURCE_FALLBACK.md).
+
+### RIC 3.1 : validation hors période (risque agrégé)
+
+`python -m scripts.ric_pipeline risk-holdout --history data/research/vincennes_risk_2014_2026.json`
+compare les trois lois de risque sur une cohorte chronologique fixe
+(2014–2020 apprentissage, 2021–2026 test) : 26 courses, 454 départs,
+12 courses testées. Pas de calibration P5 ou de promotion automatique.
+Voir [protocole](docs/RIC31_HOLDOUT_PROTOCOL.md) et
+[rapport](docs/RIC31_HOLDOUT_RESULTS.md).

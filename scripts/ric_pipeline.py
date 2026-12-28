@@ -13,6 +13,7 @@ from app.ric_risk import RiskContext,RiskHistoryRace,history_profile,walk_forwar
 from app.ric_history import history_from_archives,fit_confrontations
 from app.ric_postrace import audit_postrace_capture,fit_postrace_capture
 from app.ric_benchmark import load_trot_dq_benchmark
+from app.ric_holdout import HoldoutArchive, run_holdout
 
 
 def load(path):
@@ -46,6 +47,8 @@ def main():
     profile.add_argument("--input",required=True)
     walk=sub.add_parser("risk-walk-forward")
     walk.add_argument("--history",required=True)
+    holdout=sub.add_parser("risk-holdout")
+    holdout.add_argument("--history",required=True)
     fit=sub.add_parser("fit-archive")
     fit.add_argument("--manifest",required=True)
     fit.add_argument("--as-of",required=True,help="ISO timestamp with timezone")
@@ -70,6 +73,8 @@ def main():
             output=history_profile(RiskContext.model_validate(load(args.input)))
         elif args.command=="risk-walk-forward":
             output=walk_forward([RiskHistoryRace.model_validate(r) for r in load(args.history)])
+        elif args.command=="risk-holdout":
+            output=run_holdout(HoldoutArchive.model_validate(load(args.history)))
         elif args.command=="risk-benchmark":
             output=load_trot_dq_benchmark()
         elif args.command=="audit-postrace":
