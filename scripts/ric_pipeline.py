@@ -15,6 +15,7 @@ from app.ric_postrace import audit_postrace_capture,fit_postrace_capture
 from app.ric_benchmark import load_trot_dq_benchmark
 from app.ric_holdout import HoldoutArchive, run_holdout
 from app.ric_label_holdout import LabelArchive, label_holdout
+from app.ric_reviewed_result import ReviewedRace, reconcile_reviewed_result
 
 
 def load(path):
@@ -53,6 +54,8 @@ def main():
     labels=sub.add_parser("label-holdout")
     labels.add_argument("--history",required=True)
     labels.add_argument("--labels",required=True)
+    reconcile=sub.add_parser("reconcile-reviewed-result")
+    reconcile.add_argument("--input",required=True)
     fit=sub.add_parser("fit-archive")
     fit.add_argument("--manifest",required=True)
     fit.add_argument("--as-of",required=True,help="ISO timestamp with timezone")
@@ -82,6 +85,8 @@ def main():
         elif args.command=="label-holdout":
             output=label_holdout(HoldoutArchive.model_validate(load(args.history)),
                                  LabelArchive.model_validate(load(args.labels)))
+        elif args.command=="reconcile-reviewed-result":
+            output=reconcile_reviewed_result(ReviewedRace.model_validate(load(args.input)))
         elif args.command=="risk-benchmark":
             output=load_trot_dq_benchmark()
         elif args.command=="audit-postrace":

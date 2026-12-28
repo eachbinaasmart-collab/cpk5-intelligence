@@ -147,3 +147,10 @@ et calcule une référence Q/P5 échangeable sans covariables; elle ne
 valide pas encore la discrimination individuelle ni E3+F2.
 Voir [protocole](docs/RIC31_HANDICAP_PROTOCOL.md) et
 [rapport](docs/RIC31_HANDICAP_RESULTS.md).
+
+**Réconciliation France Galop :** le cas réel Suisse Normande
+(Deauville, 18/12/2025) teste six rangs absents du bulletin confirmés 11e–16e
+par Geny. La CLI `reconcile-reviewed-result` distingue résultat chiffré,
+arrivée sans rang, inconnu, incident explicite et non-partant; elle bloque
+les conflits et sépare admissibilité Q et classement complet.
+Voir [contrat et étude de tracking](docs/FRANCE_GALOP_RECONCILIATION.md).
