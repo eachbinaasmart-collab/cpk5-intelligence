@@ -8,7 +8,8 @@ from datetime import datetime
 from pathlib import Path
 
 from app.drive_archive import archived_d1_snapshot,digest_file
-from app.ric_engine import RICRace,simulate_ric
+from app.ric_engine import RICRace,simulate_ric,RIC31Request,simulate_ric31
+from app.ric_risk import RiskContext,RiskHistoryRace,history_profile,walk_forward
 from app.ric_history import history_from_archives,fit_confrontations
 
 
@@ -37,6 +38,12 @@ def main():
     sub=p.add_subparsers(dest="command",required=True)
     sim=sub.add_parser("simulate")
     sim.add_argument("--input",required=True)
+    sim31=sub.add_parser("simulate-31")
+    sim31.add_argument("--input",required=True)
+    profile=sub.add_parser("risk-profile")
+    profile.add_argument("--input",required=True)
+    walk=sub.add_parser("risk-walk-forward")
+    walk.add_argument("--history",required=True)
     fit=sub.add_parser("fit-archive")
     fit.add_argument("--manifest",required=True)
     fit.add_argument("--as-of",required=True,help="ISO timestamp with timezone")
@@ -46,6 +53,12 @@ def main():
     try:
         if args.command=="simulate":
             output=simulate_ric(RICRace.model_validate(load(args.input)))
+        elif args.command=="simulate-31":
+            output=simulate_ric31(RIC31Request.model_validate(load(args.input)))
+        elif args.command=="risk-profile":
+            output=history_profile(RiskContext.model_validate(load(args.input)))
+        elif args.command=="risk-walk-forward":
+            output=walk_forward([RiskHistoryRace.model_validate(r) for r in load(args.history)])
         else:
             output=fit_archive(load(args.manifest),as_of=datetime.fromisoformat(args.as_of),
                                distance=args.distance,target=args.target_race_id)

@@ -11,6 +11,7 @@ from typing import Literal
 
 import numpy as np
 from pydantic import BaseModel, ConfigDict, Field, model_validator
+from app.ric_risk import RiskContext,RISK_VERSION,calibrate_risk,mixed_distribution,describe_distribution
 
 VERSION = "cpk5-ric-experimental.2"
 MAX_SIMULATIONS = 500_000
@@ -70,6 +71,28 @@ class RICRace(Strict):
         if self.min_front and (any(r.handicap_m is None for r in self.runners) or not any(r.handicap_m==0 for r in self.runners)):
             raise ValueError("Recul de chaque partant et premier échelon requis.")
         return self
+
+
+class RIC31Request(Strict):
+    race:RICRace
+    risk_context:RiskContext
+
+    @model_validator(mode="after")
+    def coherent_context(self):
+        if self.race.race_id!=self.risk_context.target.race_id:
+            raise ValueError("Le contexte de risque ne correspond pas à la course.")
+        # Exact 0/1 would be structural certainties and cannot be corrected
+        # by a finite common log-odds shift. Keep the legacy behavior separate.
+        if any(not 0<r.incident_q0<1 for r in self.race.runners):
+            raise ValueError("RIC 3.1 exige des risques individuels strictement entre 0 et 1.")
+        if (self.race.input_kind!="SYNTHETIC"
+                and any(r.source_kind=="SYNTHETIC" for r in self.risk_context.historical_races)):
+            raise ValueError("Historique fictif interdit pour une analyse déclarée réelle.")
+        return self
+
+
+def simulate_ric31(request: RIC31Request, *, include_group_counts=False):
+    return simulate_ric(request.race,include_group_counts=include_group_counts,risk_context=request.risk_context)
 
 
 def _scenario_probs(race, runners):
@@ -152,7 +175,7 @@ def _select_ef(runners,counts,p5,valid,total,min_front):
             "joint_status":"OBSERVED" if best_joint[4]>0 else "NO_ADMISSIBLE_DRAW"}
 
 
-def simulate_ric(race: RICRace, *, include_group_counts=False):
+def simulate_ric(race: RICRace, *, include_group_counts=False, risk_context=None):
     """Monte Carlo conditionally independent given shared Z; interactions via Z.
 
     Larger X is better. Incident draws are separate; disqualified runners
@@ -166,6 +189,23 @@ def simulate_ric(race: RICRace, *, include_group_counts=False):
     weights=_scenario_probs(race,runners)
     z_all=np.asarray([s.z for s in race.scenarios],dtype=float)
     scenario_q=_q_conditional(runners,z_all)
+    # Preserve the original simulation and its seed exactly when no historical
+    # calibration is requested. 3.1 adds an independently drawn race context.
+    risk_profile=None
+    q_model=weights@scenario_q
+    if risk_context is not None:
+        # Also validate direct function calls, not just the HTTP/CLI wrapper.
+        RIC31Request(race=race,risk_context=risk_context)
+        q0=np.array([r.incident_q0 for r in runners],dtype=float)
+        logits=np.log(q0)-np.log1p(-q0)+z_all@np.array([r.incident_loadings for r in runners]).T
+        risk_profile,risk_weights,risk_matrix,risk_alternatives=calibrate_risk(logits,weights,risk_context)
+        q_model=np.einsum("r,s,rsi->i",risk_weights,weights,risk_matrix)
+        baseline_distribution=mixed_distribution(scenario_q[None,:,:],[1.],weights)
+        calibrated_distribution=mixed_distribution(risk_matrix,risk_weights,weights)
+        comparison_distributions={k:describe_distribution(mixed_distribution(matrix,w,weights))
+                                  for k,(w,matrix) in risk_alternatives.items()}
+        risk_counts=np.zeros(len(risk_weights),dtype=np.int64)
+        risk_p5=np.zeros((len(risk_weights),n),dtype=np.int64)
     base=np.array([r.class_form+r.adaptation for r in runners])
     B=np.array([r.performance_loadings for r in runners])
     sigma=np.array([r.sigma_performance for r in runners])
@@ -184,7 +224,11 @@ def simulate_ric(race: RICRace, *, include_group_counts=False):
         scenario=rng.choice(len(weights),size=m,p=weights)
         z=z_all[scenario]
         x=base+z@B.T+rng.standard_normal((m,n))*sigma+rng.standard_normal((m,n))*epistemic
-        inc=rng.random((m,n))<scenario_q[scenario]
+        if risk_profile is None:
+            inc=rng.random((m,n))<scenario_q[scenario]
+        else:
+            context_index=rng.choice(len(risk_weights),size=m,p=risk_weights)
+            inc=rng.random((m,n))<risk_matrix[context_index,scenario]
         finish=~inc
         fail+=inc.sum(axis=0)
         k=finish.sum(axis=1)
@@ -206,6 +250,11 @@ def simulate_ric(race: RICRace, *, include_group_counts=False):
             for key,count in zip(keys,counts):
                 group_counts[int(key)]=group_counts.get(int(key),0)+int(count)
         scenario_counts+=np.bincount(scenario,minlength=len(weights))
+        if risk_profile is not None:
+            risk_counts+=np.bincount(context_index,minlength=len(risk_weights))
+            for j in np.unique(context_index):
+                ii=context_index==j
+                risk_p5[j]+=np.bincount(order[ii][finite[ii]],minlength=n)
         # Conditional scenario-level marginals aid checking actual dependence.
         for s in np.unique(scenario):
             ii=scenario==s
@@ -243,7 +292,7 @@ def simulate_ric(race: RICRace, *, include_group_counts=False):
                      "p3":float(ranks[1,i]/M),"p5":float(p5[i]),"p5_given_complete":float(p5c[i]) if complete else None,
                      "p1_given_complete":float(ranks_complete[0,i]/complete) if complete else None,
                      "p3_given_complete":float(ranks_complete[1,i]/complete) if complete else None,
-                     "p_incident":float(fail[i]/M),"p_incident_model":float(weights@scenario_q[:,i]),
+                     "p_incident":float(fail[i]/M),"p_incident_model":float(q_model[i]),
                      "p_incident_given_complete":float(fail_complete[i]/complete) if complete else None,
                      "p5_mc_interval":_wilson(int(ranks[2,i]),M),
                      "p5_complete_mc_interval":_wilson(int(p5_complete[i]),complete),
@@ -251,7 +300,7 @@ def simulate_ric(race: RICRace, *, include_group_counts=False):
     margins = {"p1_sum":float(ranks[0].sum()/M),"p3_sum":float(ranks[1].sum()/M),
                "p5_sum":float(ranks[2].sum()/M),
                "p5_given_complete_sum":float(p5_complete.sum()/complete) if complete else None}
-    output={"model_version":VERSION,"race_id":race.race_id,"input_kind":race.input_kind,"status":"EXPERIMENTAL_NOT_CALIBRATED",
+    output={"model_version":RISK_VERSION if risk_profile is not None else VERSION,"race_id":race.race_id,"input_kind":race.input_kind,"status":"EXPERIMENTAL_NOT_CALIBRATED",
             "market_policy":"EXCLUDED","simulations":M,"seed":race.seed,
             "complete_draws":complete,"p_at_least_five_finishers":complete/M,
             "finish_count_distribution":{str(i):float(c/M) for i,c in enumerate(finish_hist)},
@@ -268,6 +317,31 @@ def simulate_ric(race: RICRace, *, include_group_counts=False):
             "warnings":["Paramètres déclarés et non calibrés.","Intervalles Monte Carlo uniquement, hors erreur de modèle.",
                         "Le groupe modal estimé peut varier avec la graine et les scénarios.",
                         "P5 inconditionnelles: places réellement occupées. P5 conditionnelles: cinq places." ]}
+
+    if risk_profile is not None:
+        output["risk_calibration"]={
+            "profile":risk_profile,
+            "legacy_risk_exact":describe_distribution(baseline_distribution),
+            "calibrated_risk_exact":describe_distribution(calibrated_distribution),
+            "mean_shift_risk_exact":comparison_distributions["mean_shift"],
+            "historical_mixture_risk_exact":comparison_distributions["historical_mixture"],
+            "risk_mc_expected":float(fail.sum()/M),
+            "risk_mc_tail_at_least_9":float(finish_hist[:max(0,n-8)].sum()/M),
+            "context_diagnostics":[{"context":s["name"],"draws":int(risk_counts[j]),
+                "p5_by_number":{str(num):float(risk_p5[j,i]/risk_counts[j]) if risk_counts[j] else None
+                                for i,num in enumerate(nums)}} for j,s in enumerate(risk_profile["simulation_contexts"])]}
+        # The range is a sensitivity diagnostic across adequately sampled
+        # contexts; it is not a confidence interval or an extra fitted score.
+        for i,row in enumerate(rows):
+            vals=[float(risk_p5[j,i]/risk_counts[j]) for j in range(len(risk_counts)) if risk_counts[j]>=100]
+            sport=[float(scenario_p5[j,i]/scenario_counts[j]) for j in range(len(weights)) if scenario_counts[j]>=100]
+            def span(values):
+                return {"contexts":len(values),"min":min(values) if values else None,
+                        "max":max(values) if values else None,"range":max(values)-min(values) if values else None}
+            row["p5_sensitivity"]={"historical_risk_contexts":span(vals),"sporting_scenarios":span(sport),
+                                   "min_draws_per_context":100}
+        output["warnings"].append("RIC 3.1: risque historique expérimental; aucun gain de classement démontré.")
+        output["warnings"].append("Indépendance des contextes historiques et scénarios sportifs supposée; dispersion empirique non identifiée.")
 
     if include_group_counts:
         # Exact integer frequencies are saved BEFORE the arrival, not recomputed later.

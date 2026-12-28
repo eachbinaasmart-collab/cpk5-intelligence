@@ -94,3 +94,15 @@ les fréquences de groupes avant départ ; évaluation conjointe après course
 sans nouvelle simulation, en parallèle de V2. Le graphe apprend le risque
 historique aussi sur les arrivées réconciliées avec moins de cinq classés.
 Voir [l'architecture et les contrôles RIC](docs/CPK5_RIC_EXPERIMENTAL.md).
+
+### CPK5-RIC 3.1 — risque historique (expérimental)
+
+La route indépendante `POST /api/v3/ric/simulate-31` ajoute une correction
+logistique contextuelle, une loi exacte du nombre de non-classés, et une
+comparaison entre décalage moyen et mélange de scénarios historiques.
+Le pilote Pau 2014–2025 utilise des résultats publics agrégés en recherche,
+sans cotes et distincts de la collecte PMU opérationnelle. Le contrôle
+chronologique préliminaire privilégie le décalage moyen comme référence;
+aucun gain de classement n'est encore démontré. Le raccordement prospectif
+du galop et de 3.1 au journal demeure à réaliser.
+Voir [le protocole RIC 3.1](docs/CPK5_RIC_3_1.md).

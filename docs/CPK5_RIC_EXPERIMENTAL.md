@@ -145,3 +145,8 @@ appariées sur les mêmes courses seulement ; delta Brier négatif favorable au
 premier modèle. Rapports de comparaison des tickets marginal et conjoint
 (5/5 et hits) séparés ; aucune mise à jour des coefficients RIC n'est encore
 faite à l'arrivée. Le calibrateur V2 garde son comportement antérieur.
+
+## Extension RIC 3.1
+
+Voir [le pilote indépendant de calibration historique des incidents](CPK5_RIC_3_1.md).
+Il ne modifie pas le simulateur ni le journal prospectif décrits ci-dessus.
