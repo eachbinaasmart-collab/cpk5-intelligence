@@ -11,6 +11,8 @@ from app.drive_archive import archived_d1_snapshot,digest_file
 from app.ric_engine import RICRace,simulate_ric,RIC31Request,simulate_ric31
 from app.ric_risk import RiskContext,RiskHistoryRace,history_profile,walk_forward
 from app.ric_history import history_from_archives,fit_confrontations
+from app.ric_postrace import audit_postrace_capture,fit_postrace_capture
+from app.ric_benchmark import load_trot_dq_benchmark
 
 
 def load(path):
@@ -49,6 +51,15 @@ def main():
     fit.add_argument("--as-of",required=True,help="ISO timestamp with timezone")
     fit.add_argument("--distance",required=True,type=int)
     fit.add_argument("--target-race-id",required=True)
+    audit=sub.add_parser("audit-postrace")
+    audit.add_argument("--capture",required=True)
+    hist=sub.add_parser("fit-postrace")
+    hist.add_argument("--capture",required=True)
+    hist.add_argument("--discipline",choices=["ATTELE","MONTE","HAIES","STEEPLE"],required=True)
+    hist.add_argument("--as-of",required=True,help="ISO timestamp with timezone")
+    hist.add_argument("--distance",type=int,required=True)
+    hist.add_argument("--target-race-id",required=True)
+    sub.add_parser("risk-benchmark")
     args=p.parse_args()
     try:
         if args.command=="simulate":
@@ -59,6 +70,14 @@ def main():
             output=history_profile(RiskContext.model_validate(load(args.input)))
         elif args.command=="risk-walk-forward":
             output=walk_forward([RiskHistoryRace.model_validate(r) for r in load(args.history)])
+        elif args.command=="risk-benchmark":
+            output=load_trot_dq_benchmark()
+        elif args.command=="audit-postrace":
+            _,output=audit_postrace_capture(args.capture)
+        elif args.command=="fit-postrace":
+            output=fit_postrace_capture(args.capture,discipline=args.discipline,
+                                       as_of=datetime.fromisoformat(args.as_of),distance=args.distance,
+                                       target_race_id=args.target_race_id)
         else:
             output=fit_archive(load(args.manifest),as_of=datetime.fromisoformat(args.as_of),
                                distance=args.distance,target=args.target_race_id)

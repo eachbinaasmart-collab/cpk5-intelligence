@@ -109,3 +109,13 @@ Top 5 complets et accepte les disciplines documentées; le pilote PMU réel rest
 Voir [le protocole RIC 3.1](docs/CPK5_RIC_3_1.md).
 
 Voir [le journal prospectif indépendant 3.1](docs/CPK5_RIC_3_1_JOURNAL.md) pour la procédure freeze/settle/report.
+
+### Historique indépendant des captures pré-course
+La CLI `audit-postrace` exploite les résultats définitifs PMU déjà acquis
+avec la liste **finale** des participants, en vérifiant les rangs et
+incidents, les timestamps et la couverture. `fit-postrace` sépare les
+disciplines et bloque les résultats arrivés au cutoff. Aucune écriture ni
+modification du journal prospectif. Le pilote réel de l'artefact #68 conserve
+3 courses (32 départs), exclut 4 paires incomplètes. Le benchmark Turfin
+CC BY 4.0 est descriptif seulement, sans cotes ni injection automatique Q.
+Voir [sources alternatives et protocole](docs/HISTORICAL_SOURCE_FALLBACK.md).
