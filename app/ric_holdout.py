@@ -27,11 +27,17 @@ DESIGNS = {
         "GRAND_STEEPLE_PARIS": ("STEEPLE", "AUTEUIL", 6000),
         "GRANDE_COURSE_HAIES_AUTEUIL": ("HAIES", "AUTEUIL", 5100),
     },
+    "HANDICAPS_FR": {
+        "GRAND_HANDICAP_DEAUVILLE": ("PLAT", "DEAUVILLE", 1600),
+        "PRESIDENT_REPUBLIQUE_AUTEUIL": ("STEEPLE", "AUTEUIL", 4700),
+    },
 }
 
 def allowed_month(design, race_date):
     if design == "VINCENNES_TROT":
         return race_date.month == 1
+    if design == "HANDICAPS_FR":
+        return True  # fixed protocol permits postponed editions
     return race_date.month in (5, 6) or (race_date.year == 2020 and race_date.month == 10)
 TRAIN_YEARS = range(2014, 2021)
 TEST_YEARS = range(2021, 2027)
@@ -39,14 +45,14 @@ MODELS = ("pooled_binomial", "ric_mean_shift", "ric_historical_mixture")
 
 
 class Exclusion(Strict):
-    race_family: Literal["PRIX_AMERIQUE", "PRIX_CORNULIER", "GRAND_STEEPLE_PARIS", "GRANDE_COURSE_HAIES_AUTEUIL"]
+    race_family: Literal["PRIX_AMERIQUE", "PRIX_CORNULIER", "GRAND_STEEPLE_PARIS", "GRANDE_COURSE_HAIES_AUTEUIL", "GRAND_HANDICAP_DEAUVILLE", "PRESIDENT_REPUBLIQUE_AUTEUIL"]
     year: int = Field(ge=2014, le=2026, strict=True)
     reason: str = Field(min_length=10)
     sources: list[str] = Field(min_length=1)
 
 
 class HoldoutArchive(Strict):
-    design: Literal["VINCENNES_TROT", "AUTEUIL_OBSTACLE"] = "VINCENNES_TROT"
+    design: Literal["VINCENNES_TROT", "AUTEUIL_OBSTACLE", "HANDICAPS_FR"] = "VINCENNES_TROT"
     races: list[RiskHistoryRace] = Field(min_length=1)
     exclusions: list[Exclusion] = Field(default_factory=list)
 
@@ -196,7 +202,7 @@ def run_holdout(archive: HoldoutArchive):
             "Public results known retrospectively; no blind or prospective experiment.",
             "Conditioned on actual starters; no individual pre-race Q or P5 tested.",
             "Race-day non-classification target excludes identified later administrative sanctions.",
-            "Small sample of two elite families; no significance or generalization claimed.",
+            "Small sample of two fixed race families; no significance or generalization claimed.",
             "No odds, no external opinion, no tuning on the held-out outcomes.",
         ],
     }

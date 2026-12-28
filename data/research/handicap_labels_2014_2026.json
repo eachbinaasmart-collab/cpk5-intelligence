@@ -1,0 +1,1954 @@
+{
+  "design": "HANDICAPS_FR",
+  "races": [
+    {
+      "race_id": "GRAND_HANDICAP_DEAUVILLE-2014",
+      "nonstarters": [],
+      "runners": [
+        {
+          "number": 1,
+          "rank": 1
+        },
+        {
+          "number": 2,
+          "rank": 3
+        },
+        {
+          "number": 3,
+          "rank": 2
+        },
+        {
+          "number": 4,
+          "rank": 12
+        },
+        {
+          "number": 5,
+          "rank": 13
+        },
+        {
+          "number": 6,
+          "rank": 7
+        },
+        {
+          "number": 7,
+          "rank": 11
+        },
+        {
+          "number": 8,
+          "rank": 5
+        },
+        {
+          "number": 9,
+          "rank": 10
+        },
+        {
+          "number": 10,
+          "rank": 14
+        },
+        {
+          "number": 11,
+          "rank": 16
+        },
+        {
+          "number": 12,
+          "rank": 15
+        },
+        {
+          "number": 13,
+          "rank": 8
+        },
+        {
+          "number": 14,
+          "rank": 6
+        },
+        {
+          "number": 15,
+          "rank": 9
+        },
+        {
+          "number": 16,
+          "rank": 4
+        }
+      ]
+    },
+    {
+      "race_id": "GRAND_HANDICAP_DEAUVILLE-2015",
+      "nonstarters": [
+        12
+      ],
+      "runners": [
+        {
+          "number": 1,
+          "rank": 7
+        },
+        {
+          "number": 2,
+          "rank": 1
+        },
+        {
+          "number": 3,
+          "rank": 2
+        },
+        {
+          "number": 4,
+          "rank": 12
+        },
+        {
+          "number": 5,
+          "rank": 10
+        },
+        {
+          "number": 6,
+          "rank": 14
+        },
+        {
+          "number": 7,
+          "rank": 8
+        },
+        {
+          "number": 8,
+          "rank": 5
+        },
+        {
+          "number": 9,
+          "rank": 6
+        },
+        {
+          "number": 10,
+          "rank": 9
+        },
+        {
+          "number": 11,
+          "rank": 15
+        },
+        {
+          "number": 13,
+          "rank": 11
+        },
+        {
+          "number": 14,
+          "rank": 3
+        },
+        {
+          "number": 15,
+          "rank": 4
+        },
+        {
+          "number": 16,
+          "rank": 13
+        }
+      ]
+    },
+    {
+      "race_id": "GRAND_HANDICAP_DEAUVILLE-2016",
+      "nonstarters": [],
+      "runners": [
+        {
+          "number": 1,
+          "rank": 5
+        },
+        {
+          "number": 2,
+          "rank": 12
+        },
+        {
+          "number": 3,
+          "rank": 10
+        },
+        {
+          "number": 4,
+          "rank": 2
+        },
+        {
+          "number": 5,
+          "rank": 1
+        },
+        {
+          "number": 6,
+          "rank": 6
+        },
+        {
+          "number": 7,
+          "rank": 13
+        },
+        {
+          "number": 8,
+          "rank": 3
+        },
+        {
+          "number": 9,
+          "rank": 7
+        },
+        {
+          "number": 10,
+          "rank": 14
+        },
+        {
+          "number": 11,
+          "rank": 11
+        },
+        {
+          "number": 12,
+          "rank": 15
+        },
+        {
+          "number": 13,
+          "rank": 8
+        },
+        {
+          "number": 14,
+          "rank": 4
+        },
+        {
+          "number": 15,
+          "rank": 16
+        },
+        {
+          "number": 16,
+          "rank": 9
+        }
+      ]
+    },
+    {
+      "race_id": "GRAND_HANDICAP_DEAUVILLE-2017",
+      "nonstarters": [],
+      "runners": [
+        {
+          "number": 1,
+          "rank": 13
+        },
+        {
+          "number": 2,
+          "rank": 7
+        },
+        {
+          "number": 3,
+          "rank": 10
+        },
+        {
+          "number": 4,
+          "rank": 14
+        },
+        {
+          "number": 5,
+          "rank": 9
+        },
+        {
+          "number": 6,
+          "rank": 5
+        },
+        {
+          "number": 7,
+          "rank": 1
+        },
+        {
+          "number": 8,
+          "rank": 3
+        },
+        {
+          "number": 9,
+          "rank": 11
+        },
+        {
+          "number": 10,
+          "rank": 16
+        },
+        {
+          "number": 11,
+          "rank": 2
+        },
+        {
+          "number": 12,
+          "rank": 4
+        },
+        {
+          "number": 13,
+          "rank": 18
+        },
+        {
+          "number": 14,
+          "rank": 8
+        },
+        {
+          "number": 15,
+          "rank": 15
+        },
+        {
+          "number": 16,
+          "rank": 12
+        },
+        {
+          "number": 17,
+          "rank": 17
+        },
+        {
+          "number": 18,
+          "rank": 6
+        }
+      ]
+    },
+    {
+      "race_id": "GRAND_HANDICAP_DEAUVILLE-2018",
+      "nonstarters": [],
+      "runners": [
+        {
+          "number": 1,
+          "rank": 11
+        },
+        {
+          "number": 2,
+          "rank": 4
+        },
+        {
+          "number": 3,
+          "rank": 6
+        },
+        {
+          "number": 4,
+          "rank": 15
+        },
+        {
+          "number": 5,
+          "rank": 10
+        },
+        {
+          "number": 6,
+          "rank": 12
+        },
+        {
+          "number": 7,
+          "rank": 9
+        },
+        {
+          "number": 8,
+          "rank": 3
+        },
+        {
+          "number": 9,
+          "rank": 5
+        },
+        {
+          "number": 10,
+          "rank": 2
+        },
+        {
+          "number": 11,
+          "rank": 14
+        },
+        {
+          "number": 12,
+          "rank": 1
+        },
+        {
+          "number": 13,
+          "rank": 7
+        },
+        {
+          "number": 14,
+          "rank": 16
+        },
+        {
+          "number": 15,
+          "rank": 13
+        },
+        {
+          "number": 16,
+          "rank": 8
+        }
+      ]
+    },
+    {
+      "race_id": "GRAND_HANDICAP_DEAUVILLE-2019",
+      "nonstarters": [],
+      "runners": [
+        {
+          "number": 1,
+          "rank": 8
+        },
+        {
+          "number": 2,
+          "rank": 3
+        },
+        {
+          "number": 3,
+          "rank": 13
+        },
+        {
+          "number": 4,
+          "rank": 5
+        },
+        {
+          "number": 5,
+          "rank": 6
+        },
+        {
+          "number": 6,
+          "rank": 9
+        },
+        {
+          "number": 7,
+          "rank": 10
+        },
+        {
+          "number": 8,
+          "rank": 1
+        },
+        {
+          "number": 9,
+          "rank": 15
+        },
+        {
+          "number": 10,
+          "rank": 11
+        },
+        {
+          "number": 11,
+          "rank": 4
+        },
+        {
+          "number": 12,
+          "rank": 16
+        },
+        {
+          "number": 13,
+          "rank": 7
+        },
+        {
+          "number": 14,
+          "rank": 2
+        },
+        {
+          "number": 15,
+          "rank": 12
+        },
+        {
+          "number": 16,
+          "rank": 14
+        }
+      ]
+    },
+    {
+      "race_id": "GRAND_HANDICAP_DEAUVILLE-2020",
+      "nonstarters": [
+        4
+      ],
+      "runners": [
+        {
+          "number": 1,
+          "rank": 3
+        },
+        {
+          "number": 2,
+          "rank": 8
+        },
+        {
+          "number": 3,
+          "rank": 10
+        },
+        {
+          "number": 5,
+          "rank": 7
+        },
+        {
+          "number": 6,
+          "rank": 1
+        },
+        {
+          "number": 7,
+          "rank": 6
+        },
+        {
+          "number": 8,
+          "rank": 14
+        },
+        {
+          "number": 9,
+          "rank": 13
+        },
+        {
+          "number": 10,
+          "rank": 5
+        },
+        {
+          "number": 11,
+          "rank": 2
+        },
+        {
+          "number": 12,
+          "rank": 15
+        },
+        {
+          "number": 13,
+          "rank": 4
+        },
+        {
+          "number": 14,
+          "rank": 12
+        },
+        {
+          "number": 15,
+          "rank": 9
+        },
+        {
+          "number": 16,
+          "rank": 11
+        }
+      ]
+    },
+    {
+      "race_id": "GRAND_HANDICAP_DEAUVILLE-2021",
+      "nonstarters": [
+        11
+      ],
+      "runners": [
+        {
+          "number": 1,
+          "rank": 14
+        },
+        {
+          "number": 2,
+          "rank": 4
+        },
+        {
+          "number": 3,
+          "rank": 15
+        },
+        {
+          "number": 4,
+          "rank": 12
+        },
+        {
+          "number": 5,
+          "rank": 1
+        },
+        {
+          "number": 6,
+          "rank": 7
+        },
+        {
+          "number": 7,
+          "rank": 5
+        },
+        {
+          "number": 8,
+          "rank": 3
+        },
+        {
+          "number": 9,
+          "rank": 8
+        },
+        {
+          "number": 10,
+          "rank": 9
+        },
+        {
+          "number": 12,
+          "rank": 10
+        },
+        {
+          "number": 13,
+          "rank": 13
+        },
+        {
+          "number": 14,
+          "rank": 2
+        },
+        {
+          "number": 15,
+          "rank": 11
+        },
+        {
+          "number": 16,
+          "rank": 6
+        }
+      ]
+    },
+    {
+      "race_id": "GRAND_HANDICAP_DEAUVILLE-2022",
+      "nonstarters": [],
+      "runners": [
+        {
+          "number": 1,
+          "rank": 8
+        },
+        {
+          "number": 2,
+          "rank": 1
+        },
+        {
+          "number": 3,
+          "rank": 9
+        },
+        {
+          "number": 4,
+          "rank": 12
+        },
+        {
+          "number": 5,
+          "rank": 5
+        },
+        {
+          "number": 6,
+          "rank": 6
+        },
+        {
+          "number": 7,
+          "rank": 2
+        },
+        {
+          "number": 8,
+          "rank": 16
+        },
+        {
+          "number": 9,
+          "rank": 11
+        },
+        {
+          "number": 10,
+          "rank": 10
+        },
+        {
+          "number": 11,
+          "rank": 13
+        },
+        {
+          "number": 12,
+          "rank": 7
+        },
+        {
+          "number": 13,
+          "rank": 14
+        },
+        {
+          "number": 14,
+          "rank": 3
+        },
+        {
+          "number": 15,
+          "rank": 4
+        },
+        {
+          "number": 16,
+          "rank": 15
+        }
+      ]
+    },
+    {
+      "race_id": "GRAND_HANDICAP_DEAUVILLE-2023",
+      "nonstarters": [
+        16
+      ],
+      "runners": [
+        {
+          "number": 1,
+          "rank": 13
+        },
+        {
+          "number": 2,
+          "rank": 15
+        },
+        {
+          "number": 3,
+          "rank": 14
+        },
+        {
+          "number": 4,
+          "rank": 7
+        },
+        {
+          "number": 5,
+          "rank": 10
+        },
+        {
+          "number": 6,
+          "rank": 6
+        },
+        {
+          "number": 7,
+          "rank": 5
+        },
+        {
+          "number": 8,
+          "rank": 12
+        },
+        {
+          "number": 9,
+          "rank": 3
+        },
+        {
+          "number": 10,
+          "rank": 1
+        },
+        {
+          "number": 11,
+          "rank": 2
+        },
+        {
+          "number": 12,
+          "rank": 9
+        },
+        {
+          "number": 13,
+          "rank": 11
+        },
+        {
+          "number": 14,
+          "rank": 4
+        },
+        {
+          "number": 15,
+          "rank": 8
+        }
+      ]
+    },
+    {
+      "race_id": "GRAND_HANDICAP_DEAUVILLE-2024",
+      "nonstarters": [],
+      "runners": [
+        {
+          "number": 1,
+          "rank": 16
+        },
+        {
+          "number": 2,
+          "rank": 17
+        },
+        {
+          "number": 3,
+          "rank": 6
+        },
+        {
+          "number": 4,
+          "rank": 11
+        },
+        {
+          "number": 5,
+          "rank": 10
+        },
+        {
+          "number": 6,
+          "rank": 9
+        },
+        {
+          "number": 7,
+          "rank": 7
+        },
+        {
+          "number": 8,
+          "rank": 15
+        },
+        {
+          "number": 9,
+          "rank": 12
+        },
+        {
+          "number": 10,
+          "rank": 4
+        },
+        {
+          "number": 11,
+          "rank": 5
+        },
+        {
+          "number": 12,
+          "rank": 8
+        },
+        {
+          "number": 13,
+          "rank": 13
+        },
+        {
+          "number": 14,
+          "rank": 20
+        },
+        {
+          "number": 15,
+          "rank": 1
+        },
+        {
+          "number": 16,
+          "rank": 18
+        },
+        {
+          "number": 17,
+          "rank": 3
+        },
+        {
+          "number": 18,
+          "rank": 19
+        },
+        {
+          "number": 19,
+          "rank": 14
+        },
+        {
+          "number": 20,
+          "rank": 2
+        }
+      ]
+    },
+    {
+      "race_id": "GRAND_HANDICAP_DEAUVILLE-2025",
+      "nonstarters": [
+        15,
+        20
+      ],
+      "runners": [
+        {
+          "number": 1,
+          "rank": 14
+        },
+        {
+          "number": 2,
+          "rank": 8
+        },
+        {
+          "number": 3,
+          "rank": 6
+        },
+        {
+          "number": 4,
+          "rank": 4
+        },
+        {
+          "number": 5,
+          "rank": 11
+        },
+        {
+          "number": 6,
+          "rank": 16
+        },
+        {
+          "number": 7,
+          "rank": 3
+        },
+        {
+          "number": 8,
+          "rank": 7
+        },
+        {
+          "number": 9,
+          "rank": 12
+        },
+        {
+          "number": 10,
+          "rank": 17
+        },
+        {
+          "number": 11,
+          "rank": 15
+        },
+        {
+          "number": 12,
+          "rank": 9
+        },
+        {
+          "number": 13,
+          "rank": 5
+        },
+        {
+          "number": 14,
+          "rank": 1
+        },
+        {
+          "number": 16,
+          "rank": 10
+        },
+        {
+          "number": 17,
+          "rank": 2
+        },
+        {
+          "number": 18,
+          "rank": 13
+        },
+        {
+          "number": 19,
+          "rank": 18
+        }
+      ]
+    },
+    {
+      "race_id": "GRAND_HANDICAP_DEAUVILLE-2026",
+      "nonstarters": [],
+      "runners": [
+        {
+          "number": 1,
+          "rank": 5
+        },
+        {
+          "number": 2,
+          "rank": 8
+        },
+        {
+          "number": 3,
+          "rank": 4
+        },
+        {
+          "number": 4,
+          "rank": 17
+        },
+        {
+          "number": 5,
+          "rank": 15
+        },
+        {
+          "number": 6,
+          "rank": 19
+        },
+        {
+          "number": 7,
+          "rank": 18
+        },
+        {
+          "number": 8,
+          "rank": 16
+        },
+        {
+          "number": 9,
+          "rank": 12
+        },
+        {
+          "number": 10,
+          "rank": 6
+        },
+        {
+          "number": 11,
+          "rank": 1
+        },
+        {
+          "number": 12,
+          "rank": 9
+        },
+        {
+          "number": 13,
+          "rank": 2
+        },
+        {
+          "number": 14,
+          "rank": 11
+        },
+        {
+          "number": 15,
+          "rank": 13
+        },
+        {
+          "number": 16,
+          "rank": 10
+        },
+        {
+          "number": 17,
+          "rank": 14
+        },
+        {
+          "number": 18,
+          "rank": 3
+        },
+        {
+          "number": 19,
+          "rank": 20
+        },
+        {
+          "number": 20,
+          "rank": 7
+        }
+      ]
+    },
+    {
+      "race_id": "PRESIDENT_REPUBLIQUE_AUTEUIL-2014",
+      "nonstarters": [],
+      "runners": [
+        {
+          "number": 1,
+          "rank": 2
+        },
+        {
+          "number": 2,
+          "rank": 11
+        },
+        {
+          "number": 3,
+          "rank": null
+        },
+        {
+          "number": 4,
+          "rank": null
+        },
+        {
+          "number": 5,
+          "rank": 5
+        },
+        {
+          "number": 6,
+          "rank": null
+        },
+        {
+          "number": 7,
+          "rank": 7
+        },
+        {
+          "number": 8,
+          "rank": 1
+        },
+        {
+          "number": 9,
+          "rank": 6
+        },
+        {
+          "number": 10,
+          "rank": 9
+        },
+        {
+          "number": 11,
+          "rank": 8
+        },
+        {
+          "number": 12,
+          "rank": 12
+        },
+        {
+          "number": 13,
+          "rank": 13
+        },
+        {
+          "number": 14,
+          "rank": null
+        },
+        {
+          "number": 15,
+          "rank": 3
+        },
+        {
+          "number": 16,
+          "rank": 10
+        },
+        {
+          "number": 17,
+          "rank": null
+        },
+        {
+          "number": 18,
+          "rank": null
+        },
+        {
+          "number": 19,
+          "rank": 4
+        },
+        {
+          "number": 20,
+          "rank": null
+        }
+      ]
+    },
+    {
+      "race_id": "PRESIDENT_REPUBLIQUE_AUTEUIL-2015",
+      "nonstarters": [],
+      "runners": [
+        {
+          "number": 1,
+          "rank": null
+        },
+        {
+          "number": 2,
+          "rank": 2
+        },
+        {
+          "number": 3,
+          "rank": 5
+        },
+        {
+          "number": 4,
+          "rank": 9
+        },
+        {
+          "number": 5,
+          "rank": null
+        },
+        {
+          "number": 6,
+          "rank": 1
+        },
+        {
+          "number": 7,
+          "rank": 8
+        },
+        {
+          "number": 8,
+          "rank": null
+        },
+        {
+          "number": 9,
+          "rank": null
+        },
+        {
+          "number": 10,
+          "rank": 7
+        },
+        {
+          "number": 11,
+          "rank": 10
+        },
+        {
+          "number": 12,
+          "rank": null
+        },
+        {
+          "number": 13,
+          "rank": null
+        },
+        {
+          "number": 14,
+          "rank": null
+        },
+        {
+          "number": 15,
+          "rank": 6
+        },
+        {
+          "number": 16,
+          "rank": 3
+        },
+        {
+          "number": 17,
+          "rank": 4
+        },
+        {
+          "number": 18,
+          "rank": null
+        }
+      ]
+    },
+    {
+      "race_id": "PRESIDENT_REPUBLIQUE_AUTEUIL-2016",
+      "nonstarters": [],
+      "runners": [
+        {
+          "number": 1,
+          "rank": null
+        },
+        {
+          "number": 2,
+          "rank": 3
+        },
+        {
+          "number": 3,
+          "rank": 5
+        },
+        {
+          "number": 4,
+          "rank": 1
+        },
+        {
+          "number": 5,
+          "rank": 6
+        },
+        {
+          "number": 6,
+          "rank": null
+        },
+        {
+          "number": 7,
+          "rank": null
+        },
+        {
+          "number": 8,
+          "rank": null
+        },
+        {
+          "number": 9,
+          "rank": 4
+        },
+        {
+          "number": 10,
+          "rank": 8
+        },
+        {
+          "number": 11,
+          "rank": null
+        },
+        {
+          "number": 12,
+          "rank": 2
+        },
+        {
+          "number": 13,
+          "rank": 9
+        },
+        {
+          "number": 14,
+          "rank": null
+        },
+        {
+          "number": 15,
+          "rank": 7
+        }
+      ]
+    },
+    {
+      "race_id": "PRESIDENT_REPUBLIQUE_AUTEUIL-2017",
+      "nonstarters": [
+        10
+      ],
+      "runners": [
+        {
+          "number": 1,
+          "rank": null
+        },
+        {
+          "number": 2,
+          "rank": null
+        },
+        {
+          "number": 3,
+          "rank": null
+        },
+        {
+          "number": 4,
+          "rank": 4
+        },
+        {
+          "number": 5,
+          "rank": null
+        },
+        {
+          "number": 6,
+          "rank": 9
+        },
+        {
+          "number": 7,
+          "rank": null
+        },
+        {
+          "number": 8,
+          "rank": null
+        },
+        {
+          "number": 9,
+          "rank": 5
+        },
+        {
+          "number": 11,
+          "rank": 3
+        },
+        {
+          "number": 12,
+          "rank": null
+        },
+        {
+          "number": 13,
+          "rank": null
+        },
+        {
+          "number": 14,
+          "rank": 8
+        },
+        {
+          "number": 15,
+          "rank": 7
+        },
+        {
+          "number": 16,
+          "rank": 1
+        },
+        {
+          "number": 17,
+          "rank": 6
+        },
+        {
+          "number": 18,
+          "rank": 2
+        },
+        {
+          "number": 19,
+          "rank": 10
+        },
+        {
+          "number": 20,
+          "rank": null
+        }
+      ]
+    },
+    {
+      "race_id": "PRESIDENT_REPUBLIQUE_AUTEUIL-2018",
+      "nonstarters": [],
+      "runners": [
+        {
+          "number": 1,
+          "rank": null
+        },
+        {
+          "number": 2,
+          "rank": 15
+        },
+        {
+          "number": 3,
+          "rank": 13
+        },
+        {
+          "number": 4,
+          "rank": null
+        },
+        {
+          "number": 5,
+          "rank": 8
+        },
+        {
+          "number": 6,
+          "rank": 3
+        },
+        {
+          "number": 7,
+          "rank": 6
+        },
+        {
+          "number": 8,
+          "rank": 2
+        },
+        {
+          "number": 9,
+          "rank": 4
+        },
+        {
+          "number": 10,
+          "rank": null
+        },
+        {
+          "number": 11,
+          "rank": 9
+        },
+        {
+          "number": 12,
+          "rank": 5
+        },
+        {
+          "number": 13,
+          "rank": 11
+        },
+        {
+          "number": 14,
+          "rank": 12
+        },
+        {
+          "number": 15,
+          "rank": 1
+        },
+        {
+          "number": 16,
+          "rank": 10
+        },
+        {
+          "number": 17,
+          "rank": 16
+        },
+        {
+          "number": 18,
+          "rank": null
+        },
+        {
+          "number": 19,
+          "rank": 14
+        },
+        {
+          "number": 20,
+          "rank": 7
+        }
+      ]
+    },
+    {
+      "race_id": "PRESIDENT_REPUBLIQUE_AUTEUIL-2019",
+      "nonstarters": [],
+      "runners": [
+        {
+          "number": 1,
+          "rank": 3
+        },
+        {
+          "number": 2,
+          "rank": null
+        },
+        {
+          "number": 3,
+          "rank": 4
+        },
+        {
+          "number": 4,
+          "rank": 10
+        },
+        {
+          "number": 5,
+          "rank": null
+        },
+        {
+          "number": 6,
+          "rank": 5
+        },
+        {
+          "number": 7,
+          "rank": null
+        },
+        {
+          "number": 8,
+          "rank": 9
+        },
+        {
+          "number": 9,
+          "rank": null
+        },
+        {
+          "number": 10,
+          "rank": 8
+        },
+        {
+          "number": 11,
+          "rank": 7
+        },
+        {
+          "number": 12,
+          "rank": 11
+        },
+        {
+          "number": 13,
+          "rank": 12
+        },
+        {
+          "number": 14,
+          "rank": 13
+        },
+        {
+          "number": 15,
+          "rank": 14
+        },
+        {
+          "number": 16,
+          "rank": 1
+        },
+        {
+          "number": 17,
+          "rank": 15
+        },
+        {
+          "number": 18,
+          "rank": 2
+        },
+        {
+          "number": 19,
+          "rank": 6
+        }
+      ]
+    },
+    {
+      "race_id": "PRESIDENT_REPUBLIQUE_AUTEUIL-2020",
+      "nonstarters": [],
+      "runners": [
+        {
+          "number": 1,
+          "rank": 12
+        },
+        {
+          "number": 2,
+          "rank": 10
+        },
+        {
+          "number": 3,
+          "rank": 14
+        },
+        {
+          "number": 4,
+          "rank": 6
+        },
+        {
+          "number": 5,
+          "rank": 7
+        },
+        {
+          "number": 6,
+          "rank": null
+        },
+        {
+          "number": 7,
+          "rank": 13
+        },
+        {
+          "number": 8,
+          "rank": 11
+        },
+        {
+          "number": 9,
+          "rank": null
+        },
+        {
+          "number": 10,
+          "rank": 8
+        },
+        {
+          "number": 11,
+          "rank": 2
+        },
+        {
+          "number": 12,
+          "rank": 3
+        },
+        {
+          "number": 13,
+          "rank": null
+        },
+        {
+          "number": 14,
+          "rank": 9
+        },
+        {
+          "number": 15,
+          "rank": 5
+        },
+        {
+          "number": 16,
+          "rank": 1
+        },
+        {
+          "number": 17,
+          "rank": 4
+        },
+        {
+          "number": 18,
+          "rank": null
+        },
+        {
+          "number": 19,
+          "rank": null
+        },
+        {
+          "number": 20,
+          "rank": null
+        }
+      ]
+    },
+    {
+      "race_id": "PRESIDENT_REPUBLIQUE_AUTEUIL-2021",
+      "nonstarters": [],
+      "runners": [
+        {
+          "number": 1,
+          "rank": 6
+        },
+        {
+          "number": 2,
+          "rank": 2
+        },
+        {
+          "number": 3,
+          "rank": 4
+        },
+        {
+          "number": 4,
+          "rank": 8
+        },
+        {
+          "number": 5,
+          "rank": 7
+        },
+        {
+          "number": 6,
+          "rank": 5
+        },
+        {
+          "number": 7,
+          "rank": null
+        },
+        {
+          "number": 8,
+          "rank": null
+        },
+        {
+          "number": 9,
+          "rank": null
+        },
+        {
+          "number": 10,
+          "rank": 1
+        },
+        {
+          "number": 11,
+          "rank": null
+        },
+        {
+          "number": 12,
+          "rank": 10
+        },
+        {
+          "number": 13,
+          "rank": null
+        },
+        {
+          "number": 14,
+          "rank": null
+        },
+        {
+          "number": 15,
+          "rank": 11
+        },
+        {
+          "number": 16,
+          "rank": null
+        },
+        {
+          "number": 17,
+          "rank": null
+        },
+        {
+          "number": 18,
+          "rank": 12
+        },
+        {
+          "number": 19,
+          "rank": 9
+        },
+        {
+          "number": 20,
+          "rank": 3
+        }
+      ]
+    },
+    {
+      "race_id": "PRESIDENT_REPUBLIQUE_AUTEUIL-2022",
+      "nonstarters": [],
+      "runners": [
+        {
+          "number": 1,
+          "rank": null
+        },
+        {
+          "number": 2,
+          "rank": 5
+        },
+        {
+          "number": 3,
+          "rank": null
+        },
+        {
+          "number": 4,
+          "rank": 6
+        },
+        {
+          "number": 5,
+          "rank": 10
+        },
+        {
+          "number": 6,
+          "rank": null
+        },
+        {
+          "number": 7,
+          "rank": null
+        },
+        {
+          "number": 8,
+          "rank": 4
+        },
+        {
+          "number": 9,
+          "rank": 1
+        },
+        {
+          "number": 10,
+          "rank": 8
+        },
+        {
+          "number": 11,
+          "rank": null
+        },
+        {
+          "number": 12,
+          "rank": 2
+        },
+        {
+          "number": 13,
+          "rank": null
+        },
+        {
+          "number": 14,
+          "rank": 7
+        },
+        {
+          "number": 15,
+          "rank": 9
+        },
+        {
+          "number": 16,
+          "rank": 3
+        },
+        {
+          "number": 17,
+          "rank": null
+        },
+        {
+          "number": 18,
+          "rank": null
+        }
+      ]
+    },
+    {
+      "race_id": "PRESIDENT_REPUBLIQUE_AUTEUIL-2023",
+      "nonstarters": [
+        4
+      ],
+      "runners": [
+        {
+          "number": 1,
+          "rank": 4
+        },
+        {
+          "number": 2,
+          "rank": 9
+        },
+        {
+          "number": 3,
+          "rank": 5
+        },
+        {
+          "number": 5,
+          "rank": 6
+        },
+        {
+          "number": 6,
+          "rank": 13
+        },
+        {
+          "number": 7,
+          "rank": null
+        },
+        {
+          "number": 8,
+          "rank": 3
+        },
+        {
+          "number": 9,
+          "rank": 10
+        },
+        {
+          "number": 10,
+          "rank": 7
+        },
+        {
+          "number": 11,
+          "rank": null
+        },
+        {
+          "number": 12,
+          "rank": 1
+        },
+        {
+          "number": 13,
+          "rank": 2
+        },
+        {
+          "number": 14,
+          "rank": 11
+        },
+        {
+          "number": 15,
+          "rank": null
+        },
+        {
+          "number": 16,
+          "rank": 8
+        },
+        {
+          "number": 17,
+          "rank": null
+        },
+        {
+          "number": 18,
+          "rank": 12
+        }
+      ]
+    },
+    {
+      "race_id": "PRESIDENT_REPUBLIQUE_AUTEUIL-2024",
+      "nonstarters": [],
+      "runners": [
+        {
+          "number": 1,
+          "rank": 11
+        },
+        {
+          "number": 2,
+          "rank": null
+        },
+        {
+          "number": 3,
+          "rank": null
+        },
+        {
+          "number": 4,
+          "rank": 6
+        },
+        {
+          "number": 5,
+          "rank": 4
+        },
+        {
+          "number": 6,
+          "rank": null
+        },
+        {
+          "number": 7,
+          "rank": 7
+        },
+        {
+          "number": 8,
+          "rank": null
+        },
+        {
+          "number": 9,
+          "rank": 3
+        },
+        {
+          "number": 10,
+          "rank": null
+        },
+        {
+          "number": 11,
+          "rank": 2
+        },
+        {
+          "number": 12,
+          "rank": 1
+        },
+        {
+          "number": 13,
+          "rank": null
+        },
+        {
+          "number": 14,
+          "rank": 10
+        },
+        {
+          "number": 15,
+          "rank": 9
+        },
+        {
+          "number": 16,
+          "rank": 8
+        },
+        {
+          "number": 17,
+          "rank": 5
+        }
+      ]
+    },
+    {
+      "race_id": "PRESIDENT_REPUBLIQUE_AUTEUIL-2025",
+      "nonstarters": [],
+      "runners": [
+        {
+          "number": 1,
+          "rank": 9
+        },
+        {
+          "number": 2,
+          "rank": null
+        },
+        {
+          "number": 3,
+          "rank": 4
+        },
+        {
+          "number": 4,
+          "rank": 2
+        },
+        {
+          "number": 5,
+          "rank": 8
+        },
+        {
+          "number": 6,
+          "rank": 3
+        },
+        {
+          "number": 7,
+          "rank": 6
+        },
+        {
+          "number": 8,
+          "rank": 1
+        },
+        {
+          "number": 9,
+          "rank": 11
+        },
+        {
+          "number": 10,
+          "rank": null
+        },
+        {
+          "number": 11,
+          "rank": null
+        },
+        {
+          "number": 12,
+          "rank": 7
+        },
+        {
+          "number": 13,
+          "rank": 5
+        },
+        {
+          "number": 14,
+          "rank": null
+        },
+        {
+          "number": 15,
+          "rank": 10
+        }
+      ]
+    },
+    {
+      "race_id": "PRESIDENT_REPUBLIQUE_AUTEUIL-2026",
+      "nonstarters": [
+        8
+      ],
+      "runners": [
+        {
+          "number": 1,
+          "rank": 3
+        },
+        {
+          "number": 2,
+          "rank": 9
+        },
+        {
+          "number": 3,
+          "rank": 8
+        },
+        {
+          "number": 4,
+          "rank": 7
+        },
+        {
+          "number": 5,
+          "rank": 2
+        },
+        {
+          "number": 6,
+          "rank": 6
+        },
+        {
+          "number": 7,
+          "rank": 1
+        },
+        {
+          "number": 9,
+          "rank": 5
+        },
+        {
+          "number": 10,
+          "rank": 4
+        },
+        {
+          "number": 11,
+          "rank": null
+        }
+      ]
+    }
+  ]
+}

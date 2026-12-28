@@ -14,6 +14,7 @@ from app.ric_history import history_from_archives,fit_confrontations
 from app.ric_postrace import audit_postrace_capture,fit_postrace_capture
 from app.ric_benchmark import load_trot_dq_benchmark
 from app.ric_holdout import HoldoutArchive, run_holdout
+from app.ric_label_holdout import LabelArchive, label_holdout
 
 
 def load(path):
@@ -49,6 +50,9 @@ def main():
     walk.add_argument("--history",required=True)
     holdout=sub.add_parser("risk-holdout")
     holdout.add_argument("--history",required=True)
+    labels=sub.add_parser("label-holdout")
+    labels.add_argument("--history",required=True)
+    labels.add_argument("--labels",required=True)
     fit=sub.add_parser("fit-archive")
     fit.add_argument("--manifest",required=True)
     fit.add_argument("--as-of",required=True,help="ISO timestamp with timezone")
@@ -75,6 +79,9 @@ def main():
             output=walk_forward([RiskHistoryRace.model_validate(r) for r in load(args.history)])
         elif args.command=="risk-holdout":
             output=run_holdout(HoldoutArchive.model_validate(load(args.history)))
+        elif args.command=="label-holdout":
+            output=label_holdout(HoldoutArchive.model_validate(load(args.history)),
+                                 LabelArchive.model_validate(load(args.labels)))
         elif args.command=="risk-benchmark":
             output=load_trot_dq_benchmark()
         elif args.command=="audit-postrace":

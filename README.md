@@ -137,3 +137,13 @@ Voir [protocole](docs/RIC31_AUTEUIL_PROTOCOL.md) et
 [rapport](docs/RIC31_AUTEUIL_RESULTS.md). Le journal 3.1 ajoute une référence
 individuelle uniforme de même masse prévisionnelle pour Q et P5
 (rapport uniquement, sans migration ni nouvelles simulations).
+
+Extension **handicaps** (Deauville plat, Auteuil steeple) : 26 éditions,
+444 départs, 75 non-classés; 12 courses testées. Cumul des trois cohortes :
+77 éditions, 1 222 départs et 36 courses hors période. Le léger gain
+agrégé du décalage moyen n'est pas une validation sportive.
+La commande `label-holdout` vérifie les 444 labels individuels
+et calcule une référence Q/P5 échangeable sans covariables; elle ne
+valide pas encore la discrimination individuelle ni E3+F2.
+Voir [protocole](docs/RIC31_HANDICAP_PROTOCOL.md) et
+[rapport](docs/RIC31_HANDICAP_RESULTS.md).
