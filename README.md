@@ -128,3 +128,12 @@ compare les trois lois de risque sur une cohorte chronologique fixe
 12 courses testées. Pas de calibration P5 ou de promotion automatique.
 Voir [protocole](docs/RIC31_HOLDOUT_PROTOCOL.md) et
 [rapport](docs/RIC31_HOLDOUT_RESULTS.md).
+
+Extension indépendante **Auteuil** (haies et steeple) :
+`python -m scripts.ric_pipeline risk-holdout --history data/research/auteuil_risk_2014_2026.json`.
+25 éditions réconciliées sur 26, 324 départs et 91 non-classés; 12 courses
+hors période. La binomiale de référence reste devant le mélange RIC.
+Voir [protocole](docs/RIC31_AUTEUIL_PROTOCOL.md) et
+[rapport](docs/RIC31_AUTEUIL_RESULTS.md). Le journal 3.1 ajoute une référence
+individuelle uniforme de même masse prévisionnelle pour Q et P5
+(rapport uniquement, sans migration ni nouvelles simulations).

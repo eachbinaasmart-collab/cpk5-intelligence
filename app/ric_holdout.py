@@ -17,24 +17,42 @@ from app.ric_risk import (MIN_HISTORY_RACES, RaceContext, RiskContext,
                           RiskHistoryRace, Strict, count_distribution, history_profile)
 
 FAMILIES = {"PRIX_AMERIQUE": "ATTELE", "PRIX_CORNULIER": "MONTE"}
+# Keep the first fixed cohort backward compatible; choose the archive's
+# predeclared design rather than inferring a cohort from observed results.
+DESIGNS = {
+    "VINCENNES_TROT": {
+        f: (d, "VINCENNES", 2700) for f, d in FAMILIES.items()
+    },
+    "AUTEUIL_OBSTACLE": {
+        "GRAND_STEEPLE_PARIS": ("STEEPLE", "AUTEUIL", 6000),
+        "GRANDE_COURSE_HAIES_AUTEUIL": ("HAIES", "AUTEUIL", 5100),
+    },
+}
+
+def allowed_month(design, race_date):
+    if design == "VINCENNES_TROT":
+        return race_date.month == 1
+    return race_date.month in (5, 6) or (race_date.year == 2020 and race_date.month == 10)
 TRAIN_YEARS = range(2014, 2021)
 TEST_YEARS = range(2021, 2027)
 MODELS = ("pooled_binomial", "ric_mean_shift", "ric_historical_mixture")
 
 
 class Exclusion(Strict):
-    race_family: Literal["PRIX_AMERIQUE", "PRIX_CORNULIER"]
+    race_family: Literal["PRIX_AMERIQUE", "PRIX_CORNULIER", "GRAND_STEEPLE_PARIS", "GRANDE_COURSE_HAIES_AUTEUIL"]
     year: int = Field(ge=2014, le=2026, strict=True)
     reason: str = Field(min_length=10)
     sources: list[str] = Field(min_length=1)
 
 
 class HoldoutArchive(Strict):
+    design: Literal["VINCENNES_TROT", "AUTEUIL_OBSTACLE"] = "VINCENNES_TROT"
     races: list[RiskHistoryRace] = Field(min_length=1)
     exclusions: list[Exclusion] = Field(default_factory=list)
 
     @model_validator(mode="after")
     def verify_design(self):
+        families = DESIGNS[self.design]
         seen = set()
         race_ids = set()
         kinds = {r.source_kind for r in self.races}
@@ -42,10 +60,9 @@ class HoldoutArchive(Strict):
             raise ValueError("Use homogeneous reviewed results or synthetic fixtures.")
         for r in self.races:
             key = (r.race_family, r.race_date.year)
-            if (r.race_family not in FAMILIES or r.discipline != FAMILIES[r.race_family]
-                    or r.track != "VINCENNES" or r.distance_m != 2700
+            if (families.get(r.race_family) != (r.discipline, r.track, r.distance_m)
                     or r.race_date.year not in (*TRAIN_YEARS, *TEST_YEARS)
-                    or r.race_date.month != 1):
+                    or not allowed_month(self.design, r.race_date)):
                 raise ValueError("Race outside the fixed holdout design.")
             if key in seen or r.race_id in race_ids:
                 raise ValueError("Duplicate edition or race ID.")
@@ -58,7 +75,7 @@ class HoldoutArchive(Strict):
             if any(not s.strip() for s in e.sources):
                 raise ValueError("Missing exclusion provenance.")
             seen.add(key)
-        expected = {(f, y) for f in FAMILIES for y in (*TRAIN_YEARS, *TEST_YEARS)}
+        expected = {(f, y) for f in families for y in (*TRAIN_YEARS, *TEST_YEARS)}
         if seen != expected:
             raise ValueError("Every edition must be reviewed or explicitly excluded.")
         return self
@@ -141,7 +158,7 @@ def summarize(rows):
 def run_holdout(archive: HoldoutArchive):
     report = []
     families = {}
-    for family in FAMILIES:
+    for family in DESIGNS[archive.design]:
         subset = [r for r in archive.races if r.race_family == family]
         train = sorted([r for r in subset if r.race_date.year in TRAIN_YEARS], key=lambda r: r.race_date)
         test = sorted([r for r in subset if r.race_date.year in TEST_YEARS], key=lambda r: r.race_date)
@@ -165,6 +182,7 @@ def run_holdout(archive: HoldoutArchive):
         families[family] = dict(summary, status="SCORED" if test else "NO_TEST_DATA", **summarize(family_report))
     return {
         "validation": "FIXED_RETROSPECTIVE_HOLDOUT_COUNT_ONLY",
+        "design": archive.design,
         "train_years": [2014, 2020], "test_years": [2021, 2026],
         "parameters": {"half_life_years": 5, "pooling_strength": 4},
         "source_kind": archive.races[0].source_kind,

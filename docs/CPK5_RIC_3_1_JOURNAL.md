@@ -88,3 +88,23 @@ Le fichier de la base doit rester hors du dépôt. Les sauvegardes réelles
 Drive restent soumises à la configuration OAuth et au pilote de stockage.
 Ni les tests de code ni le rapport prospectif vide ne prouvent que le
 moteur est plus précis sur les vraies courses.
+
+## Diagnostic individuel complémentaire (lecture seule)
+
+`report-31` expose, par discipline/mode et modèle, Q, P5 inconditionnelle
+et P5 conditionnelle dans `individual_validation`. Pour chaque course,
+la référence échangeable attribue la même probabilité à chaque cheval,
+égale à la moyenne des probabilités **figées du modèle**, et non au
+taux réalisé. Elle conserve donc sa masse prévisionnelle mais supprime
+la différenciation sportive. Pour les P5 conditionnelles la référence vaut
+5/n. Pour Q et P5 inconditionnelles, elle reste entièrement pré-course.
+Brier et log-loss sont calculés à pondération égale par course; les bins
+de calibration donnent les dénominateurs en départs (pondération par cheval).
+Brier skill = 1 − Brier modèle/Brier référence, non défini si référence
+nulle. Ce comparateur mesure la discrimination intra-course au-delà de
+la masse prévue; ce n'est pas un modèle concurrent complet ni un test
+d'indépendance des chevaux. Cohorte conditionnelle commune aux deux
+modèles; arrivée courte incluse pour P5 inconditionnelle, ex æquo au
+cinquième rang exclu des deux scores P5, incidents toujours évalués.
+Zéro course réelle réglée signifie zéro preuve de performance. Le rapport
+ne modifie aucune prévision, base ni coefficient.

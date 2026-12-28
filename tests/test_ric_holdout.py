@@ -91,3 +91,48 @@ class HoldoutTests(unittest.TestCase):
         target = RaceContext.model_validate(rows[-1].model_dump(include=set(RaceContext.model_fields)))
         with self.assertRaisesRegex(ValueError, "frozen"):
             forecasts(rows[1:-1], target, rows[-1].starters)
+
+
+class AuteuilHoldoutTests(unittest.TestCase):
+    def data(self):
+        return json.loads(DATA.with_name("auteuil_risk_2014_2026.json").read_text(encoding="utf-8"))
+
+    def test_archive_and_frozen_results(self):
+        r=run_holdout(HoldoutArchive.model_validate(self.data()))
+        self.assertEqual(r["design"],"AUTEUIL_OBSTACLE")
+        self.assertEqual((r["archive_races"],r["archive_starters"],r["archive_nonclassified"]),(25,324,91))
+        self.assertEqual((r["overall"]["races"],r["overall"]["starters"],r["overall"]["actual_nonclassified"]),(12,150,42))
+        self.assertEqual(r["families"]["GRAND_STEEPLE_PARIS"]["training_races"],7)
+        self.assertEqual(r["families"]["GRANDE_COURSE_HAIES_AUTEUIL"]["training_races"],6)
+        self.assertEqual(len(r["exclusions"]),1)
+        self.assertEqual(r["exclusions"][0]["year"],2014)
+        self.assertAlmostEqual(r["overall"]["models"]["pooled_binomial"]["log_loss"],1.7182,places=4)
+        self.assertGreater(r["overall"]["models"]["ric_historical_mixture"]["log_loss"],r["overall"]["models"]["pooled_binomial"]["log_loss"])
+
+    def test_no_leakage_from_holdout_outcomes(self):
+        data=self.data()
+        before=run_holdout(HoldoutArchive.model_validate(data))
+        for r in data["races"]:
+            if r["race_date"] >= "2021":
+                r["nonclassified"]=r["starters"]-r["nonclassified"]
+        after=run_holdout(HoldoutArchive.model_validate(data))
+        for a,b in zip(before["races"],after["races"]):
+            self.assertEqual(a["training_sha256"],b["training_sha256"])
+            for m in MODELS:
+                self.assertEqual(a["models"][m]["distribution"],b["models"][m]["distribution"])
+
+    def test_manifest_is_not_interchangeable(self):
+        for key,value in (("discipline","HAIES"),("distance_m",6100),("track","PAU"),
+                          ("race_date","2014-10-18")):
+            data=self.data()
+            data["races"][0][key]=value
+            with self.assertRaises(ValidationError):
+                HoldoutArchive.model_validate(data)
+        data=self.data()
+        del data["exclusions"][:]
+        with self.assertRaises(ValidationError):
+            HoldoutArchive.model_validate(data)
+        data=self.data()
+        data["design"]="VINCENNES_TROT"
+        with self.assertRaises(ValidationError):
+            HoldoutArchive.model_validate(data)

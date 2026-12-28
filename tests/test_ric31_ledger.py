@@ -93,6 +93,14 @@ class RIC31LedgerTests(unittest.TestCase):
             self.assertEqual(report["models"][RISK_VERSION]["incident_n"],1)
             self.assertEqual(report["models"][RISK_VERSION]["conditional_top5_n"],0)
             self.assertEqual(report["paired_rank_comparison"]["unconditional_p5"]["n"],1)
+            for model in (VERSION,RISK_VERSION):
+                individual=report["individual_validation"]["models"][model]
+                self.assertEqual(individual["q"]["starts"],7)
+                self.assertEqual(individual["p5_unconditional"]["races"],1)
+                self.assertEqual(individual["p5_conditional"]["races"],0)
+                self.assertAlmostEqual(individual["p5_unconditional"]["observed_rate"],3/7)
+                self.assertAlmostEqual(individual["p5_unconditional"]["brier"],report["models"][model]["mean_unconditional_p5_brier"])
+                self.assertEqual(sum(b["starts"] for b in individual["q"]["bins"]),7)
             self.assertEqual(validate_ledger(path)["row_counts"]["settlements"],1)
             backup=Path(folder)/"backup.sqlite"
             snapshot_ledger(path,backup)
@@ -114,7 +122,12 @@ class RIC31LedgerTests(unittest.TestCase):
             self.assertIsNone(s["actual_top5"])
             self.assertIsNone(s["metrics"][RISK_VERSION]["unconditional_p5"])
             self.assertIsNone(s["metrics"][RISK_VERSION]["conditional_top5"])
-            self.assertEqual(ledger.report()["metrics"]["cohorts"]["STEEPLE/HISTORICAL_MIXTURE"]["boundary_ties"],1)
+            report=ledger.report()["metrics"]["cohorts"]["STEEPLE/HISTORICAL_MIXTURE"]
+            self.assertEqual(report["boundary_ties"],1)
+            individual=report["individual_validation"]["models"][RISK_VERSION]
+            self.assertEqual(individual["q"]["races"],1)
+            self.assertEqual(individual["p5_unconditional"]["races"],0)
+            self.assertEqual(individual["p5_conditional"]["races"],0)
 
     def test_complete_group_metrics(self):
         prog,pre,post,res,data=case(discipline="ATTELE")
@@ -130,7 +143,11 @@ class RIC31LedgerTests(unittest.TestCase):
             self.assertEqual(len(m["marginal_ticket"]["numbers"]),5)
             self.assertGreater(m["actual_group_probability_smoothed"],0)
             self.assertIsNotNone(m["ef_marginal_ticket"])
-            self.assertEqual(ledger.report()["metrics"]["cohorts"]["ATTELE/MEAN_SHIFT"]["paired_rank_comparison"]["conditional_top5"]["n"],1)
+            report=ledger.report()["metrics"]["cohorts"]["ATTELE/MEAN_SHIFT"]
+            self.assertEqual(report["paired_rank_comparison"]["conditional_top5"]["n"],1)
+            individual=report["individual_validation"]["models"][RISK_VERSION]
+            self.assertAlmostEqual(individual["p5_conditional"]["predicted_rate"],5/7)
+            self.assertAlmostEqual(individual["p5_conditional"]["brier"],report["models"][RISK_VERSION]["mean_conditional_p5_brier"])
 
     def test_guard_context_cutoff_and_wrong_database(self):
         prog,pre,post,res,data=case()

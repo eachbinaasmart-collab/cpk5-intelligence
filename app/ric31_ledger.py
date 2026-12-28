@@ -17,6 +17,7 @@ from app.pmu_archive_reader import utc_time
 from app.pmu_sporting_bridge import prepare_pre_race, reconcile_official
 from app.ric_engine import RIC31Request, VERSION, RISK_VERSION, simulate_ric, simulate_ric31
 from app.ric_risk import RiskContext
+from app.ric_individual_validation import individual_validation
 from app.ric_ledger import RICReview, validate_ric_review, conditional_prediction, evaluate_ric
 from app.sporting_ledger import SCHEMA, SAFETY_MARGIN, SportingLedger
 
@@ -249,7 +250,8 @@ class RIC31Ledger:
             ids={r["race_id"] for r,_ in f.values() if (r["discipline"],r["risk_mode"])==(discipline,mode)}
             cohorts[f"{discipline}/{mode}"]={"forecast_races":len(ids),"settled_races":len(races),
                 "pending_races":len(ids-settled-rejected),"unresolved_reconciliations":len((ids&rejected)-settled),
-                **summarize_31(races)}
+                **summarize_31(races),
+                "individual_validation":individual_validation({i:f[i][0] for i in ids},races)}
         return {"forecast_races":len(f),"settled_races":len(s),"pending_races":len(set(f)-settled-rejected),
                 "unresolved_reconciliations":len(rejected-settled),
                 "evaluation_mode":"RIC31_PROSPECTIVE_PREQUENTIAL_LOCAL",
