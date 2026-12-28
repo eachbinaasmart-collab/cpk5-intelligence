@@ -25,7 +25,7 @@ class RICReview(BaseModel):
     parameter_provenance:str=Field(min_length=1,max_length=2000)
 
 
-def freeze_ric(review,prepared,programme,participants,started):
+def validate_ric_review(review,prepared,programme,participants,started):
     if review.race.input_kind!="DECLARED_EXPERIMENTAL_ESTIMATES":
         raise ValueError("Les simulations synthétiques ne sont pas des prévisions prospectives.")
     if ([asdict(ref) for ref in review.source_refs]!=[asdict(programme.ref),asdict(participants.ref)]
@@ -37,20 +37,28 @@ def freeze_ric(review,prepared,programme,participants,started):
     if (review.reviewed_at.utcoffset() is None
             or not max(prepared.captured_at,prepared.archived_at)<=review.reviewed_at<=started):
         raise ValueError("Revue RIC hors chronologie pré-course.")
+
+
+def freeze_ric(review,prepared,programme,participants,started):
+    validate_ric_review(review,prepared,programme,participants,started)
     sim=simulate_ric(review.race,include_group_counts=True)
     frozen={"review":review.model_dump(mode="json"),"simulation":sim,
             "coefficient_evidence":"DECLARED_NOT_AUTHENTICATED","calibration_status":"NOT_CALIBRATED"}
+    return conditional_prediction(sim),frozen
+
+
+def conditional_prediction(sim):
     if sim["complete_draws"]<MIN_COMPLETE_DRAWS:
         reason="Trop peu de simulations avec cinq chevaux classés."
         return {"status":"ABSTENTION","reason":reason,"p5":None,"free_top5":None,
-                "selection_ef":{"status":"ABSTENTION","reason":reason}},frozen
+                "selection_ef":{"status":"ABSTENTION","reason":reason}}
     p5={r["number"]:r["p5_given_complete"] for r in sim["runners"]}
     ef=sim["selection_ef"]
     t=ef.get("marginal_ticket")
     normalized={"status":"OK","E":t["E"],"F":t["F"],"priority":t["numbers"]} if t else {
         "status":"ABSTENTION","reason":ef.get("reason","E3+F2 indisponible.")}
     return {"status":"EXPERIMENTAL","p5":p5,"free_top5":sim["conditional_marginal_ticket"]["numbers"],
-            "selection_ef":normalized,"probability_basis":"CONDITIONAL_ON_FIVE_FINISHERS"},frozen
+            "selection_ef":normalized,"probability_basis":"CONDITIONAL_ON_FIVE_FINISHERS"}
 
 
 def _group(numbers,starters):
@@ -78,13 +86,13 @@ def _top_k(groups,k):
     return None
 
 
-def evaluate_ric(frozen,prediction,starters,actual,official_payload):
+def evaluate_ric(frozen,prediction,starters,actual,official_payload,*,expected_version=VERSION):
     """Never resimulate after the result. Check histogram against frozen P5."""
     starters=set(starters)
     sim=frozen["simulation"]
     if prediction["status"]=="ABSTENTION":
         return {}
-    if sim["model_version"]!=VERSION or sim["complete_draws"]<MIN_COMPLETE_DRAWS:
+    if sim["model_version"]!=expected_version or sim["complete_draws"]<MIN_COMPLETE_DRAWS:
         raise ValueError("Version ou couverture RIC figée incompatible.")
     n=sim["complete_draws"]
     if type(n) is not int or n>sim["simulations"]:

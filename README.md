@@ -103,6 +103,9 @@ comparaison entre décalage moyen et mélange de scénarios historiques.
 Le pilote Pau 2014–2025 utilise des résultats publics agrégés en recherche,
 sans cotes et distincts de la collecte PMU opérationnelle. Le contrôle
 chronologique préliminaire privilégie le décalage moyen comme référence;
-aucun gain de classement n'est encore démontré. Le raccordement prospectif
-du galop et de 3.1 au journal demeure à réaliser.
+aucun gain de classement n'est encore démontré. Le journal prospectif 3.1 dédié distingue les arrivées courtes des
+Top 5 complets et accepte les disciplines documentées; le pilote PMU réel reste
+à faire.
 Voir [le protocole RIC 3.1](docs/CPK5_RIC_3_1.md).
+
+Voir [le journal prospectif indépendant 3.1](docs/CPK5_RIC_3_1_JOURNAL.md) pour la procédure freeze/settle/report.

@@ -13,6 +13,7 @@ from pathlib import Path
 from app.pmu_archive_reader import ArchiveReader, SnapshotRef, PMUArchiveError
 from app.pmu_sporting_bridge import SportingReview
 from app.ric_ledger import RICReview
+from app.ric31_ledger import RIC31Review, RIC31Ledger
 from app.sporting_ledger import SportingLedger, replay_baseline, summarize
 from app.drive_archive import archived_d1_snapshot, digest_file
 
@@ -29,7 +30,7 @@ def main():
     discovery.add_argument("type", choices=["programme","participants","result"])
     discovery.add_argument("--meeting", type=int)
     discovery.add_argument("--race", type=int)
-    for cmd in ("freeze", "settle"):
+    for cmd in ("freeze", "settle", "freeze-31", "settle-31"):
         sub = cli.add_parser(cmd)
         sub.add_argument("--db", required=True)
         sub.add_argument("--manifest", required=True)
@@ -37,13 +38,19 @@ def main():
     report.add_argument("--db", required=True)
     report.add_argument("--start", help="UTC ISO start inclusive")
     report.add_argument("--end", help="UTC ISO end exclusive")
+    report31 = cli.add_parser("report-31", help="Journal prospectif RIC 3.1 dédié")
+    report31.add_argument("--db", required=True)
     replay = cli.add_parser("replay", help="Rejeu historique de la référence musicale, sans écriture du journal")
     replay.add_argument("--manifest", required=True, help="JSON contenant une liste de manifestes")
     replay_archive = cli.add_parser("replay-archive", help="Rejeu local à partir d'exports D1 restaurés depuis le coffre")
     replay_archive.add_argument("--manifest", required=True, help="Liste de manifestes capture_file/capture_sha256/snapshot_id")
     args = parser.parse_args()
     try:
-        if args.command == "report":
+        if args.command == "report-31":
+            if not Path(args.db).is_file():
+                raise ValueError("Journal SQLite RIC 3.1 inexistant.")
+            output = RIC31Ledger(args.db,create=False).report()
+        elif args.command == "report":
             # Ne pas créer une DB vide si le chemin de rapport est erroné.
             if not Path(args.db).is_file():
                 raise ValueError("Journal SQLite inexistant.")
@@ -94,16 +101,24 @@ def main():
                     output = {"mode": "HISTORICAL_REPLAY_ONLY", "evaluated_races": len(evaluated),
                               "excluded": rejected, "races": evaluated, "summary": summarize(evaluated)}
                 else:
-                    if args.command == "settle" and not Path(args.db).is_file():
+                    if args.command in ("settle","settle-31") and not Path(args.db).is_file():
                         raise ValueError("Journal SQLite inexistant.")
                     programme, pre = load(manifest, "programme"), load(manifest, "pre")
-                    ledger = SportingLedger(args.db)
-                    if args.command == "freeze":
-                        review = SportingReview.model_validate(manifest["review"]) if "review" in manifest else None
-                        ric_review = RICReview.model_validate(manifest["ric_review"]) if "ric_review" in manifest else None
-                        output = ledger.forecast(programme, pre, review, ric_review=ric_review)
+                    if args.command in ("freeze-31","settle-31"):
+                        ledger31=RIC31Ledger(args.db,create=args.command=="freeze-31")
+                        if args.command=="freeze-31":
+                            review31=RIC31Review.model_validate(manifest["ric31_review"])
+                            output=ledger31.forecast(programme,pre,review31)
+                        else:
+                            output=ledger31.settle(programme,pre,load(manifest,"after"),load(manifest,"result"))
                     else:
-                        output = ledger.settle(programme, pre, load(manifest, "after"), load(manifest, "result"))
+                        ledger = SportingLedger(args.db)
+                        if args.command == "freeze":
+                            review = SportingReview.model_validate(manifest["review"]) if "review" in manifest else None
+                            ric_review = RICReview.model_validate(manifest["ric_review"]) if "ric_review" in manifest else None
+                            output = ledger.forecast(programme, pre, review, ric_review=ric_review)
+                        else:
+                            output = ledger.settle(programme, pre, load(manifest, "after"), load(manifest, "result"))
         print(json.dumps(output, ensure_ascii=False, indent=2, allow_nan=False))
     except (ValueError, KeyError, TypeError, PMUArchiveError) as exc:
         parser.exit(1, f"CPK5: {exc}\n")

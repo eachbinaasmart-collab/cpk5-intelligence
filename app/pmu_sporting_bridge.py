@@ -21,6 +21,14 @@ from app.sporting_math import Runner, pl_distribution
 BASELINE_VERSION = "cpk5-music-baseline-v1"
 FINAL_STATUS = "ARRIVEE_DEFINITIVE_COMPLETE"
 # Valeurs observées/documentées; ne jamais convertir un incident inconnu en défaite.
+# Values seen in the PMU schema review. Unknown discipline/speciality
+# combinations abstain rather than enter the wrong risk model.
+RIC31_DISCIPLINES = {
+    "ATTELE": ("ATTELE", "TROT_ATTELE"),
+    "MONTE": ("MONTE", "TROT_MONTE"),
+    "HAIE": ("HAIES", "OBSTACLE"),
+    "STEEPLECHASE": ("STEEPLE", "OBSTACLE"),
+}
 LOSS_INCIDENTS = {"DISQUALIFIE_POUR_ALLURE_IRREGULIERE", "DISQUALIFIE", "ARRETE", "TOMBE"}
 
 
@@ -58,6 +66,10 @@ class PreparedRace:
     roster: tuple[tuple[int, str, str], ...]  # numéro, idCheval, statut
     raw_starters: tuple[dict, ...]
     distance_m: int | None
+    pmu_discipline: str = "ATTELE"
+    discipline: str = "ATTELE"
+    track: str | None = None
+    course_label: str | None = None
 
     @property
     def starter_numbers(self):
@@ -107,14 +119,32 @@ def _roster(payload):
     return roster, raw
 
 
-def prepare_pre_race(programme: ArchiveSnapshot, participants: ArchiveSnapshot) -> PreparedRace:
+def prepare_pre_race(programme: ArchiveSnapshot, participants: ArchiveSnapshot, *, ric31=False) -> PreparedRace:
     if (programme.ref.snapshot_type != "programme" or participants.ref.snapshot_type != "participants"
             or programme.ref.race_date != participants.ref.race_date):
         raise ValueError("Programme et participants incompatibles.")
     ref = participants.ref
     course = _course(programme.payload, ref.meeting, ref.race)
-    if course.get("discipline") != "ATTELE" or course.get("specialite") not in (None, "TROT_ATTELE"):
-        raise ValueError("Seul le trot attelé est couvert.")
+    pmu_discipline=course.get("discipline")
+    track=None
+    label=None
+    if ric31:
+        descriptor=RIC31_DISCIPLINES.get(pmu_discipline)
+        if descriptor is None or course.get("specialite")!=descriptor[1]:
+            raise ValueError("Discipline/spécialité PMU non validée pour le journal RIC 3.1.")
+        discipline=descriptor[0]
+        root=programme.payload.get("programme",programme.payload)
+        meetings=[r for r in root["reunions"] if isinstance(r,dict) and r.get("numOfficiel")==ref.meeting]
+        if len(meetings)!=1 or not isinstance(meetings[0].get("hippodrome"),dict):
+            raise ValueError("Hippodrome PMU absent ou ambigu.")
+        track=meetings[0]["hippodrome"].get("code")
+        label=course.get("libelle")
+        if not isinstance(track,str) or not track.strip() or not isinstance(label,str) or not label.strip():
+            raise ValueError("Code hippodrome ou nom de course PMU absent.")
+    else:
+        if pmu_discipline!="ATTELE" or course.get("specialite") not in (None,"TROT_ATTELE"):
+            raise ValueError("Seul le trot attelé est couvert.")
+        discipline="ATTELE"
     start = _ms_datetime(course.get("heureDepart"))
     captured = max(programme.fetched_at, participants.fetched_at)
     archived = max(programme.created_at, participants.created_at)
@@ -139,13 +169,14 @@ def prepare_pre_race(programme: ArchiveSnapshot, participants: ArchiveSnapshot) 
     if type(declared) is not int or declared != len(roster):
         raise ValueError("Effectif déclaré PMU non réconcilié.")
     starters = tuple(raw[n] for n, _, status in roster if status == "PARTANT")
-    if not 5 <= len(starters) <= 22:
-        raise ValueError("Le modèle exact couvre 5 à 22 partants.")
+    if not 5 <= len(starters) <= (24 if ric31 else 22):
+        raise ValueError("Effectif hors domaine du moteur.")
     distance = course.get("distance")
     return PreparedRace(_race_id(ref), ref.race_date, ref.meeting, ref.race, start, captured, archived,
                         programme.ref.snapshot_id, ref.snapshot_id,
                         (programme.ref.payload_sha256, ref.payload_sha256),
-                        roster, starters, distance if type(distance) is int and distance > 0 else None)
+                        roster, starters, distance if type(distance) is int and distance > 0 else None,
+                        pmu_discipline,discipline,track,label)
 
 
 def _bound_evidence(evidence, programme, participants):
@@ -229,7 +260,7 @@ def reconcile_official(prepared: PreparedRace, after: ArchiveSnapshot, result: A
     flags = [official[k] for k in ("arriveeDefinitive", "isArriveeDefinitive") if k in official]
     if not flags or not all(x is True for x in flags) or official.get("statut") != FINAL_STATUS:
         raise ValueError("Arrivée PMU non définitive ou incomplète.")
-    if official.get("discipline") not in (None, "ATTELE") or official.get("numOrdre") not in (None, prepared.race):
+    if official.get("discipline") not in (None, prepared.pmu_discipline) or official.get("numOrdre") not in (None, prepared.race):
         raise ValueError("Identité du résultat incohérente.")
     final_start = _ms_datetime(official["heureDepart"]) if "heureDepart" in official else None
     cutoff = min(prepared.scheduled_start, final_start) if final_start else prepared.scheduled_start

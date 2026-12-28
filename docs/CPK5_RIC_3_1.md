@@ -110,15 +110,13 @@ python -m unittest discover -s tests
 ```
 
 ## Étapes encore nécessaires
-- Relier les disciplines du galop à la collecte PMU, réconcilier les
-  statuts d'arrivée et étendre le journal prospectif RIC sans fragiliser
-  le journal attelé existant. La route 3.1 ne fige pas encore automatiquement
-  ses prévisions dans ce journal.
-- Rendre les entrées sportives, le risque individuel, les scénarios,
-  l'historique utilisé et leurs empreintes immuables avant la course.
-- Après chaque arrivée, évaluer le Brier/log-loss individuel des incidents,
-  le log-score du nombre d'incidents, P5 et groupes conjoints; traiter les
-  arrivées incomplètes séparément, sans recalculer une prévision ancienne.
+- Le [journal prospectif indépendant 3.1](CPK5_RIC_3_1_JOURNAL.md) fige les
+  entrées, scénarios, risques, lois et fréquences avant départ par la CLI.
+  Il score les incidents même si moins de cinq classés, et ne resimule pas
+  après résultat. La route de simulation seule demeure sans archivage.
+- Vérifier le pont de réconciliation sur des archives PMU réelles de
+  chaque discipline, notamment le plat et le cross qui restent exclus.
+  Les tests actuels du journal portent sur des fixtures artificielles.
 - Élargir l'historique chronologique par discipline et mesurer la calibration
   hors échantillon; contrôler aussi les chevaux, la provenance et l'aptitude
   aux conditions. Apprendre les coefficients et les seuils de confiance

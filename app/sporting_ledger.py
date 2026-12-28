@@ -132,6 +132,8 @@ class SportingLedger:
         self.path = str(path)
         self.clock = clock
         with self._connect() as db:
+            if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='ric31_journal'").fetchone():
+                raise ValueError("Ce fichier est un journal RIC 3.1 distinct du journal sportif V2.")
             db.executescript(SCHEMA)
 
     def _connect(self):
