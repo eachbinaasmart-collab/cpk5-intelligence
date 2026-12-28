@@ -28,7 +28,7 @@ class HistoricalRace:
 
 def history_from_archives(programme,pre,after,result):
     prepared=prepare_pre_race(programme,pre)
-    official=reconcile_official(prepared,after,result)
+    official=reconcile_official(prepared,after,result,require_unique_top5=False)
     if prepared.distance_m is None:
         raise ValueError("Distance PMU inconnue.")
     ids={n:horse for n,horse,status in prepared.roster if status=="PARTANT"}
@@ -42,13 +42,13 @@ def history_from_archives(programme,pre,after,result):
 def _validate_history(race):
     if (not isinstance(race.race_id,str) or not race.race_id or race.result_at.utcoffset() is None
             or type(race.distance_m) is not int or race.distance_m<=0 or not race.snapshot_refs
-            or not race.finish_groups or any(not group for group in race.finish_groups)):
+            or any(not group for group in race.finish_groups)):
         raise ValueError("Course historique invalide.")
     horses=[h for g in race.finish_groups for h in g]+list(race.incidents)
     if any(not isinstance(h,str) or not h.strip() for h in horses) or len(set(horses))!=len(horses):
         raise ValueError("Identités historiques dupliquées ou invalides.")
-    if sum(len(g) for g in race.finish_groups)<5:
-        raise ValueError("Moins de cinq finisseurs réconciliés.")
+    if len(horses)<5:
+        raise ValueError("Moins de cinq partants réconciliés.")
 
 
 def fit_confrontations(races, *, as_of:datetime,target_distance_m:int,
@@ -116,9 +116,11 @@ def fit_confrontations(races, *, as_of:datetime,target_distance_m:int,
             i,j=idx[a],idx[b]
             y=1. if rank[a]<rank[b] else 0. if rank[a]>rank[b] else .5
             irow.append(i);jrow.append(j);targets.append(y);weights.append(w/pair_count);union(i,j)
-        race_weights.append({"race_id":r.race_id,"weight":w})
-    if not weights:
-        raise ValueError("Aucune confrontation pondérée exploitable.")
+        race_weights.append({"race_id":r.race_id,"weight":w,"result_at":r.result_at.isoformat(),
+                             "distance_m":r.distance_m,"classified_count":len(finish),
+                             "incident_count":len(r.incidents),"snapshot_refs":list(r.snapshot_refs)})
+    if not race_weights:
+        raise ValueError("Aucune course historique pondérée exploitable.")
     i=np.asarray(irow,dtype=int);j=np.asarray(jrow,dtype=int);y=np.asarray(targets);w=np.asarray(weights)
     degrees=np.bincount(i,weights=w,minlength=n)+np.bincount(j,weights=w,minlength=n)
     ratings=np.zeros(n)
@@ -163,6 +165,7 @@ def fit_confrontations(races, *, as_of:datetime,target_distance_m:int,
             "hyperparameters":{"half_life_days":half_life_days,"distance_bandwidth_m":distance_bandwidth_m,
                                "ridge":ridge,"alpha_incident":alpha_incident,"beta_incident":beta_incident},
             "race_weights":race_weights,"horses":result,"market_policy":"EXCLUDED",
+            "class_fit_status":"ESTIMATED_PILOT" if weights else "ABSTENTION_NO_PAIRWISE_COMPARISONS",
             "warnings":["Les paires d'une même course sont dépendantes; ce fit n'est pas une preuve de calibration.",
                         "Les composantes déconnectées ne sont pas comparables sans ancrage externe validé.",
                         "Q lissé sur des courses comparables, pas une régression contextuelle ajustée.",

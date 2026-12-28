@@ -12,6 +12,7 @@ from pathlib import Path
 
 from app.pmu_archive_reader import ArchiveReader, SnapshotRef, PMUArchiveError
 from app.pmu_sporting_bridge import SportingReview
+from app.ric_ledger import RICReview
 from app.sporting_ledger import SportingLedger, replay_baseline, summarize
 from app.drive_archive import archived_d1_snapshot, digest_file
 
@@ -99,7 +100,8 @@ def main():
                     ledger = SportingLedger(args.db)
                     if args.command == "freeze":
                         review = SportingReview.model_validate(manifest["review"]) if "review" in manifest else None
-                        output = ledger.forecast(programme, pre, review)
+                        ric_review = RICReview.model_validate(manifest["ric_review"]) if "ric_review" in manifest else None
+                        output = ledger.forecast(programme, pre, review, ric_review=ric_review)
                     else:
                         output = ledger.settle(programme, pre, load(manifest, "after"), load(manifest, "result"))
         print(json.dumps(output, ensure_ascii=False, indent=2, allow_nan=False))

@@ -9,7 +9,7 @@ Aucune activation en production, aucun pronostic réel validé, aucune cote exte
 2. **Adaptation A** : interface déclarative stricte pour une estimation sportive des conditions. Le pilote ne l'apprend pas encore et n'impute pas les champs manquants.
 3. **Scénarios communs Z** : distribution discrète, réactions individuelles B, éventuellement pondérée par la pression de rythme déclarée de tous les partants. Les interactions sont des dépendances via un facteur partagé, pas encore une simulation dynamique des trajectoires.
 4. **Incertitude** : bruit de performance et bruit épistémique déclarés, indépendants conditionnellement à Z. Ils ne sont pas encore identifiés ni estimés à partir du graphe. Les paramètres ne sont pas automatiquement transférés du réseau au simulateur.
-5. **Incidents Q** : estimation historique bêta lissée distincte, avec poids de comparabilité; simulation d'un risque conditionnel logistique logit(Q_i(Z)) = logit(q0_i) + D_i Z. Le cas q0 = 0 ou 1 est fixe. À ce stade D est fourni, non appris. Le pont actuel n'accepte que les courses ayant au moins cinq classés, ce qui limite l'estimation historique du risque et peut sous-représenter les incidents extrêmes.
+5. **Incidents Q** : estimation historique bêta lissée distincte, avec poids de comparabilité; simulation d'un risque conditionnel logistique logit(Q_i(Z)) = logit(q0_i) + D_i Z. Le cas q0 = 0 ou 1 est fixe. À ce stade D est fourni, non appris. Le graphe accepte désormais les arrivées officielles réconciliées avec moins de cinq classés, aucun classé ou ex æquo à la frontière : elles renseignent Q et les confrontations disponibles sans fabriquer un Top5. Les changements tardifs de roster restent exclus.
 6. **Monte Carlo** : X_i = C_i + A_i + B_i Z + sigma_performance_i * epsilon_i + sigma_epistemic_i * eta_i. Les incidents sont tirés séparément puis exclus du classement. P1/P3/P5 et histogramme des groupes non ordonnés sont comptés dans des mêmes simulations.
 
 ## 2. Contrôles et décision
@@ -67,11 +67,10 @@ prouve la différence de représentation, pas une précision supérieure en cour
   probabilités de scénarios par données observées (pas de coefficients inventés).
   Identifier l'incertitude des paramètres séparément du bruit sportif ; la
   séparation actuelle est déclarative.
-- Étendre la collecte/réconciliation aux courses avec moins de cinq
-  finisseurs, aux ex æquo à la frontière et aux changements tardifs du roster.
-- Intégrer RIC dans le journal prospectif existant : geler avant départ
-  version, données/empreintes, paramètres, seed, tickets et probabilités de
-  groupes. Ne jamais ajuster à l'arrivée avant d'enregistrer le score.
+- Étendre la collecte/réconciliation aux changements tardifs du roster et
+  évaluer les incidents inconditionnels sur une population complète de courses.
+- Le journal prospectif comporte désormais RIC en mode shadow (voir §5) ;
+  collecter de vraies prévisions avant départ et leurs arrivées définitives.
 - Comparaison chronologique walk-forward sur les mêmes courses et partants,
   V2 fixe/adaptatif, référence musique et RIC. Évaluer les P5 (Brier, log loss,
   courbes de calibration), P1/P3, incidents, nombre de chevaux trouvés, taux
@@ -81,3 +80,68 @@ prouve la différence de représentation, pas une précision supérieure en cour
   cutoff, puis valider sur un bloc temporel laissé de côté. L'échantillon réel
   audité précédemment n'offre aucune série historique admissible ; aucun
   résultat d'efficacité sportive RIC n'est revendiqué ici.
+
+
+## 5. Journal prospectif RIC v0.2 (mode shadow)
+
+RIC est évalué en parallèle des références musique, V2 fixe et V2 adaptatif.
+Le CLI existant accepte en option la clé `ric_review` dans le manifeste
+de `sporting_pipeline freeze` (le reste du manifeste, y compris les références
+D1 originales, est inchangé) :
+
+- `race` : objet RICRace complet (`input_kind=DECLARED_EXPERIMENTAL_ESTIMATES`),
+  mêmes identités numériques et noms que les partants PMU ; les cotes et champs
+  inconnus sont refusés par le schéma.
+- `source_refs` : liste des deux références SnapshotRef complètes,
+  exactement celles du programme et des participants pré-course, dans cet ordre.
+- `reviewed_at` : heure ISO avec fuseau, après la disponibilité des snapshots
+  et avant l'exécution du gel.
+- `parameter_version` et `parameter_provenance` : version et origine déclarée
+  des paramètres (elles restent non authentifiées et non calibrées).
+  Le gel ne prouve pas que les données déclarées sont sans influence externe :
+  la provenance et la validation du graphe devront être automatisées ensuite.
+
+Même verrou de 60 secondes avant le départ, une seule prévision par course,
+mêmes contrôles programme/roster D1 et mêmes triggers SQLite immuables.
+En l'absence de paramètres RIC, abstention explicite. Une simulation synthétique
+est interdite dans le journal prospectif ; les tests emploient exclusivement des
+fixtures. Les journaux existants restent lisibles et les anciennes prévisions
+sont identifiées « NOT_OFFERED » pour RIC plutôt que comme des échecs.
+
+La prévision sauvegarde la demande RIC, les P1/P3/P5, Q, les tickets marginal et
+conjoint (libres et E3+F2), la graine, le nombre de simulations et les fréquences
+entières de **tous** les groupes de cinq observés. Cette dernière table est
+incluse uniquement dans le gel, pas dans les réponses API par défaut. Aucun
+recalcul à la réception du résultat ; le score compare exclusivement les
+fréquences antérieures à l'arrivée. Le journal est un outil local prospectif,
+non une attestation indépendante de l'horloge ou des données. Avec les
+archives existantes, sa sauvegarde SQLite peut être emballée dans le coffre
+Drive dès que l'autorisation est terminée.
+
+### Évaluation
+
+Pour comparer équitablement à V2 (P5 de somme 5), les métriques RIC utilisent
+P1/P3/P5/Q conditionnels à au moins cinq finisseurs sur les mêmes courses
+éligibles effectivement réconciliées. Les ex æquo franchissant le seuil de
+P1 ou P3 rendent uniquement leur score correspondant indisponible ; un ex
+æquo franchissant P5, une arrivée de moins de cinq classés ou un changement
+de roster bloque la résolution du journal commun. Ces restrictions peuvent
+modifier la cohorte ; elles sont affichées, pas masquées. En particulier, Q
+conditionnel n'est pas une validation du risque inconditionnel.
+
+Métriques : Brier P5, Brier P1 et P3 si les rangs sont sans ambiguïté, Brier
+d'incident conditionnel, log loss P5 bornée à [1e-12, 1-1e-12], nombre de chevaux
+trouvés, fréquence de groupes exacts et score logarithmique du groupe réel.
+On ne transforme pas un groupe non observé en impossibilité : le score
+logarithmique conjoint utilise une masse a priori totale de 1 uniformément
+répartie entre les C(n,5) groupes. Pour un groupe compté c fois sur M tirages
+complets, p_lissé = (c + 1/C(n,5)) / (M+1). Fréquence brute et fréquence lissée
+sont conservées séparément. Ce lissage est un choix numérique expérimental,
+pas une correction calibrée.
+
+Les rapports distinguent prévisions évaluées, abstentions, modèles absents,
+courses en attente et résultats non réconciliés. Comparaisons V2/RIC
+appariées sur les mêmes courses seulement ; delta Brier négatif favorable au
+premier modèle. Rapports de comparaison des tickets marginal et conjoint
+(5/5 et hits) séparés ; aucune mise à jour des coefficients RIC n'est encore
+faite à l'arrivée. Le calibrateur V2 garde son comportement antérieur.

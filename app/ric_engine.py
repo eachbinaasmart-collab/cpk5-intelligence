@@ -12,7 +12,7 @@ from typing import Literal
 import numpy as np
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-VERSION = "cpk5-ric-experimental.1"
+VERSION = "cpk5-ric-experimental.2"
 MAX_SIMULATIONS = 500_000
 MIN_COMPLETE_DRAWS = 1_000
 
@@ -152,7 +152,7 @@ def _select_ef(runners,counts,p5,valid,total,min_front):
             "joint_status":"OBSERVED" if best_joint[4]>0 else "NO_ADMISSIBLE_DRAW"}
 
 
-def simulate_ric(race: RICRace):
+def simulate_ric(race: RICRace, *, include_group_counts=False):
     """Monte Carlo conditionally independent given shared Z; interactions via Z.
 
     Larger X is better. Incident draws are separate; disqualified runners
@@ -171,7 +171,8 @@ def simulate_ric(race: RICRace):
     sigma=np.array([r.sigma_performance for r in runners])
     epistemic=np.array([r.sigma_epistemic for r in runners])
     ranks=np.zeros((3,n),dtype=np.int64)
-    p5_complete=np.zeros(n,dtype=np.int64)
+    ranks_complete=np.zeros((3,n),dtype=np.int64)
+    fail_complete=np.zeros(n,dtype=np.int64)
     fail=np.zeros(n,dtype=np.int64)
     finish_hist=np.zeros(n+1,dtype=np.int64)
     scenario_counts=np.zeros(len(race.scenarios),dtype=np.int64)
@@ -197,7 +198,9 @@ def simulate_ric(race: RICRace):
         complete+=int(valid.sum())
         if valid.any():
             top=order[valid]
-            p5_complete+=np.bincount(top.ravel(),minlength=n)
+            for j,t in enumerate((1,3,5)):
+                ranks_complete[j]+=np.bincount(top[:,:t].ravel(),minlength=n)
+            fail_complete+=inc[valid].sum(axis=0)
             masks=np.left_shift(np.int64(1),top).sum(axis=1)
             keys,counts=np.unique(masks,return_counts=True)
             for key,count in zip(keys,counts):
@@ -210,10 +213,11 @@ def simulate_ric(race: RICRace):
     for j,k in enumerate((1,3,5)):
         if int(ranks[j].sum())!=int(np.dot(finish_hist,np.minimum(np.arange(n+1),k))):
             raise ArithmeticError("Conservation du nombre de places violée.")
-    if int(p5_complete.sum())!=5*complete or sum(group_counts.values())!=complete:
+    if any(int(ranks_complete[j].sum())!=t*complete for j,t in enumerate((1,3,5))) or sum(group_counts.values())!=complete:
         raise ArithmeticError("Conservation des groupes complets violée.")
     idx={int(num):i for i,num in enumerate(nums)}
     p5=ranks[2]/M
+    p5_complete=ranks_complete[2]
     p5c=p5_complete/complete if complete else None
     marginal=sorted(idx,key=lambda v:(-p5[idx[v]],v))[:5]
     marginal_cond=sorted(idx,key=lambda v:(-p5c[idx[v]],v))[:5] if complete else None
@@ -237,14 +241,17 @@ def simulate_ric(race: RICRace):
     for i,r in enumerate(runners):
         rows.append({"number":r.number,"name":r.name,"p1":float(ranks[0,i]/M),
                      "p3":float(ranks[1,i]/M),"p5":float(p5[i]),"p5_given_complete":float(p5c[i]) if complete else None,
+                     "p1_given_complete":float(ranks_complete[0,i]/complete) if complete else None,
+                     "p3_given_complete":float(ranks_complete[1,i]/complete) if complete else None,
                      "p_incident":float(fail[i]/M),"p_incident_model":float(weights@scenario_q[:,i]),
+                     "p_incident_given_complete":float(fail_complete[i]/complete) if complete else None,
                      "p5_mc_interval":_wilson(int(ranks[2,i]),M),
                      "p5_complete_mc_interval":_wilson(int(p5_complete[i]),complete),
                      "p5_market":None,"CPK5":None})
     margins = {"p1_sum":float(ranks[0].sum()/M),"p3_sum":float(ranks[1].sum()/M),
                "p5_sum":float(ranks[2].sum()/M),
                "p5_given_complete_sum":float(p5_complete.sum()/complete) if complete else None}
-    return {"model_version":VERSION,"race_id":race.race_id,"input_kind":race.input_kind,"status":"EXPERIMENTAL_NOT_CALIBRATED",
+    output={"model_version":VERSION,"race_id":race.race_id,"input_kind":race.input_kind,"status":"EXPERIMENTAL_NOT_CALIBRATED",
             "market_policy":"EXCLUDED","simulations":M,"seed":race.seed,
             "complete_draws":complete,"p_at_least_five_finishers":complete/M,
             "finish_count_distribution":{str(i):float(c/M) for i,c in enumerate(finish_hist)},
@@ -261,3 +268,8 @@ def simulate_ric(race: RICRace):
             "warnings":["Paramètres déclarés et non calibrés.","Intervalles Monte Carlo uniquement, hors erreur de modèle.",
                         "Le groupe modal estimé peut varier avec la graine et les scénarios.",
                         "P5 inconditionnelles: places réellement occupées. P5 conditionnelles: cinq places." ]}
+
+    if include_group_counts:
+        # Exact integer frequencies are saved BEFORE the arrival, not recomputed later.
+        output["group_counts"]=[[list(g),int(c)] for g,c in groups]
+    return output

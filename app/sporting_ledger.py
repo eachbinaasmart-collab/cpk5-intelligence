@@ -20,10 +20,12 @@ from app.sporting_calibration import (
     Calibration, initial_state, freeze_for_offline_review, predict_frozen, GRID,
 )
 from app.sporting_math import brier, bayes_update, optimize_ef, Runner
+from app.ric_engine import VERSION as RIC
+from app.ric_ledger import RICReview, freeze_ric, evaluate_ric
 
 FIXED = MODEL_VERSION + ":fixed"
 ADAPTIVE = MODEL_VERSION + ":bayes"
-MODELS = (BASELINE_VERSION, FIXED, ADAPTIVE)
+MODELS = (BASELINE_VERSION, FIXED, ADAPTIVE, RIC)
 SAFETY_MARGIN = timedelta(seconds=60)
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS forecasts (
@@ -155,7 +157,7 @@ class SportingLedger:
         row = db.execute("SELECT payload, sha256 FROM settlements ORDER BY rowid DESC LIMIT 1").fetchone()
         return _read_state(self._decode(row)["calibration_after"]) if row else initial_state()
 
-    def forecast(self, programme, participants, review: SportingReview | None = None):
+    def forecast(self, programme, participants, review: SportingReview | None = None, *, ric_review: RICReview | None = None):
         prepared = prepare_pre_race(programme, participants)
         started = self.clock()
         if started.utcoffset() is None or max(prepared.archived_at, prepared.captured_at) > started:
@@ -171,7 +173,8 @@ class SportingLedger:
             preds = {BASELINE_VERSION: _prediction(baseline["p5"], baseline["free_top5"],
                                                    baseline["selection_ef"], prepared.starter_numbers),
                      FIXED: _abstain("Revue PMU complète indisponible."),
-                     ADAPTIVE: _abstain("Revue PMU complète indisponible.")}
+                     ADAPTIVE: _abstain("Revue PMU complète indisponible."),
+                     RIC: _abstain("Paramètres RIC documentés indisponibles.")}
             frozen = None
             full_details = None
             if review is not None:
@@ -194,6 +197,11 @@ class SportingLedger:
                         preds[ADAPTIVE] = _prediction(adapt["p5"], adapt["free_top5"], adapt["selection_ef"], prepared.starter_numbers)
                         if any(r.handicap_m > 0 for r in fr.runners):
                             preds[ADAPTIVE]["ef_variants"] = {str(c): optimize_ef(fr.runners, adapt["p5"], c) for c in (0,1,2,3)}
+            ric_frozen = None
+            if ric_review is not None:
+                preds[RIC], ric_frozen = freeze_ric(ric_review, prepared, programme, participants, started)
+                if preds[RIC]["p5"] is not None:
+                    _prediction(preds[RIC]["p5"], preds[RIC]["free_top5"], preds[RIC]["selection_ef"], prepared.starter_numbers)
             committed = self.clock()
             if committed < started or committed >= prepared.scheduled_start - SAFETY_MARGIN:
                 raise ValueError("Clôture pré-course dépassée pendant le calcul.")
@@ -204,6 +212,7 @@ class SportingLedger:
                       "predictions": preds, "frozen_sporting_scores": frozen,
                       "baseline_details": baseline, "full_details": full_details,
                       "review": review.model_dump(mode="json") if review else None,
+                      "ric_frozen": ric_frozen,
                       "calibration_before": _state_dict(state),
                       "evidence_level": "D1_CONTENT_CLOCK_CHECKED_LOCAL_PROSPECTIVE"}
             payload, digest = self._encode(record)
@@ -243,8 +252,11 @@ class SportingLedger:
             if prepared.race_id in state.processed:
                 raise ValueError("Course déjà traitée par le calibrateur.")
             actual = official["actual_top5"]
-            metrics = {m: evaluate_prediction(record["predictions"][m], prepared.starter_numbers, actual)
-                       for m in MODELS}
+            metrics = {m: (evaluate_prediction(record["predictions"][m], prepared.starter_numbers, actual)
+                       if m in record["predictions"] else {"status":"NOT_OFFERED"}) for m in MODELS}
+            if metrics[RIC]["status"]=="EVALUATED":
+                metrics[RIC]["ric_metrics"]=evaluate_ric(record["ric_frozen"],record["predictions"][RIC],
+                                                          prepared.starter_numbers,actual,result.payload)
             # Les métriques utilisent UNIQUEMENT la prévision sauvegardée; ne
             # jamais recalculer une ancienne prévision avec le posterior courant.
             updated = False
@@ -289,7 +301,8 @@ class SportingLedger:
         return {"forecast_races": len(forecasts), "settled_races": len(results),
                 "pending_races": len(cohort - settled - rejected),
                 "unresolved_reconciliations": len(rejected),
-                "forecast_abstentions": {m: sum(f["predictions"][m]["status"]=="ABSTENTION" for f in forecasts) for m in MODELS},
+                "forecast_abstentions": {m: sum(f["predictions"].get(m,{}).get("status")=="ABSTENTION" for f in forecasts) for m in MODELS},
+                "forecast_not_offered": {m: sum(m not in f["predictions"] for f in forecasts) for m in MODELS},
                 "window": {"start_inclusive":start, "end_exclusive":end},
                 "evaluation_mode": "PROSPECTIVE_PREQUENTIAL_NOT_FROZEN_HOLDOUT",
                 "metrics": summarize(results),
@@ -299,8 +312,10 @@ class SportingLedger:
 def summarize(settlements):
     """Moyennes par course; bins P5 et couverture, sans comparer des cohortes différentes."""
     summary = {}
+    def metric(record,model):
+        return record["metrics"].get(model,{"status":"NOT_OFFERED"})
     for model in MODELS:
-        evaluated = [r["metrics"][model] for r in settlements if r["metrics"][model]["status"] == "EVALUATED"]
+        evaluated = [metric(r,model) for r in settlements if metric(r,model)["status"] == "EVALUATED"]
         bins = []
         pairs = [pair for r in evaluated for pair in r["probability_pairs"]]
         for i in range(10):
@@ -315,18 +330,44 @@ def summarize(settlements):
             ok = [h for h in offered if h is not None]
             variants[c] = {"offered_races":len(offered),"successful_tickets":len(ok),
                            "mean_hits":mean(ok) if ok else None}
-        summary[model] = {"evaluated": len(evaluated), "abstentions": len(settlements)-len(evaluated),
+        summary[model] = {"evaluated": len(evaluated), "abstentions": sum(metric(r,model)["status"]=="ABSTENTION" for r in settlements),
+                          "not_offered": sum(metric(r,model)["status"]=="NOT_OFFERED" for r in settlements),
                           "mean_brier": mean(r["brier"] for r in evaluated) if evaluated else None,
                           "mean_uniform_brier": mean(r["uniform_brier"] for r in evaluated) if evaluated else None,
                           "mean_hits": mean(r["free_hits"] for r in evaluated) if evaluated else None,
                           "ef_evaluated": len(ef), "mean_ef_hits": mean(ef) if ef else None,
                           "p5_bins": bins, "ef_min_front_variants": variants}
+        if model==RIC:
+            rows=[r["ric_metrics"] for r in evaluated]
+            def avg(key):
+                vals=[r[key] for r in rows if r[key] is not None]
+                return mean(vals) if vals else None
+            def ticket_stats(key):
+                tickets=[r[key] for r in rows if r[key] is not None]
+                return {"n":len(tickets),"mean_hits":mean(t["hits"] for t in tickets) if tickets else None,
+                        "exact_groups":sum(t["exact"] for t in tickets),
+                        "exact_rate":mean(t["exact"] for t in tickets) if tickets else None}
+            shared=[(r["joint_ticket"],r["marginal_ticket"]) for r in rows
+                    if r["joint_ticket"] is not None and r["marginal_ticket"] is not None]
+            summary[model]["ric"]={
+                "probability_basis":"CONDITIONAL_ELIGIBLE_OFFICIAL_TOP5",
+                "mean_p5_log_loss_clipped":avg("p5_log_loss_clipped"),
+                "mean_p1_brier_conditional":avg("p1_brier_conditional"),
+                "mean_p3_brier_conditional":avg("p3_brier_conditional"),
+                "mean_incident_brier_conditional":avg("incident_brier_conditional"),
+                "mean_group_log_loss_smoothed":avg("group_log_loss_smoothed"),
+                "unseen_actual_groups":sum(not r["group_observed"] for r in rows),
+                "tickets":{k:ticket_stats(k) for k in ("marginal_ticket","joint_ticket","ef_marginal_ticket","ef_joint_ticket")},
+                "joint_vs_marginal_paired":{"n":len(shared),
+                    "mean_hits_delta":mean(x["hits"]-y["hits"] for x,y in shared) if shared else None,
+                    "exact_rate_delta":mean(int(x["exact"])-int(y["exact"]) for x,y in shared) if shared else None},
+                "warning":"Complete eligible races only; no unconditional incident or short-finish calibration."}
     # Pairwise differences only on shared evaluated races; negative Brier better.
     comparisons = {}
     for i, a in enumerate(MODELS):
         for b in MODELS[i+1:]:
-            shared = [(r["metrics"][a], r["metrics"][b]) for r in settlements
-                      if r["metrics"][a]["status"] == r["metrics"][b]["status"] == "EVALUATED"]
+            shared = [(metric(r,a), metric(r,b)) for r in settlements
+                      if metric(r,a)["status"] == metric(r,b)["status"] == "EVALUATED"]
             comparisons[f"{a} vs {b}"] = {"n": len(shared),
                       "mean_brier_delta": mean(x["brier"]-y["brier"] for x,y in shared) if shared else None,
                       "mean_hits_delta": mean(x["free_hits"]-y["free_hits"] for x,y in shared) if shared else None,

@@ -211,8 +211,12 @@ def music_baseline(prepared: PreparedRace) -> dict:
 
 
 def reconcile_official(prepared: PreparedRace, after: ArchiveSnapshot, result: ArchiveSnapshot,
-                       *, forecast_at: datetime | None = None):
-    """Valide les identités, les statuts, tous les incidents et le seuil du Top5."""
+                       *, forecast_at: datetime | None = None, require_unique_top5: bool = True):
+    """Valide roster et incidents. Le graphe historique peut accepter un Top5 non unique/incomplet.
+
+    Le journal prospectif conserve la valeur stricte par défaut. En mode
+    historique, aucune arrivée Top5 n’est fabriquée quand elle est indéfinie.
+    """
     if (after.ref.snapshot_type != "participants" or result.ref.snapshot_type != "result"
             or _race_id(after.ref) != prepared.race_id or _race_id(result.ref) != prepared.race_id):
         raise ValueError("Arrivée et roster final d'une autre course.")
@@ -257,7 +261,8 @@ def reconcile_official(prepared: PreparedRace, after: ArchiveSnapshot, result: A
     if (len(set(coverage)) != len(coverage) or set(coverage) != prepared.starter_numbers
             or len(set(nonstarts)) != len(nonstarts) or not set(nonstarts) <= not_started):
         raise ValueError("Couverture officielle incohérente ou doublonnée.")
-    if len(arrivals) < 5:
+    unique_top5 = len(arrivals) >= 5
+    if not unique_top5 and require_unique_top5:
         raise ValueError("Moins de cinq chevaux classés.")
     count = 0
     for group in groups:
@@ -265,8 +270,13 @@ def reconcile_official(prepared: PreparedRace, after: ArchiveSnapshot, result: A
         if count == 5:
             break
         if count > 5:
-            raise ValueError("Ex æquo à cheval sur la frontière du cinquième rang.")
-    return {"actual_top5": arrivals[:5], "result_reference": f"d1:{result.ref.snapshot_id}",
+            unique_top5 = False
+            if require_unique_top5:
+                raise ValueError("Ex æquo à cheval sur la frontière du cinquième rang.")
+            break
+    return {"actual_top5": arrivals[:5] if unique_top5 else None,
+            "classified_count": len(arrivals), "incident_count": len(losses),
+            "unique_top5": unique_top5, "result_reference": f"d1:{result.ref.snapshot_id}",
             "result_sha256": result.ref.payload_sha256,
             "result_at": max(after.fetched_at, result.fetched_at, after.created_at, result.created_at),
             "actual_start_verified": False,
