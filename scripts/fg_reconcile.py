@@ -31,6 +31,8 @@ def main():
             report["races"]=[x for x in old["races"] if x["status"]=="RECONCILED"]+report["races"]
             report["reconciled"]=sum(x["status"]=="RECONCILED" for x in report["races"])
             report["pending"]=len(report["races"])-report["reconciled"]
+            report["deferred"]=sum(x["status"]=="DEFERRED_BUDGET" for x in report["races"])
+            report["quarantined"]=sum(x["status"]=="QUARANTINED" for x in report["races"])
         else:
             if not args.date or (args.meeting is None)!=(args.race is None):
                 raise ValueError("Date et, facultativement, réunion/course requises.")

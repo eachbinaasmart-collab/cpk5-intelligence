@@ -47,3 +47,25 @@ class QueueTests(unittest.TestCase):
             b=tick(db,today=today+timedelta(days=1),discover=discover,reconcile=reconcile)
             self.assertEqual(len(b["attempts"]),8)
             self.assertGreater(b["totals"]["PENDING"],0)
+
+    def test_deferred_race_has_priority_over_new_pending(self):
+        today=date(2026,1,10)
+        day=today-timedelta(days=21)
+        calls=[]
+        def reconcile(d,targets,**kw):
+            calls.extend(targets)
+            return {"races":[{"date":d.isoformat(),"meeting":m,"race":c,
+                "status":"RECONCILED","result":{"full_rank_labels_eligible":True}} for m,c in targets]}
+        with tempfile.TemporaryDirectory() as td:
+            path=Path(td)/"fg.sqlite"
+            with connect(path) as db:
+                db.execute("INSERT INTO fg_meta VALUES ('last_auto_date',?)",(day.isoformat(),))
+                db.execute("INSERT INTO fg_dates(day,status,next_try) VALUES (?,'DISCOVERED',?)",
+                           (day.isoformat(),today.isoformat()))
+                for c in range(1,10):
+                    db.execute("INSERT INTO fg_races(day,meeting,race,status,attempts,next_try) VALUES (?,1,?,?,?,?)",
+                               (day.isoformat(),c,"DEFERRED_BUDGET" if c==9 else "PENDING",
+                                3 if c==9 else 0,today.isoformat()))
+            tick(path,today=today,reconcile=reconcile)
+            self.assertEqual(calls[0],(1,9))
+            self.assertEqual(len(calls),8)

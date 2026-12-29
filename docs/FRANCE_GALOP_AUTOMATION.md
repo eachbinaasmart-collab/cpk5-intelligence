@@ -31,8 +31,9 @@ dans le journal opérationnel.
    certaine. Incident : motif explicite dans les deux sources. Ne jamais
    utiliser un tiret comme incident; NP hors dénominateur.
 7. Sortie structurée avec preuve de provenance, page, empreinte PDF,
-   reçus PMU, labels et statut `RECONCILED` ou `QUARANTINED`.
-   En cas de conflit, pas de label inventé. Le budget exclu est différé.
+   reçus PMU, labels et statut `RECONCILED`, `QUARANTINED` ou `DEFERRED_BUDGET`.
+   En cas de conflit, pas de label inventé. Une limite de courses ou de PDF
+   ne constitue pas un conflit : motif `RACE_LIMIT` ou `PDF_LIMIT`.
 
 Périmètre actuel : **plat français**, bulletins textuels à deux colonnes,
 table complète sur une page, rangs non ex æquo, schémas PMU documentés dans
@@ -67,6 +68,12 @@ plus 7 journées manquées depuis le dernier curseur, découvre au plus
 2 journées PMU en attente et traite au plus 8 courses, avec un seul cache
 de 3 PDF. SQLite conserve les résultats et les preuves, l'état en
 quarantaine et le prochain essai (délai progressif 1/2/4/7 jours).
+Les reports `DEFERRED_BUDGET` conservent le compteur de tentatives,
+sont éligibles immédiatement et passent en priorité au prochain tick.
+Un candidat PDF déjà en cache peut encore être examiné après la limite.
+Seul un échec réel entraîne le délai progressif; les anciens états
+`QUARANTINED` ne sont pas reclassés sans preuve.
+Le rapport distingue les nombres de réconciliés, différés et quarantaines.
 Les réussites ne sont pas rappelées, même après redémarrage. Un conflit
 ne bloque pas les autres courses. Les transactions SQLite empêchent
 de considérer un traitement interrompu comme réussi.

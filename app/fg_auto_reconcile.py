@@ -362,6 +362,10 @@ def parse_bulletin(pages, pmu, url):
     return result
 
 
+class PDFBudgetDeferred(RuntimeError):
+    """At least one unexamined candidate requires a fresh PDF budget."""
+
+
 class BulletinReader:
     """Per-run cache and budget, no bulk fetch or external paid service."""
     def __init__(self,fetch=fetch_fg,extract=pdf_xml):
@@ -373,11 +377,14 @@ class BulletinReader:
         candidates=bulletin_candidates(self.index,pmu["date"])
         if not candidates: raise ValueError("Bulletin non publié ou absent de l'index.")
         errors=[]
+        budget_blocked=False
         for pub,url in candidates:
             try:
                 if url not in self.docs:
                     if url in self.attempted: raise ValueError("Document déjà indisponible dans ce lot.")
-                    if len(self.attempted)>=MAX_DOCS: raise ValueError("Budget PDF du lot atteint.")
+                    if len(self.attempted)>=MAX_DOCS:
+                        budget_blocked=True
+                        continue  # A later candidate may already be cached.
                     self.attempted.add(url)
                     body=self.fetch(url,limit=MAX_PDF)
                     self.docs[url]=(pages_from_xml(self.extract(body)),sha256(body).hexdigest(),
@@ -390,7 +397,9 @@ class BulletinReader:
                 result.update(bulletin_sha256=digest,bulletin_fetched_at=stamp,
                               bulletin_publication_date=pub,source_attempts=len(self.attempted))
                 return result
-        raise ValueError("Aucun bulletin concordant dans le budget. "+("; ".join(errors)[:500] if errors else "Titre/date non trouvés."))
+        if budget_blocked:
+            raise PDFBudgetDeferred("Budget PDF du lot atteint; bulletin restant à examiner au prochain passage.")
+        raise ValueError("Aucun bulletin concordant parmi les candidats examinés. "+("; ".join(errors)[:500] if errors else "Titre/date non trouvés."))
 
 
 def discover_races(race_date,reader=get_programme_snapshot):
@@ -423,16 +432,20 @@ def reconcile_batch(race_date, targets=None, *, max_races=MAX_RACES,
     for i,(m,c) in enumerate(targets):
         base={"date":race_date.isoformat(),"meeting":m,"race":c}
         if i>=max_races:
-            rows.append({**base,"status":"DEFERRED_BUDGET"});continue
+            rows.append({**base,"status":"DEFERRED_BUDGET","reason_code":"RACE_LIMIT"});continue
         try:
             args=(race_date.isoformat(),m,c)
             pmu=parse_pmu(race_date,m,c,participants_reader(*args),result_reader(*args))
             report=reader.reconcile(pmu)
             status="RECONCILED" if report["full_rank_labels_eligible"] else "QUARANTINED"
             rows.append({**base,"status":status,"result":report})
+        except PDFBudgetDeferred as e:
+            rows.append({**base,"status":"DEFERRED_BUDGET","reason_code":"PDF_LIMIT","reason":str(e)})
         except (PMUError,ValueError,OSError,KeyError,TypeError) as e:
             rows.append({**base,"status":"QUARANTINED","reason":str(e)[:800]})
     return {"date":race_date.isoformat(),"mode":"RESEARCH_POST_RACE_ONLY","races":rows,
             "reconciled":sum(x["status"]=="RECONCILED" for x in rows),
             "pending":sum(x["status"]!="RECONCILED" for x in rows),
+            "deferred":sum(x["status"]=="DEFERRED_BUDGET" for x in rows),
+            "quarantined":sum(x["status"]=="QUARANTINED" for x in rows),
             "paid_services":False,"promotion":"NONE"}

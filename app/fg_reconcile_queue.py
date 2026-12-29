@@ -78,7 +78,7 @@ def tick(path, *, today, extra_dates=(), discover=discover_races,
                 db.execute("UPDATE fg_dates SET attempts=?,next_try=?,reason=? WHERE day=?",
                            (attempts,_retry(today,attempts),str(exc)[:800],d["day"]))
                 out["discovery"].append({"date":d["day"],"status":"PENDING","reason":str(exc)[:800]})
-        rows=db.execute("SELECT * FROM fg_races WHERE status!='RECONCILED' AND next_try<=? ORDER BY next_try,attempts,day,meeting,race LIMIT ?",
+        rows=db.execute("SELECT * FROM fg_races WHERE status!='RECONCILED' AND next_try<=? ORDER BY CASE WHEN status='DEFERRED_BUDGET' THEN 0 ELSE 1 END,next_try,attempts,day,meeting,race LIMIT ?",
                         (due,MAX_RACES)).fetchall()
         grouped=defaultdict(list)
         for r in rows:grouped[r["day"]].append(r)
@@ -89,11 +89,17 @@ def tick(path, *, today, extra_dates=(), discover=discover_races,
             if len(received)!=len(report["races"]) or set(received)!=set(requested) or any(x.get("date")!=day for x in received.values()):
                 raise ValueError("Réponse de lot incompatible avec la file.")
             for key,x in received.items():
-                prev=requested[key]; attempts=prev["attempts"]+1
+                prev=requested[key]
+                deferred=x["status"]=="DEFERRED_BUDGET"
                 ok=x["status"]=="RECONCILED" and x.get("result",{}).get("full_rank_labels_eligible") is True
-                status="RECONCILED" if ok else "QUARANTINED"
+                if deferred:
+                    status="DEFERRED_BUDGET"
+                    attempts=prev["attempts"]
+                else:
+                    status="RECONCILED" if ok else "QUARANTINED"
+                    attempts=prev["attempts"]+1
                 db.execute("UPDATE fg_races SET status=?,attempts=?,next_try=?,report=? WHERE day=? AND meeting=? AND race=?",
-                           (status,attempts,due if ok else _retry(today,attempts),
+                           (status,attempts,due if ok or deferred else _retry(today,attempts),
                             json.dumps(x,ensure_ascii=False,allow_nan=False),day,*key))
                 out["attempts"].append({"date":day,"meeting":key[0],"race":key[1],"status":status})
         out["totals"]={r[0]:r[1] for r in db.execute("SELECT status,count(*) FROM fg_races GROUP BY status")}
