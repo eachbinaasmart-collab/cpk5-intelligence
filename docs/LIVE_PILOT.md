@@ -37,3 +37,9 @@ la PR #7 à 16:32:06 UTC. La route FastAPI RIC a renvoyé HTTP 200 et un
 résultat identique au calcul figé pour la même requête.
 La course n'est pas le Quinté du jour. Aucun résultat sportif revendiqué
 avant rapprochement. Journal et données brutes non publiés dans le dépôt.
+
+## Évolution : porte sportive obligatoire
+Le CLI `freeze` ne produit plus de sélection musicale/RIC réduite par défaut :
+le journal v2 enregistre un audit et une abstention. Voir
+`docs/SPORTING_FOUNDATION.md`. L'ancien format v1 reste compatible avec
+`settle`; les probabilités historiques ne sont jamais modifiées.
