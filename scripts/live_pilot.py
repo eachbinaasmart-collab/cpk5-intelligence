@@ -170,7 +170,7 @@ def shadow_inventory(capture, *, clock=now):
             "note":"Inventory is not a forecast; absent participant snapshot requires a separate attempt."}
 
 
-def freeze_shadow(capture, meeting, race, *, training_manifest=(), calibration_cutoff=None, archive_refs=(), clock=now, simulate=simulate_ric):
+def freeze_shadow(capture, meeting, race, *, training_manifest=(), calibration_cutoff=None, archive_refs=(), archive_reader=None, clock=now, simulate=simulate_ric):
     """Private reference forecasts. Does not change the public coverage gate."""
     observed=clock()
     p,programme,participants=prepare_capture(capture,meeting,race,observed,shadow=True)
@@ -203,7 +203,7 @@ def freeze_shadow(capture, meeting, race, *, training_manifest=(), calibration_c
         else:
             m["reason"]="MISSING_MUSIC"
             modules["RIC_REDUCED"]["reason"]="MISSING_MUSIC"
-    history=load_pairs(training_manifest)
+    history=load_pairs(training_manifest, archive_reader=archive_reader)
     cutoff=calibration_cutoff or observed
     if cutoff.utcoffset() is None or cutoff>observed:
         raise ValueError("Coupure d’apprentissage future ou sans fuseau.")
