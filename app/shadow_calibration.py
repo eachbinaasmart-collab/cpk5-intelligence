@@ -74,8 +74,12 @@ def load_verified(path,digest):
     return json.loads(raw)
 
 
-def load_pairs(manifest):
-    """Local hash-pinned shadow records; never reconstruct a previous forecast."""
+def load_pairs(manifest, *, archive_reader=None):
+    """Load immutable local pairs; mark prospective eligibility only after exact D1 restoration.
+
+    Without an authenticated ArchiveReader, records remain local research evidence
+    and are never admitted to prospective calibration training.
+    """
     rows=[];seen=set()
     for item in manifest:
         f=load_verified(item["forecast"],item["forecast_sha256"])
@@ -93,9 +97,21 @@ def load_pairs(manifest):
         nums=sorted(n for n,_,status in f["roster"] if status=="PARTANT")
         actual=s["official"]["actual_top5"]
         y=checked_y([int(n in actual) for n in nums],len(nums)) if actual is not None else None
+        d1_verified = False
+        if archive_reader is not None:
+            from app.shadow_archive import restore_shadow_evidence
+            evidence = restore_shadow_evidence(f, s, reader=archive_reader)
+            pre_created = [utc_time(x["created_at"], db_clock=True) for x in evidence["pre_race"]["snapshots"]]
+            post_created = [utc_time(x["created_at"], db_clock=True) for x in evidence["post_race"]["snapshots"]]
+            if (len(pre_created) != 2 or len(post_created) != 2
+                    or any(t > frozen for t in pre_created)
+                    or any(t < start or t > available for t in post_created)):
+                raise ValueError("Horodatages D1 incompatibles avec la chronologie pré/post-course.")
+            d1_verified = True
         rows.append({"f":f,"s":s,"nums":nums,"y":y,"available":available,
                      "event":start,"forecast_sha256":item["forecast_sha256"],
-                     "settlement_sha256":item["settlement_sha256"]})
+                     "settlement_sha256":item["settlement_sha256"],
+                     "d1_verified":d1_verified})
     return sorted(rows,key=lambda r:(r["event"],r["f"]["race_id"]))
 
 
@@ -104,7 +120,7 @@ def prior_fit(rows, *, discipline, model, model_version, cutoff, target_race_id)
     included=[];examples=[]
     for r in rows:
         f=r["f"]; m=f["modules"].get(model,{})
-        if (r["available"]>=cutoff or r["event"]>=cutoff or f["race_id"]==target_race_id
+        if (r.get("d1_verified") is not True or r["available"]>=cutoff or r["event"]>=cutoff or f["race_id"]==target_race_id
                 or f["discipline"]!=discipline or r["y"] is None
                 or m.get("version")!=model_version or m.get("p5") is None):
             continue
