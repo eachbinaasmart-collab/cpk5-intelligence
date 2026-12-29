@@ -496,7 +496,7 @@ def main() -> int:
     result["pmu_status"] = result["status"]
     archive_url = os.getenv("CPK5_ARCHIVE_URL", "").strip()
     archive_token = os.getenv("CPK5_ARCHIVE_TOKEN", "").strip()
-    archive_summary: dict[str, Any] = {"status": "disabled", "snapshots": 0}
+    archive_summary: dict[str, Any] = {"status": "disabled", "snapshot_count": 0}
     if args.archive and not (archive_url and archive_token):
         archive_summary = {"status": "FAIL", "reason": "Configuration D1 absente ou incomplète."}
     elif args.archive:
