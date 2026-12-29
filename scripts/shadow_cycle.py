@@ -6,7 +6,7 @@ import os
 from pathlib import Path
 
 from app.pmu_client import get_programme_snapshot, get_participants_snapshot, get_course_result_snapshot
-from app.pmu_archive_reader import utc_time
+from app.pmu_archive_reader import utc_time, ArchiveReader
 from app.shadow_calibration import load_verified, load_pairs, report_shadow
 from app.shadow_archive import archive_and_verify
 from scripts.live_pilot import (now, shadow_inventory, freeze_shadow, settle, write_once,
@@ -24,7 +24,7 @@ def _read(path):
     return json.loads(path.read_bytes())
 
 
-def _receipts(root):
+def _receipts(root, archive_reader=None):
     """Incomplete writes remain visible and are never repaired by backdating."""
     pairs=[];forecasts=[];issues=[]
     for receipt in sorted(root.glob("*/R*/C*/forecast-receipt.json")):
@@ -40,7 +40,7 @@ def _receipts(root):
                 ssha=_read(sreceipt)["sha256"]
                 pair={"forecast":str(fpath),"forecast_sha256":fsha,
                       "settlement":str(spath),"settlement_sha256":ssha}
-                load_pairs([pair])
+                load_pairs([pair], archive_reader=archive_reader)
                 pairs.append(pair)
         except (ValueError,OSError,RuntimeError,KeyError,TypeError) as exc:
             issues.append({"race_folder":str(folder.relative_to(root)),"status":"RECEIPT_REJECTED","reason":str(exc)})
@@ -62,6 +62,7 @@ def cycle(day,root,*,clock=now,programme_reader=get_programme_snapshot,
     root.mkdir(parents=True,exist_ok=True,mode=0o700)
     if archive_required and (not archive_url or not archive_token):
         raise ValueError("Archivage SHADOW obligatoire mais identifiants D1 absents.")
+    archive_reader = ArchiveReader(archive_url, archive_token) if archive_required else None
     archive_refs=[]
     def archive(kind, day_value, meeting, race, raw):
         if not archive_required:
@@ -71,7 +72,7 @@ def cycle(day,root,*,clock=now,programme_reader=get_programme_snapshot,
         archive_refs.append(receipt)
         return receipt
     attempts=0
-    forecasts,pairs,entries=_receipts(root)
+    forecasts,pairs,entries=_receipts(root, archive_reader=archive_reader)
     inventory=None;programme_error=None
     try:
         programme_raw=programme_reader(day)
@@ -105,7 +106,7 @@ def cycle(day,root,*,clock=now,programme_reader=get_programme_snapshot,
             snapshot=_pack(participants_raw,"participants",day,m,n)
             pre_refs=[x for x in archive_refs if x["snapshot_type"]=="programme"]
             if pre_ref is not None: pre_refs.append(pre_ref)
-            f=freeze_shadow({"snapshots":[programme,snapshot]},m,n,training_manifest=pairs,archive_refs=pre_refs,
+            f=freeze_shadow({"snapshots":[programme,snapshot]},m,n,training_manifest=pairs,archive_refs=pre_refs,archive_reader=archive_reader,
                             calibration_cutoff=calibration_cutoff,clock=clock)
             sha=write_once(folder/"forecast.json",f,deadline=start,clock=clock)
             write_once(folder/"forecast-receipt.json",{"sha256":sha})
@@ -153,8 +154,9 @@ def main():
     p.add_argument("--local-only",action="store_true",help="Mode de test local explicite, sans archivage D1.")
     a=p.parse_args()
     if a.report_only:
-        _,pairs,issues=_receipts(Path(a.root).resolve())
-        report=report_shadow(load_pairs(pairs))
+        reader = ArchiveReader(os.environ["CPK5_ARCHIVE_URL"], os.environ["CPK5_ARCHIVE_TOKEN"]) if os.environ.get("CPK5_ARCHIVE_URL") and os.environ.get("CPK5_ARCHIVE_TOKEN") else None
+        _,pairs,issues=_receipts(Path(a.root).resolve(), archive_reader=reader)
+        report=report_shadow(load_pairs(pairs, archive_reader=reader))
         report["receipt_issues"]=issues
         report["attempts"]=0
     else:
