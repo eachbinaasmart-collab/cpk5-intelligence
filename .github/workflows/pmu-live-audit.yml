@@ -42,11 +42,5 @@ jobs:
           else
             python scripts/pmu_live_audit.py --output artifacts/pmu_live_audit.json
           fi
-      - name: Upload audit report (temporary evidence)
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: pmu-live-audit-${{ github.run_id }}
-          path: artifacts/pmu_live_audit.json
-          if-no-files-found: warn
-          retention-days: 14
+      # Raw audit reports must never be uploaded as public workflow artifacts.
+      # D1 is the durable private archive; the runner workspace is ephemeral.
