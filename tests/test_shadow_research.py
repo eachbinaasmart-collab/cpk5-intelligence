@@ -51,15 +51,17 @@ class ShadowResearchTests(unittest.TestCase):
                     "nums":list(range(1,7)),"y":[1,1,1,1,1,0],
                     "event":cutoff-timedelta(days=2+i),
                     "available":cutoff+timedelta(seconds=1) if late else cutoff-timedelta(days=1),
-                    "forecast_sha256":"a"*64,"settlement_sha256":"b"*64}
+                    "forecast_sha256":"a"*64,"settlement_sha256":"b"*64,"d1_verified":True}
         rows=[row(i) for i in range(29)]+[row(29,late=True),row(30,version="v2")]
         args=dict(discipline="ATTELE",model="M",model_version="v1",cutoff=cutoff,target_race_id="target")
         self.assertEqual(prior_fit(rows,**args)["n"],29)
         self.assertEqual(prior_fit(rows,**args)["status"],"ABSTENTION")
         rows.append(row(31))
+        local=row(32); local["d1_verified"]=False; rows.append(local)
         fit=prior_fit(rows,**args)
         self.assertEqual(fit["n"],30)
         self.assertEqual(fit["status"],"EXPERIMENTAL")
+        self.assertNotIn("32",[r["race_id"] for r in fit["training"]])
         self.assertNotIn("29",[r["race_id"] for r in fit["training"]])
 
     def test_freeze_and_settle_no_rerun(self):
