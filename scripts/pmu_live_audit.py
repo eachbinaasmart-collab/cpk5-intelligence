@@ -443,6 +443,40 @@ def run_audit(
     }
 
 
+
+def public_audit_report(result: dict[str, Any]) -> dict[str, Any]:
+    """Remove raw PMU payloads before a report can reach a public artifact."""
+    report = dict(result)
+    snapshots = report.pop("snapshots", [])
+    manifest = []
+    for snapshot in snapshots:
+        provenance = snapshot.get("provenance") if isinstance(snapshot, dict) else {}
+        provenance = provenance if isinstance(provenance, dict) else {}
+        manifest.append({
+            "snapshot_type": snapshot.get("snapshot_type") if isinstance(snapshot, dict) else None,
+            "race_date": snapshot.get("race_date") if isinstance(snapshot, dict) else None,
+            "meeting": snapshot.get("meeting") if isinstance(snapshot, dict) else None,
+            "race": snapshot.get("race") if isinstance(snapshot, dict) else None,
+            "fetched_at": provenance.get("fetched_at"),
+            "http_status": provenance.get("http_status"),
+            "raw_bytes": provenance.get("raw_bytes"),
+            "raw_sha256": provenance.get("raw_sha256"),
+            "payload_sha256": provenance.get("payload_sha256"),
+        })
+    report["snapshot_manifest"] = manifest
+    # Keep only non-payload provenance in diagnostic sections as well.
+    report["programme_provenance"] = {
+        key: report.get("programme_provenance", {}).get(key)
+        for key in ("fetched_at", "http_status", "raw_bytes", "raw_sha256", "payload_sha256")
+    }
+    for check in report.get("checks", []):
+        check.pop("provenance", None)
+    for check in report.get("historical_checks", []):
+        check.pop("participants_provenance", None)
+        check.pop("result_provenance", None)
+    return report
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Audit PMU Turfinfo en lecture seule.")
     parser.add_argument("--archive", action="store_true", help="Écrire et vérifier les snapshots D1")
@@ -499,7 +533,8 @@ def main() -> int:
     result["archive"] = archive_summary
     if archive_summary["status"] == "FAIL":
         result["status"] = "FAIL"
-    output.write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
+    safe_result = public_audit_report(result)
+    output.write_text(json.dumps(safe_result, ensure_ascii=False, indent=2), encoding="utf-8")
     if result["status"] == "WARN":
         print("::warning::Audit PMU incomplet, consulter le rapport JSON.")
 
