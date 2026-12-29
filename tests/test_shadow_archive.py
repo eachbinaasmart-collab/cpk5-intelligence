@@ -171,8 +171,9 @@ class ShadowArchiveTests(unittest.TestCase):
                 "race": snap.get("race"), "fetched_at": v["fetched_at"],
                 "payload_sha256": v["payload_sha256"], "verified": True, "inserted": True,
             })
+            created = (START - timedelta(minutes=12) if index < 2 else START + timedelta(minutes=2)).replace(tzinfo=None)
             objects[sid] = SimpleNamespace(payload=snap["payload"], source_url=v["source_url"],
-                                           raw_sha256=v["raw_sha256"])
+                                           raw_sha256=v["raw_sha256"], created_at=created)
         class Reader:
             def read(self, ref):
                 item = objects[ref.snapshot_id]
