@@ -114,17 +114,17 @@ class ShadowResearchTests(unittest.TestCase):
                      participants_reader=lambda *a:pre["snapshots"][1] if current[0]<START else post,
                      result_reader=lambda *a:result)
         with tempfile.TemporaryDirectory() as d:
-            first=cycle("2026-02-01",d,**readers)
+            first=cycle("2026-02-01",d,archive_required=False,**readers)
             self.assertIn("FROZEN_SHADOW",[r["status"] for r in first["entries"]])
-            second=cycle("2026-02-01",d,**readers)
+            second=cycle("2026-02-01",d,archive_required=False,**readers)
             self.assertIn("ALREADY_FROZEN",[r["status"] for r in second["entries"]])
             current[0]=START+timedelta(minutes=20)
-            closed=cycle("2026-02-01",d,**readers)
+            closed=cycle("2026-02-01",d,archive_required=False,**readers)
             self.assertIn("SETTLED_SHADOW",[r["status"] for r in closed["entries"]])
             self.assertEqual(len(list(Path(d).rglob("forecast.json"))),1)
             self.assertEqual(len(list(Path(d).rglob("settlement.json"))),1)
         with tempfile.TemporaryDirectory() as d:
-            late=cycle("2026-02-01",d,**readers)
+            late=cycle("2026-02-01",d,archive_required=False,**readers)
             self.assertIn("MISSED_PRE_START",[r["status"] for r in late["entries"]])
             self.assertEqual(len(list(Path(d).rglob("forecast.json"))),0)
 
