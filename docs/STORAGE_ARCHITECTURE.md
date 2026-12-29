@@ -79,6 +79,45 @@ Le compte utilisé pour ChatGPT n'autorise pas automatiquement le backend GitHub
    ```
    Renseigner `CPK5_DRIVE_ROOT_ID` avec le `root_id` retourné; le client vérifie le marqueur, propriétaire et état non partagé à chaque usage.
 
+### Assistant de première autorisation (PC)
+
+Si le JSON Desktop a déjà été téléchargé sur un téléphone, le transférer
+localement dans un dossier privé du PC (pas dans GitHub, pas dans le chat).
+Dans le dossier du projet, installer les dépendances OAuth facultatives :
+
+```sh
+python -m pip install -r requirements-drive-auth.txt
+python -m scripts.drive_onboard --client-config /chemin/prive/client.json --credentials /chemin/prive/drive_credentials.json --owner-email COMPTE_GOOGLE
+```
+
+L'assistant ouvre le navigateur du même PC, utilise PKCE et une redirection
+loopback locale avec un délai de 5 minutes. Les adresses d'autorisation et
+de jeton doivent être celles de Google. Il vérifie le renouvellement réel,
+l'identité attendue et le quota avant d'enregistrer les secrets hors Git.
+Sans `--apply-test`, aucun fichier distant n'est créé. Conserver le fichier
+privé et le protéger aussi par les ACL de Windows.
+
+Après consentement, l'essai d'écriture se fait sans redemander OAuth :
+
+```sh
+python -m scripts.drive_onboard --credentials /chemin/prive/drive_credentials.json --owner-email COMPTE_GOOGLE --apply-test
+```
+
+Il crée/retrouve les dossiers privés, téléverse un seul ZIP synthétique
+dédupliqué, relit tous les octets, restaure l'entrée et vérifie son identité
+avec l'original. Le rapport console contient le quota, l'identifiant du
+coffre, le reçu et la vérification de restauration, jamais les jetons.
+Un échec d'upload n'efface pas les identifiants déjà vérifiés.
+Pas d'activation de service permanent; les valeurs privées et le
+`root_id` devront ensuite être configurés dans le gestionnaire de secrets
+du runtime CPK5 conformément à la section précédente.
+
+Pour un client externe en statut Testing, le jeton Drive expire après
+sept jours. Vérifier l'état dans Google Auth Platform / Audience avant
+d'automatiser; le passage en production doit respecter les exigences
+Google pour ce projet. Aucun contournement du consentement ni engagement
+payant. Le parcours Desktop n'est pas le flux OAuth d'une application Android.
+
 ## Exécution manuelle du pilote
 
 ### 1. Capture PMU / export D1
@@ -143,4 +182,3 @@ Le replay hors ligne contrôle les empreintes et les dates originelles du reçu 
 - Entraînement préquentiel puis validation chronologique sur données réelles; la sauvegarde ne rend pas le modèle performant en elle-même.
 
 Documentation officielle : [Drive scopes](https://developers.google.com/workspace/drive/api/guides/api-specific-auth), [uploads](https://developers.google.com/workspace/drive/api/guides/manage-uploads), [OAuth offline](https://developers.google.com/identity/protocols/oauth2/web-server), [stockage Google partagé](https://support.google.com/drive/answer/9312312).
-
