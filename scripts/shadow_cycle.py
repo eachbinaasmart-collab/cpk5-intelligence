@@ -49,7 +49,7 @@ def _receipts(root):
 
 def cycle(day,root,*,clock=now,programme_reader=get_programme_snapshot,
           participants_reader=get_participants_snapshot,result_reader=get_course_result_snapshot,
-          calibration_cutoff=None,max_attempts=4,archive_required=False,archive_url=None,archive_token=None):
+          calibration_cutoff=None,max_attempts=4,archive_required=True,archive_url=None,archive_token=None):
     """Run once, idempotent per race and bounded requests; no post-start freeze.
 
     Returns inventory, frozen/missed/deferred attempts, and reconciliation
@@ -150,7 +150,7 @@ def main():
     p.add_argument("--root",default="artifacts/shadow-private")
     p.add_argument("--calibration-cutoff")
     p.add_argument("--max-attempts",type=int,default=4)
-    p.add_argument("--archive-required",action="store_true",help="Exiger l'archivage D1 et la lecture retour de chaque snapshot.")
+    p.add_argument("--local-only",action="store_true",help="Mode de test local explicite, sans archivage D1.")
     a=p.parse_args()
     if a.report_only:
         _,pairs,issues=_receipts(Path(a.root).resolve())
@@ -160,7 +160,7 @@ def main():
     else:
         if not a.date: p.error("--date est requis pour un passage de collecte.")
         report=cycle(a.date,a.root,calibration_cutoff=utc_time(a.calibration_cutoff) if a.calibration_cutoff else None,
-                     max_attempts=a.max_attempts,archive_required=a.archive_required,
+                     max_attempts=a.max_attempts,archive_required=not a.local_only,
                      archive_url=os.environ.get("CPK5_ARCHIVE_URL"),archive_token=os.environ.get("CPK5_ARCHIVE_TOKEN"))
     root=Path(a.root)
     root.mkdir(parents=True,exist_ok=True,mode=0o700)
