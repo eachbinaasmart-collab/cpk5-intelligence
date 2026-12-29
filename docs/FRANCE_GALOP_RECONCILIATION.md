@@ -67,3 +67,7 @@ Prévoir contrôle des longueurs de tronçon, cohérence des temps cumulés,
 lacunes/positions et comparaison chronologique des scénarios. Toute
 calibration RIC de rythme et P5 devra être évaluée hors échantillon et
 contre une référence simple. Aucun coefficient n'en est dérivé ici.
+
+**Suite du 29/12/2026 :** [l'adaptateur automatique](FRANCE_GALOP_AUTOMATION.md)
+remplace le rapprochement manuel pour les formats de plat couverts.
+La CLI de revue manuelle ci-dessus reste une voie diagnostique uniquement.

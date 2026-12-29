@@ -154,3 +154,13 @@ par Geny. La CLI `reconcile-reviewed-result` distingue résultat chiffré,
 arrivée sans rang, inconnu, incident explicite et non-partant; elle bloque
 les conflits et sépare admissibilité Q et classement complet.
 Voir [contrat et étude de tracking](docs/FRANCE_GALOP_RECONCILIATION.md).
+
+**Automatisation France Galop (plat français, expérimental)** :
+`python -m scripts.fg_reconcile --date YYYY-MM-DD --output artifacts/fg.json`
+détecte les courses, bulletins et résultats PMU, extrait les rangs PDF
+(Poppler), vérifie les noms et cordes, et met les cas ambigus en quarantaine.
+`python -m scripts.fg_reconcile_queue --db /volume/persistant/fg.sqlite`
+est un point d'entrée planifiable, qui inscrit les journées de lui-même et
+reprend automatiquement les échecs. Aucun ordonnanceur de production
+activé, aucun apprentissage automatique depuis les résultats non validés.
+Voir [procédure et limites](docs/FRANCE_GALOP_AUTOMATION.md).
