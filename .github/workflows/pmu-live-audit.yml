@@ -47,7 +47,7 @@ jobs:
         run: |
           test "$GITHUB_REF" = refs/heads/main
           python scripts/pmu_live_audit.py --archive ${RACE_DATE:+--date "$RACE_DATE"}
-      - name: Upload audit report (temporary evidence)
+      - name: Upload sanitized audit summary (temporary evidence)
         if: always()
         uses: actions/upload-artifact@v4
         with:
