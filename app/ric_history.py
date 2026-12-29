@@ -8,18 +8,21 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from itertools import combinations
 
 import numpy as np
 
-from app.pmu_sporting_bridge import prepare_pre_race,reconcile_official
+from app.pmu_sporting_bridge import prepare_pre_race,reconcile_official,_ms_datetime
+
+LOOKBACK = timedelta(days=180)
 
 
 @dataclass(frozen=True)
 class HistoricalRace:
     race_id: str
-    result_at: datetime
+    event_at: datetime  # reported start, not collection time
+    available_at: datetime  # latest result and roster availability
     distance_m: int
     finish_groups: tuple[tuple[str,...],...]
     incidents: tuple[str,...]
@@ -35,12 +38,18 @@ def history_from_archives(programme,pre,after,result):
     groups=tuple(tuple(ids[n] for n in group) for group in result.payload["ordreArrivee"])
     finish={horse for g in groups for horse in g}
     incidents=tuple(sorted(set(ids.values())-finish))
-    return HistoricalRace(prepared.race_id,official["result_at"],prepared.distance_m,groups,incidents,
+    event=_ms_datetime(result.payload.get("heureDepart"))
+    if event>=min(after.fetched_at,result.fetched_at):
+        raise ValueError("Heure de course officielle incompatible avec les captures finales.")
+    history=HistoricalRace(prepared.race_id,event,official["result_at"],prepared.distance_m,groups,incidents,
                           tuple(s.ref.snapshot_id for s in (programme,pre,after,result)))
+    _validate_history(history)
+    return history
 
 
 def _validate_history(race):
-    if (not isinstance(race.race_id,str) or not race.race_id or race.result_at.utcoffset() is None
+    if (not isinstance(race.race_id,str) or not race.race_id or not isinstance(race.event_at,datetime) or race.event_at.utcoffset() is None
+            or not isinstance(race.available_at,datetime) or race.available_at.utcoffset() is None or race.event_at >= race.available_at
             or type(race.distance_m) is not int or race.distance_m<=0 or not race.snapshot_refs
             or any(not group for group in race.finish_groups)):
         raise ValueError("Course historique invalide.")
@@ -71,13 +80,15 @@ def fit_confrontations(races, *, as_of:datetime,target_distance_m:int,
     races=list(races)
     for r in races:
         _validate_history(r)
-    races.sort(key=lambda r:(r.result_at,r.race_id))
+    races.sort(key=lambda r:(r.event_at,r.race_id))
     if len({r.race_id for r in races})!=len(races):
         raise ValueError("Course historique dupliquée.")
     # Explicit cutoff: reject, not silently incorporate outcomes.
     for r in races:
-        if r.result_at>=as_of or r.race_id==target_race_id:
+        if r.available_at>=as_of or r.race_id==target_race_id:
             raise ValueError("Fuite temporelle: arrivée connue au cutoff ou course cible.")
+    excluded_old=[r.race_id for r in races if as_of-r.event_at>LOOKBACK]
+    races=[r for r in races if as_of-r.event_at<=LOOKBACK]
     horses=sorted({h for r in races for h in ([x for g in r.finish_groups for x in g]+list(r.incidents))})
     if not horses:
         raise ValueError("Aucune course historique admissible.")
@@ -97,7 +108,7 @@ def fit_confrontations(races, *, as_of:datetime,target_distance_m:int,
             parent[max(a,b)]=min(a,b)
     race_weights=[]
     for r in races:
-        age=(as_of-r.result_at).total_seconds()/86400.
+        age=(as_of-r.event_at).total_seconds()/86400.
         w=math.exp(-math.log(2)*age/half_life_days-.5*((r.distance_m-target_distance_m)/distance_bandwidth_m)**2)
         if w<=1e-14:
             # effectively no information; avoid disconnected zero-weight edges
@@ -116,7 +127,8 @@ def fit_confrontations(races, *, as_of:datetime,target_distance_m:int,
             i,j=idx[a],idx[b]
             y=1. if rank[a]<rank[b] else 0. if rank[a]>rank[b] else .5
             irow.append(i);jrow.append(j);targets.append(y);weights.append(w/pair_count);union(i,j)
-        race_weights.append({"race_id":r.race_id,"weight":w,"result_at":r.result_at.isoformat(),
+        race_weights.append({"race_id":r.race_id,"weight":w,"event_at":r.event_at.isoformat(),
+                             "available_at":r.available_at.isoformat(),
                              "distance_m":r.distance_m,"classified_count":len(finish),
                              "incident_count":len(r.incidents),"snapshot_refs":list(r.snapshot_refs)})
     if not race_weights:
@@ -159,8 +171,8 @@ def fit_confrontations(races, *, as_of:datetime,target_distance_m:int,
                        # Diagonal curvature isn't posterior covariance and is
                        # NOT used to infer sigma_performance or sigma_epistemic.
                        "local_curvature_inverse":float(1/diagnostic_diag[k]) if degrees[k]>0 else None})
-    return {"fit_version":"cpk5-ric-graph-pilot.1","as_of":as_of.isoformat(),"target_distance_m":target_distance_m,
-            "target_race_id":target_race_id,"race_count":len(race_weights),"pair_count":len(weights),
+    return {"fit_version":"cpk5-ric-graph-pilot.2","as_of":as_of.isoformat(),"target_distance_m":target_distance_m,
+            "target_race_id":target_race_id,"race_count":len(race_weights),"excluded_old":excluded_old,"lookback_days":LOOKBACK.days,"pair_count":len(weights),
             "components":len(components),"iterations":iteration,"converged":converged,
             "hyperparameters":{"half_life_days":half_life_days,"distance_bandwidth_m":distance_bandwidth_m,
                                "ridge":ridge,"alpha_incident":alpha_incident,"beta_incident":beta_incident},

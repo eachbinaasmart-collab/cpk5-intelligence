@@ -108,7 +108,7 @@ def _reconcile(participants, result, capture_sha):
         for s in (participants, result)
     )
     race = HistoricalRace(
-        f"{key[0]}/R{key[1]}/C{key[2]}", max(times), distance,
+        f"{key[0]}/R{key[1]}/C{key[2]}", start, max(times), distance,
         tuple(tuple(ids[n] for n in group) for group in groups),
         tuple(sorted(ids[n] for n in losses)), refs,
     )
@@ -117,7 +117,8 @@ def _reconcile(participants, result, capture_sha):
         "race_label": label, "distance_m": distance, "declared": declared,
         "starts": len(ids), "non_starters": len(nonstarts),
         "classified": len(ranks), "nonclassified": len(losses),
-        "result_available_at": race.result_at.isoformat(),
+        "event_at": race.event_at.isoformat(),
+        "result_available_at": race.available_at.isoformat(),
         "source_refs": list(refs),
     }
 

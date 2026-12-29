@@ -47,11 +47,11 @@ class SportingFoundationTests(unittest.TestCase):
         runners = {h: runner_context(next(x for x in p.raw_starters if x["numPmu"] == n))
                    for n,h,status in p.roster if status == "PARTANT"}
         horses = tuple(runners)
-        def hist(i, *, at=None, ctx=a, exclude_last=False):
+        def hist(i, *, at=None, event=None, ctx=a, exclude_last=False):
             active = horses[:-1] if exclude_last else horses
-            h = HistoricalRace(f"historical-{i}", at or now-timedelta(days=i+1), 2100,
+            h = HistoricalRace(f"historical-{i}", event or now-timedelta(days=i+2), at or now-timedelta(days=i+1), 2100,
                                tuple((n,) for n in active), (), ("synthetic-ref",))
-            return ReviewedCourse(h,ctx,{n:runners[n] for n in active})
+            return ReviewedCourse(h,ctx,{n:runners[n] for n in active},"PRE_RACE_DECLARED","synthetic-ref")
         rows = [hist(1),hist(2),hist(3)]
         report = evidence_report(p,c,rows,as_of=now)
         self.assertEqual(report["covered_starters"],len(horses))
@@ -64,6 +64,15 @@ class SportingFoundationTests(unittest.TestCase):
         blocked = evidence_report(p,c,[hist(1),hist(2),hist(3,exclude_last=True)],as_of=now)
         self.assertEqual(blocked["covered_starters"],len(horses)-1)
         self.assertIsNone(blocked["selection"])
+        old=hist(4,at=now-timedelta(days=1),event=now-timedelta(days=365))
+        late=hist(5,at=now+timedelta(minutes=1),event=now-timedelta(days=1))
+        gate=evidence_report(p,c,[old,late],as_of=now)
+        self.assertEqual(gate["excluded_old"],["historical-4"])
+        self.assertEqual(gate["excluded_late"],["historical-5"])
+        self.assertEqual(gate["comparable_races"],0)
+        # Final-only cards are not verified declarations of shoeing/slot.
+        final=ReviewedCourse(rows[0].history,a,rows[0].runners)
+        self.assertEqual(evidence_report(p,c,[final],as_of=now)["comparable_declared_races"],0)
         # Duplicate evidence is not an additional start.
         with self.assertRaises(ValueError):
             evidence_report(p,c,[hist(1),hist(1)],as_of=now)

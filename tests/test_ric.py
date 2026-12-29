@@ -111,14 +111,14 @@ class GraphTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             fit_confrontations([history,history],as_of=START+timedelta(days=1),target_distance_m=2850)
         with self.assertRaises(ValueError):
-            fit_confrontations([replace(history,result_at=datetime(2026,1,1))],as_of=START,target_distance_m=2850)
+            fit_confrontations([replace(history,available_at=datetime(2026,1,1))],as_of=START,target_distance_m=2850)
 
     def test_recency_comparability_ties_and_disconnected(self):
         cutoff=START
         def race(rid,age,distance,groups):
-            return HistoricalRace(rid,cutoff-timedelta(days=age),distance,groups,(),("synthetic",))
+            return HistoricalRace(rid,cutoff-timedelta(days=age),cutoff-timedelta(hours=1),distance,groups,(),("synthetic",))
         a=race("recent",1,2850,(("A","B"),("C",),("D",),("E",)))
-        b=race("old",400,1600,(("E",),("D",),("C",),("A","B")))
+        b=race("old",365,1600,(("E",),("D",),("C",),("A","B")))
         c=race("disjoint",1,2850,(("F",),("G",),("H",),("I",),("J",)))
         fit=fit_confrontations([a,b,c],as_of=cutoff,target_distance_m=2850)
         rows={h["horse_id"]:h for h in fit["horses"]}
@@ -127,7 +127,12 @@ class GraphTests(unittest.TestCase):
         self.assertEqual(fit["components"],2)
         self.assertFalse(graph_coverage(fit,["A","F"])["eligible_graph"])
         weights={r["race_id"]:r["weight"] for r in fit["race_weights"]}
-        self.assertGreater(weights["recent"],weights["old"])
+        self.assertNotIn("old",weights)
+        self.assertEqual(fit["excluded_old"],["old"])
+        self.assertAlmostEqual(weights["recent"],2**(-1/180))
+        late=replace(a,available_at=cutoff+timedelta(seconds=1))
+        with self.assertRaises(ValueError):
+            fit_confrontations([late],as_of=cutoff,target_distance_m=2850)
 
 
 if __name__=="__main__":

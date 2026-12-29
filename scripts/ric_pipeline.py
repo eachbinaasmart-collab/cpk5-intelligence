@@ -16,6 +16,11 @@ from app.ric_benchmark import load_trot_dq_benchmark
 from app.ric_holdout import HoldoutArchive, run_holdout
 from app.ric_label_holdout import LabelArchive, label_holdout
 from app.ric_reviewed_result import ReviewedRace, reconcile_reviewed_result
+from app.sporting_effects import declared_from_archives, fit_effects, gain_band, Geometry
+from app.sporting_foundation import course_context
+from app.pmu_archive_reader import utc_time
+from app.pmu_sporting_bridge import _course, _ms_datetime
+from app.quinte_cohort import PRE_START
 
 
 def load(path):
@@ -38,6 +43,30 @@ def fit_archive(manifest, *, as_of, distance, target):
     return dict(report,source="RESTORED_D1_EXPORT_TRUSTED_COPY",mode="HISTORICAL_GRAPH_PILOT_ONLY")
 
 
+def fit_effect_archive(manifest):
+    """Read only restored hash-pinned D1 snapshots; geometry is a reviewed input."""
+    def snap(ref):
+        if digest_file(ref["capture_file"])[0]!=ref["capture_sha256"]:
+            raise ValueError("Empreinte de l’archive restaurée divergente.")
+        return archived_d1_snapshot(ref["capture_file"],ref["snapshot_id"])
+    as_of=utc_time(manifest["as_of"])
+    target=manifest["target"]
+    programme=snap(target["programme"])
+    if programme.ref.snapshot_type!="programme":
+        raise ValueError("Programme cible requis.")
+    c=_course(programme.payload,target["meeting"],target["race"])
+    if (max(programme.created_at,programme.fetched_at)>as_of
+            or as_of>=_ms_datetime(c.get("heureDepart")) or c.get("statut") not in PRE_START
+            or c.get("discipline")!="ATTELE"):
+        raise ValueError("Contexte cible non attesté avant le départ.")
+    rows=[]
+    for m in manifest["races"]:
+        g=m.get("geometry")
+        geometry=Geometry(g["front_width"],g["reference"],utc_time(g["available_at"])) if g is not None else None
+        rows.append(declared_from_archives(*(snap(m[k]) for k in ("programme","pre","after","result")),geometry=geometry))
+    return fit_effects(rows,target_context=course_context(c),target_gain_band=gain_band(c),
+                       as_of=as_of,target_race_id=f"{programme.ref.race_date}/R{target['meeting']}/C{target['race']}")
+
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     sub=p.add_subparsers(dest="command",required=True)
@@ -56,6 +85,8 @@ def main():
     labels.add_argument("--labels",required=True)
     reconcile=sub.add_parser("reconcile-reviewed-result")
     reconcile.add_argument("--input",required=True)
+    effects=sub.add_parser("fit-effects")
+    effects.add_argument("--manifest",required=True)
     fit=sub.add_parser("fit-archive")
     fit.add_argument("--manifest",required=True)
     fit.add_argument("--as-of",required=True,help="ISO timestamp with timezone")
@@ -72,7 +103,9 @@ def main():
     sub.add_parser("risk-benchmark")
     args=p.parse_args()
     try:
-        if args.command=="simulate":
+        if args.command=="fit-effects":
+            output=fit_effect_archive(load(args.manifest))
+        elif args.command=="simulate":
             output=simulate_ric(RICRace.model_validate(load(args.input)))
         elif args.command=="simulate-31":
             output=simulate_ric31(RIC31Request.model_validate(load(args.input)))

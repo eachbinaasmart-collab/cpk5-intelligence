@@ -16,10 +16,12 @@ from pathlib import Path
 from app.pmu_archive_reader import SnapshotRef, verify_archive_row, canonical_json, utc_time
 from app.pmu_client import get_participants_snapshot, get_course_result_snapshot
 from app.pmu_sporting_bridge import (PreparedRace, prepare_pre_race, music_baseline,
-                                      reconcile_official, LOSS_INCIDENTS, _course)
-from app.ric_engine import RICRace, RICHorse, RICScenario, simulate_ric
+                                      reconcile_official, LOSS_INCIDENTS, _course, _ms_datetime, BASELINE_VERSION)
+from app.ric_engine import RICRace, RICHorse, RICScenario, simulate_ric, MIN_COMPLETE_DRAWS, VERSION as RIC_VERSION
 from app.sporting_engine import TOKEN, INCIDENTS, RANK_POINTS, FORM_WEIGHTS, TEMPERATURE
-from app.quinte_cohort import freeze_quinte_status, frozen_cohort
+from app.quinte_cohort import freeze_quinte_status, frozen_cohort, programme_status, QUINTE_PLUS, PRE_START
+from app.shadow_calibration import (SHADOW_VERSION, checked_p5, vector, brier, shrink,
+                                    load_pairs, prior_fit, report_shadow)
 from app.sporting_foundation import evidence_report, read_history, finish_order_diagnostic
 
 VERSION = "cpk5-live-local-v1" # immutable legacy research / settlement schema
@@ -78,15 +80,15 @@ def unique(rows, kind, meeting=None, race=None):
     return matches[0]
 
 
-def prepare_capture(capture, meeting, race, observed):
+def prepare_capture(capture, meeting, race, observed, *, shadow=False):
     rows = capture["snapshots"]
     programme = local_snapshot(unique(rows, "programme"), observed)
     participants = local_snapshot(unique(rows, "participants", meeting, race), observed)
-    p = prepare_pre_race(programme, participants, ric31=True)
+    p = prepare_pre_race(programme, participants, ric31=True, shadow_uniform=shadow)
     if _course(programme.payload, meeting, race).get("statut") not in {
             "PROGRAMMEE", "COURSE_NON_PARTIE", "ROUGE_AUX_PARTANTS", "DEPART_DANS_TROIS_MINUTES"}:
         raise ValueError("Statut pré-course non attesté.")
-    if p.discipline != "ATTELE":
+    if not shadow and p.discipline != "ATTELE":
         raise ValueError("Pilote musical réservé à l'attelé.")
     if observed >= p.scheduled_start - GUARD:
         raise ValueError("Trop tard : prévision non figée.")
@@ -144,12 +146,123 @@ def freeze_guarded(capture, meeting, race, *, history_paths=(), clock=now):
             "ric31": {"status": "ABSTENTION"}, "selection_ef": {"status": "ABSTENTION"}}
 
 
+def shadow_inventory(capture, *, clock=now):
+    """Inventory all explicitly designated Quinté+ before attempting a model."""
+    observed=clock()
+    programme=local_snapshot(unique(capture["snapshots"],"programme"),observed)
+    root=programme.payload.get("programme",programme.payload)
+    entries=[]; seen=set()
+    for meeting in root["reunions"]:
+        for c in meeting["courses"]:
+            if programme_status(c)!=QUINTE_PLUS:
+                continue
+            m,n=meeting["numOfficiel"],c["numOrdre"]
+            if type(m) is not int or type(n) is not int or (m,n) in seen:
+                raise ValueError("Course Quinté+ ambiguë.")
+            seen.add((m,n))
+            start=_ms_datetime(c.get("heureDepart"))
+            valid=c.get("statut") in PRE_START and observed<start-GUARD
+            entries.append({"race_id":f"{programme.ref.race_date}/R{m}/C{n}","meeting":m,"race":n,
+                            "scheduled_start":start.isoformat(),"discipline":c.get("discipline"),
+                            "status":"ELIGIBLE_TO_ATTEMPT" if valid else "NOT_PRE_START"})
+    return {"mode":"SHADOW_RESEARCH_INVENTORY","observed_at":observed.isoformat(),
+            "source_ref":vars(programme.ref),"courses":entries,
+            "note":"Inventory is not a forecast; absent participant snapshot requires a separate attempt."}
+
+
+def freeze_shadow(capture, meeting, race, *, training_manifest=(), calibration_cutoff=None, clock=now, simulate=simulate_ric):
+    """Private reference forecasts. Does not change the public coverage gate."""
+    observed=clock()
+    p,programme,participants=prepare_capture(capture,meeting,race,observed,shadow=True)
+    if programme_status(_course(programme.payload,meeting,race))!=QUINTE_PLUS:
+        raise ValueError("Le mode shadow est réservé aux Quinté+ officiels vérifiés.")
+    nums=sorted(p.starter_numbers)
+    modules={"UNIFORM":{"version":"uniform-conditional-v1","p5":{str(n):5/len(nums) for n in nums}},
+             "MUSIC":{"version":BASELINE_VERSION,"p5":None,"reason":"DISCIPLINE_NOT_VALIDATED"},
+             "RIC_REDUCED":{"version":RIC_VERSION,"p5":None,"reason":"DISCIPLINE_NOT_VALIDATED"},
+             "RIC_FULL":{"version":"RIC31_FULL_UNVALIDATED","p5":None,"reason":"SPORTING_MODEL_UNVALIDATED"}}
+    if p.discipline=="ATTELE":
+        baseline=music_baseline(p)
+        m=modules["MUSIC"]
+        if baseline["status"]=="EXPERIMENTAL":
+            m["p5"]={str(n):v for n,v in baseline["p5"].items()}
+            m.pop("reason",None)
+            try:
+                request=ric_candidate(p,baseline)
+            except ValueError as exc:
+                modules["RIC_REDUCED"]["reason"]=str(exc)
+            else:
+                simulation=simulate(request)
+                r=modules["RIC_REDUCED"]
+                r["q"]={str(x["number"]):x["p_incident_model"] for x in simulation["runners"]}
+                if simulation["complete_draws"]>=MIN_COMPLETE_DRAWS:
+                    r["p5"]={str(x["number"]):x["p5_given_complete"] for x in simulation["runners"]}
+                    r.pop("reason",None)
+                else:
+                    r["reason"]="INSUFFICIENT_COMPLETE_DRAWS"
+        else:
+            m["reason"]="MISSING_MUSIC"
+            modules["RIC_REDUCED"]["reason"]="MISSING_MUSIC"
+    history=load_pairs(training_manifest)
+    cutoff=calibration_cutoff or observed
+    if cutoff.utcoffset() is None or cutoff>observed:
+        raise ValueError("Coupure d’apprentissage future ou sans fuseau.")
+    for key,m in modules.items():
+        m["p5_calibrated"]=None
+        if m["p5"] is not None:
+            probs=vector(m["p5"],nums)
+            if key!="UNIFORM":
+                fit=prior_fit(history,discipline=p.discipline,model=key,model_version=m["version"],
+                              cutoff=cutoff,target_race_id=p.race_id)
+                m["calibration"]={**fit,"protocol":"FIXED_CHRONOLOGICAL_BLOCK" if calibration_cutoff is not None else "WALK_FORWARD"}
+                if fit["status"]=="EXPERIMENTAL":
+                    m["p5_calibrated"]=dict(zip(map(str,nums),shrink(probs,fit["lambda"])))
+    frozen=clock()
+    if frozen<observed or frozen>=p.scheduled_start-GUARD:
+        raise ValueError("Calcul shadow terminé trop tard.")
+    return {"version":SHADOW_VERSION,"status":"FROZEN_SHADOW_RESEARCH","source":"LOCAL_PMU_DIRECT",
+            "private_research_only":True,"market_policy":"EXCLUDED","race_id":p.race_id,"race_date":p.race_date,
+            "meeting":meeting,"race":race,"scheduled_start":p.scheduled_start.isoformat(),
+            "captured_at":p.captured_at.isoformat(),"locally_verified_at":observed.isoformat(),
+            "frozen_at":frozen.isoformat(),"course_label":p.course_label,"track":p.track,
+            "distance_m":p.distance_m,"pmu_discipline":p.pmu_discipline,"discipline":p.discipline,
+            "source_refs":[vars(programme.ref),vars(participants.ref)],"roster":p.roster,
+            "quinte_evidence":freeze_quinte_status(programme,p,frozen),
+            "probability_basis":"CONDITIONAL_ON_FIVE_FINISHERS","modules":modules,
+            "selection":None,"public_status":"ABSTENTION"}
+
+
+def score_shadow(f,official,result,expected_hash,available):
+    nums=sorted(n for n,_,s in f["roster"] if s=="PARTANT")
+    actual=official["actual_top5"]
+    y=[int(n in actual) for n in nums] if actual is not None else None
+    incidents={n for item in result.payload["incidents"] if item["type"] in LOSS_INCIDENTS
+               for n in item["numeroParticipants"]}
+    metrics={}
+    for key,m in f["modules"].items():
+        out={"brier_p5":None,"brier_p5_calibrated":None,"brier_q":None}
+        for field,score in (("p5","brier_p5"),("p5_calibrated","brier_p5_calibrated")):
+            if m.get(field) is not None:
+                p=vector(m[field],nums)
+                if y is not None:
+                    out[score]=brier(p,y)
+        if m.get("q") is not None:
+            q=m["q"]
+            if set(q)!=set(map(str,nums)) or any(type(v) not in (float,int) or not math.isfinite(v) or not 0<=v<=1 for v in q.values()):
+                raise ValueError("Q figé invalide.")
+            out["brier_q"]=brier([q[str(n)] for n in nums],[int(n in incidents) for n in nums])
+        metrics[key]=out
+    return {"version":SHADOW_VERSION,"status":"SETTLED_SHADOW_RESEARCH","race_id":f["race_id"],
+            "forecast_sha256":expected_hash,"quinte_status":frozen_cohort(f),"official":official,
+            "available_at":available.isoformat(),"metrics":metrics,"public_status":"ABSTENTION"}
+
+
 def write_once(path, body, *, deadline=None, clock=now):
     if deadline is not None and clock() >= deadline - GUARD:
         raise ValueError("Trop tard : écriture refusée.")
     # Exclusive create: never overwrite a forecast or settlement.
     data = (canonical_json(body) + "\n").encode()
-    with Path(path).open("xb") as f:
+    with os.fdopen(os.open(path,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600),"wb") as f:
         f.write(data)
         f.flush()
         os.fsync(f.fileno())
@@ -163,7 +276,10 @@ def settle(forecast_path, expected_hash, *, participants_reader=get_participants
         raise ValueError("Empreinte pré-course différente.")
     f = json.loads(raw)
     guarded = (f["version"], f["status"]) == (GUARDED_VERSION, "FROZEN_ABSTENTION_LOCAL")
-    if f["source"] != "LOCAL_PMU_DIRECT" or (not guarded and (f["version"], f["status"]) != (VERSION, "FROZEN_PRE_RACE_LOCAL")):
+    shadow=(f["version"],f["status"])==(SHADOW_VERSION,"FROZEN_SHADOW_RESEARCH")
+    if shadow and frozen_cohort(f)!=QUINTE_PLUS:
+        raise ValueError("Preuve Quinté+ absente du gel shadow.")
+    if f["source"] != "LOCAL_PMU_DIRECT" or (not guarded and not shadow and (f["version"], f["status"]) != (VERSION, "FROZEN_PRE_RACE_LOCAL")):
         raise ValueError("Journal pilote incompatible.")
     start, frozen = utc_time(f["scheduled_start"]), utc_time(f["frozen_at"])
     observed, capture = utc_time(f["locally_verified_at"]), utc_time(f["captured_at"])
@@ -181,10 +297,15 @@ def settle(forecast_path, expected_hash, *, participants_reader=get_participants
         return local_snapshot(dict(row, snapshot_type=kind, race_date=date, meeting=m, race=n), clock())
     after = post("participants", participants_reader(date, m, n))
     result = post("result", result_reader(date, m, n))
-    official = reconcile_official(p, after, result, forecast_at=frozen)
+    official = reconcile_official(p, after, result, forecast_at=frozen,require_unique_top5=not shadow)
     # reconcile_official is also used by the D1 ledger. Replace the label here.
     official["result_reference"] = result.ref.snapshot_id
     official["result_at"] = official["result_at"].isoformat()
+    if shadow:
+        available=clock()
+        if available<utc_time(official["result_at"]):
+            raise ValueError("Horloge de règlement invalide.")
+        return score_shadow(f,official,result,expected_hash,available)
     if guarded:
         return {"version": GUARDED_VERSION, "status": "SETTLED_ABSTENTION_LOCAL", "race_id": p.race_id,
                 "forecast_sha256": expected_hash, "official": official, "quinte_status": frozen_cohort(f), "scoring": "NOT_APPLICABLE_ABSTENTION",
@@ -228,16 +349,41 @@ def main():
     pre.add_argument("--meeting", required=True, type=int)
     pre.add_argument("--race", required=True, type=int)
     pre.add_argument("--history", action="append", default=[], help="Capture historique vérifiée (répétable)")
+    shadow = sub.add_parser("freeze-shadow")
+    shadow.add_argument("--capture",required=True)
+    shadow.add_argument("--meeting",required=True,type=int)
+    shadow.add_argument("--race",required=True,type=int)
+    shadow.add_argument("--training-manifest")
+    shadow.add_argument("--calibration-cutoff",help="Date ISO de fin de bloc d’apprentissage, fixée avant la validation")
+    inventory = sub.add_parser("inventory-shadow")
+    inventory.add_argument("--capture",required=True)
+    report = sub.add_parser("report-shadow")
+    report.add_argument("--manifest",required=True)
     post = sub.add_parser("settle")
     post.add_argument("--forecast", required=True)
     post.add_argument("--expected-sha256", required=True)
-    for p in (pre, post):
+    for p in (pre, post, shadow, inventory, report):
         p.add_argument("--output", required=True)
     a = parser.parse_args()
     try:
         if a.mode == "freeze":
             f = freeze_guarded(json.loads(Path(a.capture).read_bytes()), a.meeting, a.race, history_paths=a.history)
             digest = write_once(a.output, f, deadline=utc_time(f["scheduled_start"]))
+        elif a.mode=="freeze-shadow":
+            training=json.loads(Path(a.training_manifest).read_bytes()) if a.training_manifest else []
+            f=freeze_shadow(json.loads(Path(a.capture).read_bytes()),a.meeting,a.race,training_manifest=training,
+                            calibration_cutoff=utc_time(a.calibration_cutoff) if a.calibration_cutoff else None)
+            digest=write_once(a.output,f,deadline=utc_time(f["scheduled_start"]))
+        elif a.mode=="inventory-shadow":
+            f=shadow_inventory(json.loads(Path(a.capture).read_bytes()))
+            digest=write_once(a.output,f)
+            print(json.dumps({"mode":f["mode"],"courses":len(f["courses"]),"sha256":digest}))
+            return
+        elif a.mode=="report-shadow":
+            f=report_shadow(load_pairs(json.loads(Path(a.manifest).read_bytes())))
+            digest=write_once(a.output,f)
+            print(json.dumps({"mode":f["mode"],"sha256":digest}))
+            return
         else:
             f = settle(a.forecast, a.expected_sha256)
             digest = write_once(a.output, f)

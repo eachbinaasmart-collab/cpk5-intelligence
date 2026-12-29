@@ -17,16 +17,15 @@ import math
 import re
 
 from app.drive_archive import MAX_CAPTURE, validate_capture
-from app.ric_history import HistoricalRace, fit_confrontations, graph_coverage
+from app.ric_history import HistoricalRace, fit_confrontations, graph_coverage, LOOKBACK, _validate_history
 from app.ric_postrace import _identity, _reconcile
 from app.pmu_sporting_bridge import _roster
 
-VERSION = "cpk5-sporting-foundation-v1"
+VERSION = "cpk5-sporting-foundation-v2"
 # Initial research policy, not coefficients learned from any pilot arrival.
 MIN_CLASSIFIED = 3
 MIN_FERRURE = 2
 MIN_POSITION = 2
-LOOKBACK = timedelta(days=180)
 AUTOSTART = {"AUTOSTART", "EUROPEENNE_AUTOSTART", "INTERNATIONALE_AUTOSTART"}
 # Exact documented/observed labels retained as categories; no numerical bonus.
 SHOEING = {
@@ -96,6 +95,8 @@ class ReviewedCourse:
     history: HistoricalRace
     context: Context
     runners: dict[str, dict]
+    feature_phase: str = "FINAL_ONLY"
+    declaration_ref: str | None = None
 
 
 def read_history(paths):
@@ -150,12 +151,13 @@ def evidence_report(prepared, course, history, *, as_of: datetime, rejected=()):
     seen = set()
     for item in history:
         r = item.history
+        _validate_history(r)
         if r.race_id in seen:
             raise ValueError("Course historique dupliquée.")
         seen.add(r.race_id)
-        if r.race_id == prepared.race_id or r.result_at >= as_of:
+        if r.race_id == prepared.race_id or r.available_at >= as_of:
             late.append(r.race_id)
-        elif as_of - r.result_at > LOOKBACK:
+        elif as_of - r.event_at > LOOKBACK:
             old.append(r.race_id)
         elif not comparable(target, item.context):
             different.append(r.race_id)
@@ -175,9 +177,11 @@ def evidence_report(prepared, course, history, *, as_of: datetime, rejected=()):
             rank = next((i for i, g in enumerate(hist.finish_groups, 1) if h in g), None)
             if rank is not None:
                 matches.append((e, rank))
-        shoes = sum(f["shoeing"] is not None and e.runners[h]["shoeing"] == f["shoeing"] for e, _ in matches)
+        shoes = sum(e.feature_phase == "PRE_RACE_DECLARED" and e.declaration_ref is not None
+                    and f["shoeing"] is not None and e.runners[h]["shoeing"] == f["shoeing"] for e, _ in matches)
         # Exact starting slot, not a guessed first/second line or advantage.
-        pos = sum(position_valid and e.runners[h]["position"] == f["position"] for e, _ in matches)
+        pos = sum(e.feature_phase == "PRE_RACE_DECLARED" and e.declaration_ref is not None
+                  and position_valid and e.runners[h]["position"] == f["position"] for e, _ in matches)
         starts = sum(h in e.runners for e in eligible)
         incidents = sum(h in e.history.incidents for e in eligible)
         missing = []
@@ -207,7 +211,7 @@ def evidence_report(prepared, course, history, *, as_of: datetime, rejected=()):
                        "min_same_shoeing": MIN_FERRURE, "min_same_slot": MIN_POSITION,
                        "require_every_starter": True, "require_connected_graph": True},
             "runners": rows, "covered_starters": sum(not r["missing"] for r in rows),
-            "starter_count": len(rows), "comparable_races": len(eligible), "excluded_late": late,
+            "starter_count": len(rows), "comparable_races": len(eligible), "comparable_declared_races":sum(e.feature_phase=="PRE_RACE_DECLARED" and e.declaration_ref is not None for e in eligible), "excluded_late": late,
             "excluded_old": old, "excluded_context": different, "rejected": list(rejected),
             "graph": connectivity, "graph_fit_research_only": fit,
             "coverage_status": "DATA_GATE_SATISFIED" if coverage else "INSUFFICIENT_DATA",

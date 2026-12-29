@@ -70,7 +70,8 @@ class PostRaceTests(unittest.TestCase):
         h = rows[0][0]
         self.assertEqual(h.finish_groups[1], ("horse-2", "horse-3"))
         self.assertEqual(h.incidents, ("horse-5", "horse-6"))
-        self.assertEqual(h.result_at, AFTER)
+        self.assertEqual(h.event_at, START)
+        self.assertEqual(h.available_at, AFTER)
         self.assertTrue(all(ref.startswith("capture:") for ref in h.snapshot_refs))
 
     def test_refuse_partial_ambiguous_and_changed_data(self):

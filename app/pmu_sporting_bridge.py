@@ -119,7 +119,7 @@ def _roster(payload):
     return roster, raw
 
 
-def prepare_pre_race(programme: ArchiveSnapshot, participants: ArchiveSnapshot, *, ric31=False) -> PreparedRace:
+def prepare_pre_race(programme: ArchiveSnapshot, participants: ArchiveSnapshot, *, ric31=False, shadow_uniform=False) -> PreparedRace:
     if (programme.ref.snapshot_type != "programme" or participants.ref.snapshot_type != "participants"
             or programme.ref.race_date != participants.ref.race_date):
         raise ValueError("Programme et participants incompatibles.")
@@ -130,6 +130,10 @@ def prepare_pre_race(programme: ArchiveSnapshot, participants: ArchiveSnapshot, 
     label=None
     if ric31:
         descriptor=RIC31_DISCIPLINES.get(pmu_discipline)
+        # PLAT is a verified PMU code pair for the uniform-only shadow reference.
+        # The public RIC31 journal remains unchanged.
+        if shadow_uniform and pmu_discipline=="PLAT":
+            descriptor=("PLAT","PLAT")
         if descriptor is None or course.get("specialite")!=descriptor[1]:
             raise ValueError("Discipline/spécialité PMU non validée pour le journal RIC 3.1.")
         discipline=descriptor[0]
