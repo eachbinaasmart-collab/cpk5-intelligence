@@ -2,6 +2,7 @@ import hashlib
 import json
 import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import Mock
 
 from app.pmu_archive_reader import canonical_json, sha_json
