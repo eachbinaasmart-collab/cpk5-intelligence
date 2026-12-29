@@ -247,3 +247,30 @@ seule et faire un premier essai borné. Le déploiement du Worker paginé reste
 à vérifier. Ne pas basculer la visibilité du dépôt ni modifier la facturation.
 La sauvegarde autonome des journaux SQLite et de la file France Galop est
 un chantier séparé : ce pilote ne recrée pas de journal prospectif perdu.
+
+### Provisionnement confidentiel depuis le PC
+
+L'assistant local `scripts.drive_provision_github` prépare l'importation sans
+montrer le contenu du JSON ni passer les secrets en arguments de processus.
+Il n'installe aucun service, ne crée pas d'environnement GitHub, ne change
+aucun droit et n'active jamais le workflow. Le contrôle à sec n'appelle ni
+GitHub ni Google. Sur Windows, il retrouve par défaut les fichiers privés
+`%LOCALAPPDATA%/CPK5/OAuth/drive_credentials.json` et `test_receipt.json`.
+
+Exigences avant envoi : GitHub CLI officiel authentifié sur le PC, environnement
+`cpk5-drive-archive` précréé avec **seule branche autorisée main**, variable
+repository `CPK5_DRIVE_SYNC_ENABLED=false`, reçu du test local réel et
+autorisation Drive toujours valide. Le transfert de valeurs utilise l'entrée
+standard de `gh secret set --env` (chiffrement par GitHub CLI) ; aucun dump
+des commandes ou des valeurs. Les noms seuls sont vérifiés après l'envoi.
+Refus de remplacer un secret existant sans option de rotation explicite.
+
+```sh
+python -m scripts.drive_provision_github
+python -m scripts.drive_provision_github --apply
+```
+
+Le premier appel valide le résultat local, le deuxième requiert le PC et une
+autorisation explicite pour envoyer les cinq valeurs Drive vers l'environnement
+dédié. Aucun envoi n'a été fait depuis ChatGPT. Le jeton de lecture D1 doit
+être provisionné indépendamment; pas de jeton d'ingestion dans ce job.
