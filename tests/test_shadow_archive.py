@@ -148,5 +148,44 @@ class ShadowArchiveTests(unittest.TestCase):
                 cycle("2026-02-01", d, archive_required=True)
 
 
+    def test_restore_four_snapshots_and_reproduce_pre_race_roster(self):
+        from types import SimpleNamespace
+        from datetime import timedelta
+        from test_shadow_research import quint_capture
+        from test_sporting_pipeline import START
+        from scripts.live_pilot import freeze_shadow, prepare_capture
+        from app.shadow_archive import restore_shadow_evidence
+
+        pre, post, result = quint_capture()
+        raw_rows = [pre["snapshots"][0], pre["snapshots"][1], post, result]
+        refs = []
+        objects = {}
+        for index, snap in enumerate(raw_rows):
+            sid = "restore-" + str(index)
+            v = snap["provenance"]
+            refs.append({
+                "snapshot_id": sid, "race_date": snap["race_date"],
+                "snapshot_type": snap["snapshot_type"], "meeting": snap.get("meeting"),
+                "race": snap.get("race"), "fetched_at": v["fetched_at"],
+                "payload_sha256": v["payload_sha256"], "verified": True, "inserted": True,
+            })
+            objects[sid] = SimpleNamespace(payload=snap["payload"], source_url=v["source_url"],
+                                           raw_sha256=v["raw_sha256"])
+        class Reader:
+            def read(self, ref):
+                item = objects[ref.snapshot_id]
+                self.asserted = True
+                return item
+
+        forecast = freeze_shadow(pre, 1, 1, clock=lambda: START - timedelta(minutes=10))
+        forecast["archive_refs"] = refs[:2]
+        settlement = {"race_id": forecast["race_id"], "archive_refs": refs[2:]}
+        restored = restore_shadow_evidence(forecast, settlement, reader=Reader())
+        prepared, _, _ = prepare_capture(restored["pre_race"], 1, 1, START - timedelta(minutes=10), shadow=True)
+        self.assertEqual(prepared.roster, forecast["roster"])
+        self.assertEqual(len(restored["pre_race"]["snapshots"]), 2)
+        self.assertEqual(len(restored["post_race"]["snapshots"]), 2)
+
+
 if __name__ == "__main__":
     unittest.main()
