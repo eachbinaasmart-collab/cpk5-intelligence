@@ -9,6 +9,7 @@ cryptographiques des réponses reçues; l'archivage durable est assuré séparé
 from __future__ import annotations
 
 import argparse
+import copy
 import json
 import os
 from collections import Counter
@@ -446,7 +447,7 @@ def run_audit(
 
 def public_audit_report(result: dict[str, Any]) -> dict[str, Any]:
     """Remove raw PMU payloads before a report can reach a public artifact."""
-    report = dict(result)
+    report = copy.deepcopy(result)
     snapshots = report.pop("snapshots", [])
     manifest = []
     for snapshot in snapshots:
