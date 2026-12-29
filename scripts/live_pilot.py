@@ -19,6 +19,7 @@ from app.pmu_sporting_bridge import (PreparedRace, prepare_pre_race, music_basel
                                       reconcile_official, LOSS_INCIDENTS, _course)
 from app.ric_engine import RICRace, RICHorse, RICScenario, simulate_ric
 from app.sporting_engine import TOKEN, INCIDENTS, RANK_POINTS, FORM_WEIGHTS, TEMPERATURE
+from app.quinte_cohort import freeze_quinte_status, frozen_cohort
 from app.sporting_foundation import evidence_report, read_history, finish_order_diagnostic
 
 VERSION = "cpk5-live-local-v1" # immutable legacy research / settlement schema
@@ -110,6 +111,7 @@ def freeze(capture, meeting, race, *, clock=now, simulate=simulate_ric):
         "frozen_at": frozen.isoformat(), "course_label": p.course_label, "track": p.track,
         "distance_m": p.distance_m, "pmu_discipline": p.pmu_discipline, "discipline": p.discipline,
         "source_refs": [vars(programme.ref), vars(participants.ref)],
+        "quinte_evidence": freeze_quinte_status(programme, p, frozen),
         "roster": p.roster, "baseline": baseline, "ric_request": request.model_dump(mode="json"),
         "ric_reduced": prediction,
         "ric31": {"status": "ABSTENTION", "reason": "Pas de contexte historique comparable validé."},
@@ -137,6 +139,7 @@ def freeze_guarded(capture, meeting, race, *, history_paths=(), clock=now):
             "course_label": p.course_label, "track": p.track, "distance_m": p.distance_m,
             "pmu_discipline": p.pmu_discipline, "discipline": p.discipline,
             "source_refs": [vars(programme.ref), vars(participants.ref)], "roster": p.roster,
+            "quinte_evidence": freeze_quinte_status(programme, p, frozen),
             "sporting_coverage": gate, "selection": None, "p5": None,
             "ric31": {"status": "ABSTENTION"}, "selection_ef": {"status": "ABSTENTION"}}
 
@@ -184,7 +187,7 @@ def settle(forecast_path, expected_hash, *, participants_reader=get_participants
     official["result_at"] = official["result_at"].isoformat()
     if guarded:
         return {"version": GUARDED_VERSION, "status": "SETTLED_ABSTENTION_LOCAL", "race_id": p.race_id,
-                "forecast_sha256": expected_hash, "official": official, "scoring": "NOT_APPLICABLE_ABSTENTION",
+                "forecast_sha256": expected_hash, "official": official, "quinte_status": frozen_cohort(f), "scoring": "NOT_APPLICABLE_ABSTENTION",
                 "coverage_status": f["sporting_coverage"]["coverage_status"]}
     actual = set(official["actual_top5"])
     def metrics(probs, ticket):
@@ -203,7 +206,7 @@ def settle(forecast_path, expected_hash, *, participants_reader=get_participants
                  for n in item["numeroParticipants"]}
     incident_probs = {x["number"]: x["p_incident_model"] for x in r["runners"]}
     return {"version": VERSION, "status": "SETTLED_OFFICIAL_LOCAL", "race_id": p.race_id,
-            "forecast_sha256": expected_hash, "official": official,
+            "forecast_sha256": expected_hash, "official": official, "quinte_status": frozen_cohort(f),
             "baseline": metrics({int(k): v for k, v in b["p5"].items()}, b["free_top5"]),
             "ric_marginal": metrics(probs, r["marginal_ticket"]["numbers"]),
             "ric_conditional": metrics(cond, r["conditional_marginal_ticket"]["numbers"]),

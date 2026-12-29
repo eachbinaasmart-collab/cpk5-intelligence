@@ -108,3 +108,33 @@ modèles; arrivée courte incluse pour P5 inconditionnelle, ex æquo au
 cinquième rang exclu des deux scores P5, incidents toujours évalués.
 Zéro course réelle réglée signifie zéro preuve de performance. Le rapport
 ne modifie aucune prévision, base ni coefficient.
+
+## Cohorte Quinté+ prospective
+
+Le gel conserve `quinte_evidence` : désignation officielle lue dans
+`programme.reunions[].courses[].paris[].typePari`, référence et empreinte
+du programme, contrôle de l'état pré-départ. Le code explicite Quinté+
+prime; une liste de types reconnus sans Quinté+ et `hasEParis=true`
+désigne une course ordinaire. Liste absente, vide, type non reconnu sans
+Quinté+ explicite, contradiction de codes ou état non attesté : UNKNOWN.
+Ni le numéro de course, ni le nom, ni les cotes ne servent de substitut.
+Le statut est une métadonnée d'évaluation, jamais un facteur sportif.
+
+Le rapport `metrics.by_quinte_status` sépare QUINTE_PLUS, ORDINARY et
+UNKNOWN (toujours affichés, même vides). Les anciens enregistrements sans
+preuve figée restent UNKNOWN; aucune réécriture après l'arrivée.
+Le bilan comporte les Brier P5 conditionnel et inconditionnel, leurs
+effectifs, les distributions de réussites de 0 à 5, les abstentions du
+Top 5 et E3+F2, les taux de publication et les références échangeables.
+Une abstention sans score n'est pas un échec sportif à zéro.
+La couverture de publication est calculée sur les seules courses figées
+dans ce journal, pas sur toutes les courses offertes par PMU; les courses
+non tentées ne sont pas encore recensées. Le pilote local v2 conserve
+aussi la preuve dans ses fichiers de gel et de clôture; ces fichiers ne
+sont pas agrégés automatiquement au journal D1 et ne doivent pas y être
+comptés deux fois.
+
+Le cas de régression distingue les types de paris de R1C1 (Quinté+) et
+R1C8 (ordinaire) avec des fixtures pré-course synthétiques. Une observation
+du programme après le départ peut confirmer le type observé, mais ne
+constitue jamais une preuve pré-course pour une ancienne prévision.

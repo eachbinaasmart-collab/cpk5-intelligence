@@ -69,9 +69,12 @@ class SportingFoundationTests(unittest.TestCase):
             evidence_report(p,c,[hist(1),hist(1)],as_of=now)
 
     def test_guarded_freeze_settle_has_no_prediction(self):
-        pre, post, result, _ = enriched_fixture()
+        pre, post, result, c = enriched_fixture()
+        c.update(paris=[{"typePari":"E_QUINTE_PLUS","codePari":"E_QUINTE_PLUS"}],hasEParis=True)
+        pre["snapshots"][0]["provenance"]["payload_sha256"] = sha_json(pre["snapshots"][0]["payload"])
         f = freeze_guarded(pre,1,1,clock=lambda:START-timedelta(minutes=10))
         self.assertEqual(f["status"],"FROZEN_ABSTENTION_LOCAL")
+        self.assertEqual(f["quinte_evidence"]["status"],"QUINTE_PLUS")
         self.assertIsNone(f["p5"])
         self.assertIsNone(f["selection"])
         self.assertEqual(f["sporting_coverage"]["covered_starters"],0)
@@ -82,6 +85,7 @@ class SportingFoundationTests(unittest.TestCase):
                           result_reader=lambda *a: result,clock=lambda:START+timedelta(minutes=20))
             self.assertEqual(settled["status"],"SETTLED_ABSTENTION_LOCAL")
             self.assertEqual(settled["scoring"],"NOT_APPLICABLE_ABSTENTION")
+            self.assertEqual(settled["quinte_status"],"QUINTE_PLUS")
             self.assertNotIn("ric_marginal",settled)
 
     def test_finish_pairwise_diagnostic_incident_independence(self):

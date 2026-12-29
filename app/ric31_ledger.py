@@ -17,6 +17,7 @@ from app.pmu_archive_reader import utc_time
 from app.pmu_sporting_bridge import prepare_pre_race, reconcile_official
 from app.ric_engine import RIC31Request, VERSION, RISK_VERSION, simulate_ric, simulate_ric31
 from app.ric_risk import RiskContext
+from app.quinte_cohort import COHORTS, freeze_quinte_status, frozen_cohort
 from app.ric_individual_validation import individual_validation
 from app.ric_ledger import RICReview, validate_ric_review, conditional_prediction, evaluate_ric
 from app.sporting_ledger import SCHEMA, SAFETY_MARGIN, SportingLedger
@@ -175,6 +176,7 @@ class RIC31Ledger:
                     "forecast_at":committed.isoformat(),"scheduled_start":prepared.scheduled_start.isoformat(),
                     "source_refs":[asdict(programme.ref),asdict(pre.ref)],"roster":[list(r) for r in prepared.roster],
                     "discipline":prepared.discipline,"course_label":prepared.course_label,
+                    "quinte_evidence":freeze_quinte_status(programme,prepared,committed),
                     "risk_mode":review.risk_context.risk_mode,"review":review.model_dump(mode="json"),
                     "predictions":predictions,"simulations":simulations,
                     "evidence_level":"D1_CONTENT_CLOCK_CHECKED_LOCAL_PROSPECTIVE",
@@ -226,6 +228,7 @@ class RIC31Ledger:
             settlement={"journal_version":JOURNAL_VERSION,"race_id":prepared.race_id,
                         "discipline":prepared.discipline,"risk_mode":record["risk_mode"],
                         "forecast_sha256":row["sha256"],"result_at":result_at.isoformat(),
+                        "quinte_status":frozen_cohort(record),
                         "actual_top5":official["actual_top5"],"official":{**official,"result_at":result_at.isoformat()},
                         "result_ref":asdict(result.ref),"after_ref":asdict(after.ref),
                         "risk_count_comparisons":counts,"metrics":scores,
@@ -244,18 +247,36 @@ class RIC31Ledger:
             if r["race_id"] not in f or f[r["race_id"]][1]!=r["forecast_sha256"]:
                 raise ValueError("Rapprochement prévision/arrivée divergent.")
         settled={r["race_id"] for r in s}
+        def cohort_report(ids):
+            races=[r for r in s if r["race_id"] in ids]
+            forecasts={i:f[i][0] for i in ids}
+            out={"forecast_races":len(ids),"settled_races":len(races),
+                 "pending_races":len(ids-settled-rejected),
+                 "unresolved_reconciliations":len((ids&rejected)-settled),
+                 **summarize_31(races),
+                 "individual_validation":individual_validation(forecasts,races)}
+            for m in (VERSION,RISK_VERSION):
+                predictions=[r["predictions"][m] for r in forecasts.values()]
+                abstentions=sum(p["status"]=="ABSTENTION" for p in predictions)
+                ef_abstentions=sum(p["selection_ef"]["status"]=="ABSTENTION" for p in predictions)
+                out["models"][m].update(
+                    selection_races=len(ids)-abstentions,
+                    abstention_races=abstentions,
+                    selection_coverage=(len(ids)-abstentions)/len(ids) if ids else None,
+                    ef_abstention_races=ef_abstentions,
+                    ef_selection_coverage=(len(ids)-ef_abstentions)/len(ids) if ids else None)
+            return out
         cohorts={}
         for discipline,mode in sorted({(r["discipline"],r["risk_mode"]) for r,_ in f.values()}):
-            races=[r for r in s if (r["discipline"],r["risk_mode"])==(discipline,mode)]
-            ids={r["race_id"] for r,_ in f.values() if (r["discipline"],r["risk_mode"])==(discipline,mode)}
-            cohorts[f"{discipline}/{mode}"]={"forecast_races":len(ids),"settled_races":len(races),
-                "pending_races":len(ids-settled-rejected),"unresolved_reconciliations":len((ids&rejected)-settled),
-                **summarize_31(races),
-                "individual_validation":individual_validation({i:f[i][0] for i in ids},races)}
+            ids={i for i,(r,_) in f.items() if (r["discipline"],r["risk_mode"])==(discipline,mode)}
+            cohorts[f"{discipline}/{mode}"]=cohort_report(ids)
+        by_quinte={status:cohort_report({i for i,(r,_) in f.items() if frozen_cohort(r)==status})
+                   for status in COHORTS}
         return {"forecast_races":len(f),"settled_races":len(s),"pending_races":len(set(f)-settled-rejected),
                 "unresolved_reconciliations":len(rejected-settled),
                 "evaluation_mode":"RIC31_PROSPECTIVE_PREQUENTIAL_LOCAL",
-                "metrics":{"cohorts":cohorts},
+                "metrics":{"cohorts":cohorts,"by_quinte_status":by_quinte,
+                           "coverage_denominator":"FROZEN_LEDGER_RACES_ONLY"},
                 "warning":"No automatic learning or P5 superiority claim. Declared historical evidence; no external timestamp."}
 
 
@@ -283,6 +304,8 @@ def summarize_31(races):
             "conditional_top5_n":len(complete),"mean_conditional_p5_brier":avg([r["brier"] for r in complete]),
             "mean_marginal_hits":avg([r["metrics"]["marginal_ticket"]["hits"] for r in complete]),
             "mean_joint_hits":avg([r["metrics"]["joint_ticket"]["hits"] for r in complete]),
+            "marginal_hits_distribution":{str(k):sum(r["metrics"]["marginal_ticket"]["hits"]==k for r in complete) for k in range(6)},
+            "joint_hits_distribution":{str(k):sum(r["metrics"]["joint_ticket"]["hits"]==k for r in complete) for k in range(6)},
             "ef_marginal_n":sum(r["metrics"]["ef_marginal_ticket"] is not None for r in complete),
             "mean_ef_marginal_hits":avg([r["metrics"]["ef_marginal_ticket"]["hits"] for r in complete if r["metrics"]["ef_marginal_ticket"] is not None]),
             "ef_joint_n":sum(r["metrics"]["ef_joint_ticket"] is not None for r in complete),
