@@ -1,0 +1,46 @@
+name: Purge exposed PMU audit artifacts
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirmation:
+        description: 'Type DELETE_PMU_AUDIT_ARTIFACTS to delete only pmu-live-audit-* artifacts'
+        required: true
+        type: string
+
+permissions:
+  actions: write
+  contents: read
+
+jobs:
+  purge:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require explicit confirmation
+        env:
+          CONFIRMATION: ${{ inputs.confirmation }}
+        run: |
+          if [ "$CONFIRMATION" != "DELETE_PMU_AUDIT_ARTIFACTS" ]; then
+            echo "::error::Confirmation text did not match. No artifacts were deleted."
+            exit 1
+          fi
+
+      - name: Delete only PMU live-audit artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          deleted=0
+          while IFS=$'\t' read -r artifact_id artifact_name; do
+            [ -n "$artifact_id" ] || continue
+            case "$artifact_name" in
+              pmu-live-audit-*) ;;
+              *) echo "::error::Refusing unexpected artifact name: $artifact_name"; exit 1 ;;
+            esac
+            gh api --method DELETE "repos/$REPOSITORY/actions/artifacts/$artifact_id"
+            echo "Deleted $artifact_name ($artifact_id)"
+            deleted=$((deleted + 1))
+          done < <(gh api --paginate "repos/$REPOSITORY/actions/artifacts?per_page=100" --jq '.artifacts[] | select(.name | startswith("pmu-live-audit-")) | [.id, .name] | @tsv')
+          echo "Deleted $deleted PMU live-audit artifact(s)." >> "$GITHUB_STEP_SUMMARY"
