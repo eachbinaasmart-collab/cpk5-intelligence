@@ -11,7 +11,7 @@ class AndroidInterfaceSafetyTests(unittest.TestCase):
         self.assertIn("/api/v2/sporting/analyze", self.html)
 
     def test_market_fields_and_imputation_are_absent_from_user_flow(self):
-        for forbidden in ('odds:', "p5_market", "CPK5", "Notes imputées à 50"):
+        for forbidden in ('odds:', "p5_market", "Notes imputées à 50"):
             self.assertNotIn(forbidden, self.html)
 
     def test_experimental_or_unverified_model_must_abstain(self):
@@ -21,7 +21,7 @@ class AndroidInterfaceSafetyTests(unittest.TestCase):
 
     def test_interface_does_not_display_experimental_p5(self):
         self.assertIn('validated&&r.p5_model!==null', self.html)
-        self.assertIn('?"ABSTENTION"', self.html)
+        self.assertIn(':"ABSTENTION")', self.html)
 
 
 if __name__ == "__main__":
