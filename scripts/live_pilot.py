@@ -170,7 +170,7 @@ def shadow_inventory(capture, *, clock=now):
             "note":"Inventory is not a forecast; absent participant snapshot requires a separate attempt."}
 
 
-def freeze_shadow(capture, meeting, race, *, training_manifest=(), calibration_cutoff=None, clock=now, simulate=simulate_ric):
+def freeze_shadow(capture, meeting, race, *, training_manifest=(), calibration_cutoff=None, archive_refs=(), clock=now, simulate=simulate_ric):
     """Private reference forecasts. Does not change the public coverage gate."""
     observed=clock()
     p,programme,participants=prepare_capture(capture,meeting,race,observed,shadow=True)
@@ -226,7 +226,7 @@ def freeze_shadow(capture, meeting, race, *, training_manifest=(), calibration_c
             "captured_at":p.captured_at.isoformat(),"locally_verified_at":observed.isoformat(),
             "frozen_at":frozen.isoformat(),"course_label":p.course_label,"track":p.track,
             "distance_m":p.distance_m,"pmu_discipline":p.pmu_discipline,"discipline":p.discipline,
-            "source_refs":[vars(programme.ref),vars(participants.ref)],"roster":p.roster,
+            "source_refs":[vars(programme.ref),vars(participants.ref)],"archive_refs":list(archive_refs),"roster":p.roster,
             "quinte_evidence":freeze_quinte_status(programme,p,frozen),
             "probability_basis":"CONDITIONAL_ON_FIVE_FINISHERS","modules":modules,
             "selection":None,"public_status":"ABSTENTION"}
@@ -270,7 +270,7 @@ def write_once(path, body, *, deadline=None, clock=now):
 
 
 def settle(forecast_path, expected_hash, *, participants_reader=get_participants_snapshot,
-           result_reader=get_course_result_snapshot, clock=now):
+           result_reader=get_course_result_snapshot, snapshot_observer=None, clock=now):
     raw = Path(forecast_path).read_bytes()
     if hashlib.sha256(raw).hexdigest() != expected_hash:
         raise ValueError("Empreinte pré-course différente.")
@@ -295,8 +295,13 @@ def settle(forecast_path, expected_hash, *, participants_reader=get_participants
                      f["pmu_discipline"], f["discipline"], f["track"], f["course_label"])
     def post(kind, row):
         return local_snapshot(dict(row, snapshot_type=kind, race_date=date, meeting=m, race=n), clock())
-    after = post("participants", participants_reader(date, m, n))
-    result = post("result", result_reader(date, m, n))
+    after_raw = participants_reader(date, m, n)
+    result_raw = result_reader(date, m, n)
+    if snapshot_observer is not None:
+        snapshot_observer("participants", date, m, n, after_raw)
+        snapshot_observer("result", date, m, n, result_raw)
+    after = post("participants", after_raw)
+    result = post("result", result_raw)
     official = reconcile_official(p, after, result, forecast_at=frozen,require_unique_top5=not shadow)
     # reconcile_official is also used by the D1 ledger. Replace the label here.
     official["result_reference"] = result.ref.snapshot_id
