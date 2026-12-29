@@ -97,5 +97,56 @@ class ShadowArchiveTests(unittest.TestCase):
                                token="secret", post_opener=post, get_opener=get)
 
 
+    def test_cycle_archives_pre_and_post_snapshots_and_persists_receipts(self):
+        from datetime import timedelta
+        from unittest.mock import patch
+        from test_shadow_research import quint_capture
+        from test_sporting_pipeline import START
+        from scripts.shadow_cycle import cycle
+
+        pre, post, result = quint_capture()
+        current = [START - timedelta(minutes=10)]
+        seen = []
+        def fake_archive(snapshot, **kwargs):
+            seen.append(snapshot["snapshot_type"])
+            return {
+                "snapshot_id": "d1-" + str(len(seen)),
+                "race_date": snapshot["race_date"],
+                "snapshot_type": snapshot["snapshot_type"],
+                "meeting": snapshot.get("meeting"), "race": snapshot.get("race"),
+                "fetched_at": snapshot["provenance"]["fetched_at"],
+                "payload_sha256": snapshot["provenance"]["payload_sha256"],
+                "verified": True, "inserted": True,
+            }
+        readers = dict(
+            clock=lambda: current[0],
+            programme_reader=lambda *_: pre["snapshots"][0],
+            participants_reader=lambda *_: pre["snapshots"][1] if current[0] < START else post,
+            result_reader=lambda *_: result,
+        )
+        with tempfile.TemporaryDirectory() as d, patch("scripts.shadow_cycle.archive_and_verify", side_effect=fake_archive):
+            first = cycle("2026-02-01", d, **readers, archive_required=True,
+                          archive_url="https://cpk5.example.workers.dev", archive_token="secret")
+            self.assertIn("FROZEN_SHADOW", [x["status"] for x in first["entries"]])
+            forecast = json.loads(next(Path(d).rglob("forecast.json")).read_text())
+            self.assertEqual({x["snapshot_type"] for x in forecast["archive_refs"]},
+                             {"programme", "participants"})
+            current[0] = START + timedelta(minutes=20)
+            second = cycle("2026-02-01", d, **readers, archive_required=True,
+                           archive_url="https://cpk5.example.workers.dev", archive_token="secret")
+            self.assertIn("SETTLED_SHADOW", [x["status"] for x in second["entries"]])
+            settlement = json.loads(next(Path(d).rglob("settlement.json")).read_text())
+            self.assertEqual({x["snapshot_type"] for x in settlement["archive_refs"]},
+                             {"participants", "result"})
+            self.assertTrue(all(x["verified"] for x in forecast["archive_refs"] + settlement["archive_refs"]))
+            self.assertTrue({"programme", "participants", "result"} <= set(seen))
+
+    def test_cycle_archive_required_rejects_missing_credentials(self):
+        from scripts.shadow_cycle import cycle
+        with tempfile.TemporaryDirectory() as d:
+            with self.assertRaises(ValueError):
+                cycle("2026-02-01", d, archive_required=True)
+
+
 if __name__ == "__main__":
     unittest.main()
