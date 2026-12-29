@@ -94,9 +94,11 @@ def restore_shadow_evidence(forecast, settlement, *, reader):
     }
     if counts != {"programme": 1, "participants": 2, "result": 1}:
         raise PMUArchiveError("Restauration refusée : composition des snapshots incorrecte.")
-    pre = [x for x in restored if x["snapshot_type"] in {"programme", "participants"}
-           and (x["snapshot_type"] == "programme" or x["provenance"]["fetched_at"] == min(
-               y["provenance"]["fetched_at"] for y in restored if y["snapshot_type"] == "participants"))]
+    source_refs = forecast.get("source_refs") or []
+    pre_keys = {(x.get("snapshot_type"), x.get("payload_sha256")) for x in source_refs}
+    if len(pre_keys) != 2:
+        raise PMUArchiveError("Restauration refusée : références pré-course absentes.")
+    pre = [x for x in restored if (x["snapshot_type"], x["provenance"]["payload_sha256"]) in pre_keys]
     post = [x for x in restored if x not in pre]
     if len(pre) != 2 or len(post) != 2 or {x["snapshot_type"] for x in post} != {"participants", "result"}:
         raise PMUArchiveError("Restauration refusée : chronologie pré/post-course ambiguë.")
