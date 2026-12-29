@@ -80,7 +80,8 @@ def restore_shadow_evidence(forecast, settlement, *, reader):
         row = reader.read(ref)
         restored.append({
             "snapshot_type": ref.snapshot_type, "race_date": ref.race_date,
-            "meeting": ref.meeting, "race": ref.race, "payload": row.payload,
+            "meeting": ref.meeting, "race": ref.race,
+            "created_at": row.created_at.strftime("%Y-%m-%d %H:%M:%S"), "payload": row.payload,
             "provenance": {
                 "source": "PMU_TURFINFO", "fetched_at": ref.fetched_at,
                 "source_url": row.source_url, "raw_sha256": row.raw_sha256,
