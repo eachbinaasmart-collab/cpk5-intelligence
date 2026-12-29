@@ -1,47 +1,83 @@
 <!doctype html>
-<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>CPK5 Intelligence</title>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CPK5 Intelligence — moteur sportif</title>
 <style>
-:root{font-family:Inter,system-ui,Arial;color:#172033;background:#f4f6fa}*{box-sizing:border-box}
-body{margin:0}.wrap{max-width:1180px;margin:auto;padding:20px}header{background:#111d35;color:white;padding:24px;border-radius:16px}
-h1{margin:0 0 6px}.muted{color:#68758b}.panel{background:white;border:1px solid #e2e7ef;border-radius:14px;padding:18px;margin:14px 0}
-textarea{width:100%;min-height:360px;font:13px ui-monospace,monospace;padding:12px;border:1px solid #cbd4e1;border-radius:9px}
-button{background:#155eef;color:white;border:0;border-radius:9px;padding:12px 18px;font-weight:700;cursor:pointer}
-button:disabled{opacity:.5}.stats{display:flex;gap:12px;flex-wrap:wrap}.stat{background:#f2f5fa;padding:12px 16px;border-radius:10px;min-width:120px}
-table{border-collapse:collapse;width:100%;font-size:14px}th,td{text-align:left;padding:10px;border-bottom:1px solid #e8ecf2}th{background:#f7f9fc}
-.err{color:#b42318;white-space:pre-wrap}.notice{background:#fff8e6;padding:12px;border-radius:8px;margin:10px 0}
-@media(max-width:700px){.wrap{padding:12px}table{font-size:12px}th,td{padding:7px}}
-</style></head><body><div class="wrap">
-<header><h1>CPK5 Intelligence</h1><div>Analyse P5 · Comparaison marché · PMU · Modèle expérimental</div></header>
-<section class="panel"><h2>1. Importer une course</h2>
-<p class="muted">Saisis ou colle les données JSON. Notes sportives de 0 à 100. Pour le calcul marché, renseigne les cotes gagnantes décimales de tous les partants.</p>
-<textarea id="payload"></textarea><p><button id="run">Calculer l'analyse CPK5</button> <span id="status" class="muted"></span></p>
-<div class="muted">Phase 2 initiale : endpoints PMU en lecture seule disponibles via /docs. L'import des partants dans l'analyse reste manuel à ce stade. Source prévue : PMU uniquement.</div></section>
-<section class="panel" id="output" hidden><h2>2. Résultats</h2><div id="meta" class="stats"></div><p id="notice" class="muted"></p>
-<div style="overflow-x:auto"><table><thead><tr><th>Rang</th><th>N°</th><th>Cheval</th><th>P5 modèle</th><th>P5 marché</th><th>CPK5</th><th>Lecture</th></tr></thead><tbody id="rows"></tbody></table></div>
-<div id="caveats" class="notice"></div></section>
-<section class="panel"><h2>3. Historique local</h2><button id="history">Actualiser l'historique</button><ul id="historyList"></ul></section>
-<section class="panel"><h2>Méthode et limites</h2><p>Le P5 modèle utilise un score sportif pondéré puis une simulation Monte-Carlo de type Plackett–Luce. Les cotes ne sont pas injectées dans ce score. La P5 marché est calculée séparément à partir des probabilités gagnantes implicites : c'est un proxy, pas une cote de placé.</p><p>Les poids et paramètres sont expérimentaux et doivent être calibrés sur un historique de courses et résultats vérifiés avant toute décision de pari.</p></section>
+:root{font-family:Inter,system-ui,Arial,sans-serif;color:#172033;background:#f4f6fa}
+*{box-sizing:border-box}body{margin:0}.wrap{max-width:1000px;margin:auto;padding:18px}
+header{background:#111d35;color:#fff;padding:22px;border-radius:14px}
+h1{margin:0 0 8px;font-size:25px}h2{font-size:19px;margin:0 0 12px}
+.panel{background:#fff;border:1px solid #e2e7ef;border-radius:13px;padding:17px;margin:14px 0}
+.muted{color:#68758b}.notice{background:#fff8e6;border:1px solid #f1dfad;padding:12px;border-radius:9px;line-height:1.5}
+textarea{width:100%;min-height:330px;font:13px ui-monospace,monospace;padding:12px;border:1px solid #cbd4e1;border-radius:9px}
+button{background:#155eef;color:#fff;border:0;border-radius:9px;padding:12px 18px;font-weight:700;cursor:pointer}
+button:disabled{opacity:.55}.status{margin-top:12px;padding:13px;border-radius:9px;background:#f2f5fa;white-space:pre-wrap}
+.status.abstain{background:#fff3e8;border:1px solid #f1c9a5}.status.valid{background:#eaf7ef;border:1px solid #b7dec4}
+table{border-collapse:collapse;width:100%;font-size:14px}th,td{text-align:left;padding:9px;border-bottom:1px solid #e8ecf2}
+.err{color:#b42318;white-space:pre-wrap}.small{font-size:13px;line-height:1.5}
+@media(max-width:650px){.wrap{padding:10px}header{padding:17px}textarea{min-height:270px}th,td{padding:7px;font-size:12px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+<h1>CPK5 Intelligence</h1>
+<div>Parcours sportif indépendant · Source PMU · Trot attelé expérimental</div>
+</header>
+<section class="panel">
+<h2>1. Données pré-course</h2>
+<p class="muted small">Colle un objet JSON conforme au schéma Sporting V2. Les données doivent être observées avant le départ et accompagnées de leurs preuves. Aucun champ de marché n'est accepté.</p>
+<textarea id="payload" spellcheck="false" aria-label="Données sportives PMU en JSON" placeholder='{"race_id":"...","discipline":"ATTELE","source":"PMU","snapshot_kind":"PRE_RACE_DECLARED","snapshot_reference":"...","captured_at":"...","scheduled_start":"...","runners":[...]}'></textarea>
+<p><button id="run">Évaluer les données sportives</button> <span id="busy" class="muted small"></span></p>
+<div class="notice small"><strong>Règle de sécurité :</strong> les champs manquants entraînent une abstention. Aucune valeur neutre n'est imputée. Tant que le moteur et la provenance ne sont pas formellement validés, aucune probabilité P5 ni sélection n'est présentée comme exploitable.</div>
+<div id="status" class="status" role="status" aria-live="polite">En attente de données. Aucune prévision n'a été calculée.</div>
+</section>
+<section class="panel" id="details" hidden>
+<h2>2. Diagnostic sportif</h2>
+<p id="reason" class="muted small"></p>
+<div style="overflow-x:auto"><table><thead><tr><th>N°</th><th>Cheval</th><th>Couverture</th><th>Score sportif</th><th>Statut P5</th></tr></thead><tbody id="rows"></tbody></table></div>
+</section>
+<section class="panel">
+<h2>Politique de calcul</h2>
+<ul class="small">
+<li>Endpoint utilisé : <code>/api/v2/sporting/analyze</code>.</li>
+<li>Le moteur V1 et ses imputations par défaut ne sont plus utilisés par cette interface.</li>
+<li>Les cotes et toute variable de marché sont exclues du parcours sportif.</li>
+<li>Le moteur V2 demeure expérimental ; une réponse expérimentale ou une provenance non vérifiée produit une abstention visible.</li>
+<li>Le périmètre actuel du moteur V2 est limité au trot attelé. Les autres disciplines doivent s'abstenir.</li>
+</ul>
+</section>
 </div>
 <script>
-const sample={race_name:"Course test — 8 partants",country:"FR",discipline:"plat",simulations:20000,runners:[
-{number:1,name:"CHEVAL 1",odds:4.5,form:82,consistency:75,distance_fit:80,jockey_top5:78,trainer_top5:70,class_fit:76,reliability:75,group1:50},
-{number:2,name:"CHEVAL 2",odds:7,form:72,consistency:80,distance_fit:75,jockey_top5:70,trainer_top5:74,class_fit:70,reliability:80,group1:50},
-{number:3,name:"CHEVAL 3",odds:12,form:65,consistency:62,distance_fit:80,jockey_top5:68,trainer_top5:65,class_fit:70,reliability:62,group1:50},
-{number:4,name:"CHEVAL 4",odds:3.2,form:88,consistency:84,distance_fit:82,jockey_top5:85,trainer_top5:80,class_fit:85,reliability:85,group1:50},
-{number:5,name:"CHEVAL 5",odds:18,form:58,consistency:66,distance_fit:70,jockey_top5:62,trainer_top5:60,class_fit:62,reliability:65,group1:50},
-{number:6,name:"CHEVAL 6",odds:9.5,form:70,consistency:72,distance_fit:68,jockey_top5:75,trainer_top5:69,class_fit:72,reliability:72,group1:50},
-{number:7,name:"CHEVAL 7",odds:25,form:55,consistency:58,distance_fit:64,jockey_top5:60,trainer_top5:62,class_fit:58,reliability:58,group1:50},
-{number:8,name:"CHEVAL 8",odds:14,form:67,consistency:70,distance_fit:74,jockey_top5:66,trainer_top5:72,class_fit:68,reliability:70,group1:50}]};
-document.getElementById('payload').value=JSON.stringify(sample,null,2);
-const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-document.getElementById('run').onclick=async()=>{const b=document.getElementById('run'),s=document.getElementById('status');b.disabled=true;document.getElementById('output').hidden=true;s.textContent='Calcul…';
-try{const data=JSON.parse(document.getElementById('payload').value);const res=await fetch('/api/analyze',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});const out=await res.json();if(!res.ok)throw Error(out.detail||'Erreur API');
-document.getElementById('output').hidden=false;
-document.getElementById('meta').innerHTML=`<div class="stat"><b>${out.runners_count}</b><br>Partants</div><div class="stat"><b>${out.simulations.toLocaleString('fr-FR')}</b><br>Simulations</div><div class="stat"><b>${esc(out.country)}</b><br>Origine</div>`;
-document.getElementById('notice').textContent=out.method+' — '+out.market_method;
-document.getElementById('rows').innerHTML=out.results.map((r,i)=>`<tr><td>${i+1}</td><td>${r.number}</td><td><b>${esc(r.name)}</b>${r.missing_features.length ? "<br>Notes imputées à 50 — "+esc(r.missing_features.join(", ")) : ""}</td><td>${r.p5_model.toFixed(1)}%</td><td>${r.p5_market===null?'—':r.p5_market.toFixed(1)+'%'}</td><td>${r.cpk5===null?'—':r.cpk5.toFixed(2)}</td><td>${esc(r.reading)}</td></tr>`).join('');
-document.getElementById('caveats').innerHTML=out.caveats.map(esc).join('<br>');s.textContent='Analyse enregistrée (ID '+out.analysis_id+')';
-}catch(e){s.innerHTML='<span class="err">'+esc(e.message)+'</span>'}finally{b.disabled=false}};
-document.getElementById('history').onclick=async()=>{const r=await fetch('/api/history');const d=await r.json();document.getElementById('historyList').innerHTML=d.items.map(x=>`<li>#${x.id} — ${esc(x.race_name)} — ${esc(x.created_at)}</li>`).join('')||'<li>Aucune analyse.</li>'};
-</script></body></html>
+const $=id=>document.getElementById(id);
+const esc=value=>String(value??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+$("run").addEventListener("click",async()=>{
+ const button=$("run"),status=$("status"),busy=$("busy");
+ button.disabled=true;$("details").hidden=true;busy.textContent="Vérification…";
+ status.className="status";status.textContent="Contrôle des données et du moteur sportif…";
+ try{
+  const payload=JSON.parse($("payload").value);
+  const response=await fetch("/api/v2/sporting/analyze",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});
+  const out=await response.json();
+  if(!response.ok)throw new Error(typeof out.detail==="string"?out.detail:"Données refusées par le moteur sportif.");
+  const validated=out.status==="VALIDATED"&&out.provenance_verified===true;
+  $("details").hidden=false;
+  $("reason").textContent=out.reason||("Statut moteur : "+out.status+" · Provenance vérifiée : "+(out.provenance_verified?"oui":"non"));
+  $("rows").innerHTML=(out.runners||[]).map(r=>"<tr><td>"+esc(r.number)+"</td><td><strong>"+esc(r.name)+"</strong></td><td>"+(r.missing?.length?esc(r.missing.join(", ")):"Complète")+"</td><td>"+(r.score===null||r.score===undefined?"—":Number(r.score).toFixed(1))+"</td><td>"+(validated&&r.p5_model!==null?Number(r.p5_model).toFixed(1)+"%":"ABSTENTION")+"</td></tr>").join("");
+  if(!validated){
+   status.className="status abstain";
+   status.textContent="ABSTENTION — aucune P5 ni sélection n'est autorisée.\nLe moteur est expérimental ou la provenance n'est pas vérifiée.\n"+(out.reason||"Validation sportive et traçabilité insuffisantes.");
+  }else{
+   status.className="status valid";
+   status.textContent="Moteur validé et provenance vérifiée. Les probabilités P5 peuvent être affichées.";
+  }
+ }catch(error){
+  status.className="status abstain";
+  status.textContent="ABSTENTION — "+error.message;
+ }finally{button.disabled=false;busy.textContent="";}
+});
+</script>
+</body>
+</html>
