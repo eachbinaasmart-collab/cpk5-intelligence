@@ -152,3 +152,16 @@ test("separate read token can read but cannot write", async () => {
   assert.equal((await worker.fetch(post,env)).status,401);
   assert.equal(db.state.writes,0);
 });
+
+test("optional keyset metadata paging filters by date and snapshot id", async () => {
+  const db = fakeDb();
+  const req = new Request("https://example.org/v1/snapshots?date=2026-12-29&type=participants&order=id&after_id=abc-123&limit=100",
+    { headers: { Authorization: "Bearer read-token" } });
+  const response = await worker.fetch(req, { DB: db, READ_TOKEN: "read-token" });
+  assert.equal(response.status, 200);
+  assert.match(db.state.sql, /race_date = \? AND snapshot_type = \? AND snapshot_id > \? ORDER BY snapshot_id ASC LIMIT/);
+  assert.deepEqual(db.state.values, ["2026-12-29", "participants", "abc-123", 100]);
+  assert.deepEqual(await response.json(), {results:[],count:0,pagination:"snapshot_id_asc_v1",next_after_id:null});
+  const bad = new Request("https://example.org/v1/snapshots?order=id&after_id=abc", {headers:{Authorization:"Bearer read-token"}});
+  assert.equal((await worker.fetch(bad,{DB:db,READ_TOKEN:"read-token"})).status,422);
+});

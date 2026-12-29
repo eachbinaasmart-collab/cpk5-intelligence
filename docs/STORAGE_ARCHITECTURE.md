@@ -182,3 +182,68 @@ Le replay hors ligne contrôle les empreintes et les dates originelles du reçu 
 - Entraînement préquentiel puis validation chronologique sur données réelles; la sauvegarde ne rend pas le modèle performant en elle-même.
 
 Documentation officielle : [Drive scopes](https://developers.google.com/workspace/drive/api/guides/api-specific-auth), [uploads](https://developers.google.com/workspace/drive/api/guides/manage-uploads), [OAuth offline](https://developers.google.com/identity/protocols/oauth2/web-server), [stockage Google partagé](https://support.google.com/drive/answer/9312312).
+
+## Pilote de synchronisation autonome D1 → Drive
+
+Le 29/12/2026, OAuth Desktop **mode Personnel** a été autorisé sur Windows :
+identité et quota vérifiés, huit dossiers privés, un ZIP synthétique de
+524 octets envoyé et restauré intégralement. Contrôle indépendant du fichier
+et de l'empreinte SHA-256 dans Drive. Le fichier de secrets reste sur le PC.
+Aucun upload de données PMU réelles par le moteur distant n'est revendiqué.
+
+Le nouveau pilote n'exige ni disque persistant ni PC allumé pour ses archives
+D1. Une archive individuelle immuable contient un snapshot réel et son reçu
+d'origine. Un marqueur applicatif (date, identifiant D1, SHA de sa référence)
+est écrit en même temps que le ZIP, après contrôle intégral de la source.
+Chaque nouvelle écriture est relue intégralement. Le passage suivant inventorie
+Drive dans le dossier RAW privé; si l'identité D1 et le SHA calculé par Google
+concordent, il saute l'archive déjà présente, y compris après interruption.
+Ce contrôle de métadonnées ne constitue pas une nouvelle lecture intégrale.
+Si le SHA Google manque, le fichier doit être restauré et vérifié.
+`--reverify` relit systématiquement les archives de la journée.
+Un conflit est signalé, jamais écrasé. Un ZIP historique non marqué peut être
+dédupliqué par son hash, mais ne bénéficie pas de cette indexation; pas de
+migration des anciens fichiers ni de modification de leurs métadonnées.
+
+```sh
+python -m scripts.drive_archive_day --date 2026-12-25
+python -m scripts.drive_archive_day --date 2026-12-25 --apply --max-new 12
+python -m scripts.drive_archive_day --date 2026-12-25 --apply --reverify
+```
+
+La première commande n'appelle aucun réseau. L'option apply exige les secrets
+Drive, l'identifiant du coffre et le jeton D1 GET-only (jamais le jeton d'ingestion).
+L'inventaire interroge les trois catégories D1 avec pagination d'identifiant
+stable, bornée à 12 pages par défaut; le Worker ancien reste compatible si
+chaque catégorie retourne moins de 100 lignes. Une page saturée sans pagination
+ou un budget épuisé est signalé sans prétendre à une couverture complète. Les
+insertions concurrentes peuvent n'être détectées qu'au prochain inventaire.
+Un statut COMPLETE porte sur les références découvertes, pas sur l'intégralité
+des courses PMU ni sur des captures pré-départ valides. Les nombres de reports,
+conflits et archives orphelines sont distincts.
+
+### Exécution hébergée, pas encore activée
+
+Le dépôt est public; les runners Linux standard GitHub-hosted sont annoncés
+gratuits pour les dépôts publics
+([documentation GitHub](https://docs.github.com/en/billing/concepts/product-billing/github-actions)).
+Aucun runner payant, aucun cache/artéfact de données privées, aucun jeton dans
+les logs, aucun abonnement. Le workflow préparé est sérialisé, limité à
+15 minutes et strictement bloqué en écriture hors main ou si
+`CPK5_DRIVE_SYNC_ENABLED` n'est pas explicitement true. Il peut être lancé à
+sec sans secrets. En mode actif il revisiterait les sept dernières dates
+sportives, deux fois par jour, avec un maximum de huit références nouvelles
+à tenter par date et par passage. Au-delà de la fenêtre de sept jours un
+rattrapage daté reste nécessaire : ce n'est pas encore une garantie de
+rattrapage illimité. Les lignes sources non disponibles restent dans D1.
+Pour une date fortement chargée, relancer la même date jusqu'à disparition
+du statut DEFERRED_BUDGET. Les conflits récurrents requièrent un adaptateur
+ou une stratégie durable de quarantaine; pas d'élimination artificielle.
+
+Avant activation : configurer un environnement GitHub dédié
+`cpk5-drive-archive`, limiter ses branches à main, fournir les secrets depuis
+le PC par un mécanisme sécurisé (pas de chat), confirmer le jeton D1 en lecture
+seule et faire un premier essai borné. Le déploiement du Worker paginé reste
+à vérifier. Ne pas basculer la visibilité du dépôt ni modifier la facturation.
+La sauvegarde autonome des journaux SQLite et de la file France Galop est
+un chantier séparé : ce pilote ne recrée pas de journal prospectif perdu.

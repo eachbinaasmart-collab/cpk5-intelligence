@@ -184,6 +184,18 @@ export default {
         conditions.push("fetched_at = ?");
         values.push(fetched);
       }
+      // Opt-in stable metadata pagination for bounded archival jobs. Legacy
+      // clients still see the original fetched_at ordering and exact filters.
+      const byId = url.searchParams.get("order") === "id";
+      const after = url.searchParams.get("after_id");
+      if (byId && (!raceDate || url.searchParams.get("include_payload") === "1" || fingerprint !== null || fetched !== null) ||
+          after !== null && (!byId || !/^[A-Za-z0-9_-]{1,100}$/.test(after))) {
+        return json({ error: "invalid_snapshot_pagination" }, 422);
+      }
+      if (after !== null) {
+        conditions.push("snapshot_id > ?");
+        values.push(after);
+      }
       const requestedLimit = Number.parseInt(url.searchParams.get("limit") || "50", 10);
       const limit = Number.isFinite(requestedLimit)
         ? Math.min(100, Math.max(1, requestedLimit))
@@ -193,10 +205,13 @@ export default {
         "snapshot_id, schema_version, snapshot_type, race_date, meeting, race, fetched_at, source_url, http_status, content_type, raw_bytes, raw_sha256, payload_sha256, created_at";
       const where = conditions.length ? `WHERE ${conditions.join(" AND ")}` : "";
       const statement = env.DB.prepare(
-        `SELECT ${columns} FROM pmu_snapshots ${where} ORDER BY fetched_at DESC LIMIT ?`
+        `SELECT ${columns} FROM pmu_snapshots ${where} ORDER BY ${byId ? "snapshot_id ASC" : "fetched_at DESC"} LIMIT ?`
       ).bind(...values, limit);
       const result = await statement.all();
-      return json({ results: result.results || [], count: result.results?.length || 0 });
+      const rows = result.results || [];
+      return json({ results: rows, count: rows.length,
+        ...(byId ? { pagination: "snapshot_id_asc_v1", next_after_id: rows.length === limit ? rows[rows.length - 1].snapshot_id : null } : {})
+      });
     }
 
     return json({ error: "not_found" }, 404);

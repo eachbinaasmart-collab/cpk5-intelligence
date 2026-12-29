@@ -132,7 +132,7 @@ class ArchiveReader:
         self._token = token
         self._opener = opener
 
-    def _get(self, params):
+    def _get_body(self, params):
         request = Request(self._url + "?" + urlencode(params), method="GET",
                           headers={"Accept": "application/json", "Authorization": f"Bearer {self._token}"})
         try:
@@ -147,7 +147,10 @@ class ArchiveReader:
             raise PMUArchiveError("Lecture archive impossible.") from exc
         if not isinstance(body, dict) or not isinstance(body.get("results"), list):
             raise PMUArchiveError("Réponse archive invalide.")
-        return body["results"]
+        return body
+
+    def _get(self, params):
+        return self._get_body(params)["results"]
 
     def read(self, ref: SnapshotRef):
         # Compatible avec le Worker déjà présent; filtre avant LIMIT sur date,
@@ -176,3 +179,46 @@ class ArchiveReader:
         fields = tuple(SnapshotRef.__dataclass_fields__)
         refs = [vars(SnapshotRef(**{k: row.get(k) for k in fields})) for row in rows]
         return {"references": refs, "potentially_truncated": len(rows) >= 100}
+
+    def list_day_for_archive(self, race_date, *, max_pages=12):
+        """Enumerate exact metadata with bounded, checked pagination.
+
+        Old Workers remain usable when each type has fewer than 100 rows.
+        A saturated legacy response or an exhausted page budget is never
+        silently treated as complete. Day scans are not frozen transactions;
+        later insertions are discovered by a subsequent full scan.
+        """
+        if date.fromisoformat(race_date).isoformat() != race_date or type(max_pages) is not int or not 3<=max_pages<=30:
+            raise ValueError("Date/budget d'inventaire invalide.")
+        fields=tuple(SnapshotRef.__dataclass_fields__)
+        refs=[]; seen=set(); pages=0
+        for kind in ("programme","participants","result"):
+            after=None
+            while True:
+                if pages>=max_pages:
+                    raise PMUArchiveError("DEFERRED_BUDGET : inventaire D1 incomplet; aucun résultat complet revendiqué.")
+                params={"date":race_date,"type":kind,"limit":100,"order":"id"}
+                if after is not None: params["after_id"]=after
+                body=self._get_body(params); pages+=1
+                rows=body["results"]
+                if len(rows)>100: raise PMUArchiveError("Page D1 hors budget.")
+                page=[SnapshotRef(**{k: row.get(k) for k in fields}) for row in rows]
+                ids=[ref.snapshot_id for ref in page]
+                if any(ref.race_date!=race_date or ref.snapshot_type!=kind for ref in page) or len(set(ids))!=len(ids) or seen.intersection(ids):
+                    raise PMUArchiveError("Inventaire D1 incohérent.")
+                if body.get("pagination")!="snapshot_id_asc_v1":
+                    if after is not None or len(rows)>=100:
+                        raise PMUArchiveError("PAGINATION_REQUIRED : Worker à mettre à jour; inventaire saturé.")
+                    next_id=None  # old Worker: short, unfiltered-by-cursor page
+                else:
+                    if ids!=sorted(ids) or (after is not None and any(i<=after for i in ids)):
+                        raise PMUArchiveError("Ordre de pagination D1 incohérent.")
+                    next_id=body.get("next_after_id")
+                    if next_id!=(ids[-1] if len(ids)==100 else None):
+                        raise PMUArchiveError("Curseur D1 incohérent.")
+                    if next_id is not None and not re.fullmatch(r"[A-Za-z0-9_-]{1,100}",next_id):
+                        raise PMUArchiveError("Curseur D1 invalide.")
+                refs.extend(page); seen.update(ids)
+                if next_id is None: break
+                after=next_id
+        return sorted(refs,key=lambda r:(r.snapshot_type,r.snapshot_id))

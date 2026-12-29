@@ -17,9 +17,9 @@ from urllib.request import Request, build_opener, HTTPRedirectHandler
 
 from app.drive_archive import (
     CATEGORIES, FORMAT, MAX_ARCHIVE, CHUNK, ArchiveIntegrityError,
-    digest_file, inspect_archive, restore_archive,
+    digest_file, inspect_archive, restore_archive, archived_d1_snapshot,
 )
-from app.pmu_archive_reader import canonical_json
+from app.pmu_archive_reader import canonical_json, sha_json, SnapshotRef
 
 API = "https://www.googleapis.com/drive/v3"
 UPLOAD = "https://www.googleapis.com/upload/drive/v3"
@@ -315,7 +315,7 @@ class DriveClient:
                 position=end+1
         raise DriveError("Transfert incomplet; aucune archive vérifiée.")
 
-    def upload(self,root,path):
+    def upload(self,root,path,*,d1_ref=None):
         # Validate the account, actual archive and its category. No write of raw
         # arbitrary files; a semantic restore in a private directory is checked.
         status=self.status()
@@ -345,20 +345,60 @@ class DriveClient:
             if digest_file(staged)!=(digest,size):
                 raise DriveError("Archive locale modifiée.")
             restore_archive(staged,tmp/"verify-entry",expected_sha=digest)
+            marker={}
+            if d1_ref is not None:
+                if (not isinstance(d1_ref,SnapshotRef) or category!="raw"
+                        or archive["manifest"]["metadata"].get("snapshot_count")!=1
+                        or not re.fullmatch(r"[A-Za-z0-9_-]{1,100}",d1_ref.snapshot_id)
+                        or archived_d1_snapshot(tmp/"verify-entry",d1_ref.snapshot_id).ref!=d1_ref):
+                    raise DriveError("Marqueur D1 non justifié par une archive individuelle vérifiée.")
+                marker={"cpk5_d1_id":d1_ref.snapshot_id,"cpk5_d1_day":d1_ref.race_date,
+                        "cpk5_d1_ref":sha_json(vars(d1_ref))}
             if existing:
                 item=self._file(existing[0]["id"])
+                existing_props=item.get("appProperties",{})
+                if marker and "cpk5_d1_id" in existing_props and any(existing_props.get(k)!=v for k,v in marker.items()):
+                    raise DriveError("Marqueur D1 existant incompatible.")
                 action="ALREADY_PRESENT"
             else:
                 if size>status["archive_budget_bytes"]:
                     raise DriveError("Quota insuffisant: réserve Gmail/Photos protégée.")
                 metadata={"name":path.name,"mimeType":"application/zip","parents":[parent],
-                          "appProperties":{"cpk5_sha256":digest,"cpk5_format":FORMAT,"cpk5_category":category}}
+                          "appProperties":{"cpk5_sha256":digest,"cpk5_format":FORMAT,"cpk5_category":category,**marker}}
                 created=self._send_archive(staged,metadata,size)
                 item=self._file(created["id"])
+                if marker and any(item.get("appProperties",{}).get(k)!=v for k,v in marker.items()):
+                    raise DriveError("Marqueur D1 distant non confirmé.")
                 action="UPLOADED"
             # Full byte read-back; metadata/hash alone are not enough.
             self._download_verified(item,tmp/"readback.zip",parent,category,digest,size)
         return {"status":action+"_VERIFIED","file_id":item["id"],"sha256":digest,"size":size,"category":category}
+
+    def d1_day_index(self,root,race_date):
+        """Remote recovery index, scoped to one owner/day/private RAW folder.
+        A server-calculated SHA is a metadata check, not a new full read-back.
+        If unavailable, the caller must restore and verify the ZIP.
+        """
+        from datetime import date
+        if date.fromisoformat(race_date).isoformat()!=race_date:
+            raise DriveError("Date D1 invalide.")
+        self.status()
+        parent=self._category_folder(root,"raw")
+        items=self._list(f"{_q(parent)} in parents and appProperties has {{ key='cpk5_d1_day' and value={_q(race_date)} }}")
+        result={}
+        for item in items:
+            props=item.get("appProperties",{})
+            sid=props.get("cpk5_d1_id","")
+            refhash=props.get("cpk5_d1_ref","")
+            digest=props.get("cpk5_sha256","")
+            if (props.get("cpk5_d1_day")!=race_date or not re.fullmatch(r"[A-Za-z0-9_-]{1,100}",sid)
+                    or not re.fullmatch(r"[a-f0-9]{64}",refhash) or not re.fullmatch(r"[a-f0-9]{64}",digest)
+                    or sid in result or item.get("name")!=f"cpk5-raw-{digest}.zip"):
+                raise DriveError("Index distant D1 ambigu ou invalide.")
+            size=self._archive_matches(item,parent,"raw",digest)
+            result[sid]={"ref_sha256":refhash,"sha256":digest,"size":size,"file_id":_id(item["id"]),
+                         "checksum_confirmed":item.get("sha256Checksum")==digest}
+        return result
 
     def list_archives(self,root,category):
         self.status()

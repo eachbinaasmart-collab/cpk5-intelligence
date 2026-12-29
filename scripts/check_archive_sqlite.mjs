@@ -61,5 +61,20 @@ const found = await query({
 });
 assert.equal(found.length, 1);
 assert.equal(found[0].snapshot_id, firstId);
+const paged=[];
+let after=null;
+for (let n=0; n<3; n++) {
+  const params=new URLSearchParams({date:first.race_date,type:"programme",order:"id",limit:"100"});
+  if (after!==null) params.set("after_id",after);
+  const page=await (await worker.fetch(new Request(uri+"?"+params,{headers}),env)).json();
+  assert.equal(page.pagination,"snapshot_id_asc_v1");
+  paged.push(...page.results.map(r=>r.snapshot_id));
+  after=page.next_after_id;
+  if (after===null) break;
+}
+assert.equal(after,null);
+assert.equal(paged.length,150);
+assert.deepEqual(paged,[...new Set(paged)].sort());
+assert.ok(paged.includes(firstId));
 db.close();
-console.log("SQLite: 150 rows, duplicate ID and oldest snapshot OK");
+console.log("SQLite: 150 rows, duplicate ID, oldest snapshot and keyset pagination OK");
