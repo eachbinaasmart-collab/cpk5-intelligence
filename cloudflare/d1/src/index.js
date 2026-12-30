@@ -1,3 +1,5 @@
+import { isShadowRoute, shadowJournal } from "./shadow_journal.js";
+
 const encoder = new TextEncoder();
 
 function json(data, status = 200) {
@@ -41,7 +43,8 @@ async function authorized(request, env) {
   // Give the reader restriction priority in case the two secrets are
   // accidentally identical. That configuration fails closed for writes.
   if (env.READ_TOKEN && await constantTimeEqual(env.READ_TOKEN, supplied)) {
-    return request.method === "GET" && new URL(request.url).pathname === "/v1/snapshots";
+    const path = new URL(request.url).pathname;
+    return request.method === "GET" && (path === "/v1/snapshots" || isShadowRoute(path));
   }
   return Boolean(env.INGEST_TOKEN) && await constantTimeEqual(env.INGEST_TOKEN, supplied);
 }
@@ -68,6 +71,8 @@ export default {
     if (!(await authorized(request, env))) {
       return json({ error: "unauthorized" }, 401);
     }
+
+    if (isShadowRoute(url.pathname)) return shadowJournal(request,env);
 
     if (request.method === "POST" && url.pathname === "/v1/snapshots") {
       let body;
@@ -138,11 +143,24 @@ export default {
           payloadJson,
         ).run();
 
-        return json({
-          status: "stored",
-          inserted: (result.meta?.changes || 0) === 1,
-          snapshot_id: snapshotId,
-        }, 201);
+        const inserted = (result.meta?.changes || 0) === 1;
+        let storedId = snapshotId;
+        if (!inserted) {
+          // An idempotent retry must return the original row, not a fabricated UUID.
+          const existing = await env.DB.prepare(
+            `SELECT snapshot_id, snapshot_type, race_date, meeting, race, payload_sha256, payload_json
+             FROM pmu_snapshots WHERE source_url=? AND fetched_at=? AND raw_sha256=?`
+          ).bind(provenance.source_url, provenance.fetched_at, provenance.raw_sha256).first();
+          if (!existing || existing.snapshot_type !== body.snapshot_type ||
+              existing.race_date !== body.race_date ||
+              existing.meeting !== (Number.isInteger(body.meeting) ? body.meeting : null) ||
+              existing.race !== (Number.isInteger(body.race) ? body.race : null) ||
+              existing.payload_sha256 !== provenance.payload_sha256 || existing.payload_json !== payloadJson) {
+            return json({error:"snapshot_conflict"},409);
+          }
+          storedId = existing.snapshot_id;
+        }
+        return json({status:"stored", inserted, snapshot_id:storedId}, inserted ? 201 : 200);
       } catch {
         return json({ error: "database_write_failed" }, 503);
       }
@@ -219,3 +237,4 @@ export default {
     return json({ error: "not_found" }, 404);
   },
 };
+
