@@ -8,7 +8,7 @@ from pathlib import Path
 from app.pmu_client import get_programme_snapshot, get_participants_snapshot, get_course_result_snapshot
 from app.pmu_archive_reader import utc_time, ArchiveReader
 from app.shadow_calibration import load_verified, load_pairs, report_shadow
-from app.shadow_archive import archive_and_verify
+from app.shadow_archive import archive_and_verify, verify_shadow_pair
 from scripts.live_pilot import (now, shadow_inventory, freeze_shadow, settle, write_once,
                                 GUARD)
 
@@ -109,7 +109,8 @@ def cycle(day,root,*,clock=now,programme_reader=get_programme_snapshot,
             f=freeze_shadow({"snapshots":[programme,snapshot]},m,n,training_manifest=pairs,archive_refs=pre_refs,archive_reader=archive_reader,
                             calibration_cutoff=calibration_cutoff,clock=clock)
             sha=write_once(folder/"forecast.json",f,deadline=start,clock=clock)
-            write_once(folder/"forecast-receipt.json",{"sha256":sha})
+            commitment = archive_reader.commit_forecast(f, sha, guard=GUARD) if archive_required else None
+            write_once(folder/"forecast-receipt.json",{"sha256":sha,"d1_commitment":commitment})
             entries.append(dict(state,status="FROZEN_SHADOW",sha256=sha))
         except (ValueError,OSError,RuntimeError) as exc:
             entries.append(dict(state,status="FREEZE_REJECTED",reason=str(exc)))
@@ -133,6 +134,8 @@ def cycle(day,root,*,clock=now,programme_reader=get_programme_snapshot,
             s=settle(fpath,fsha,participants_reader=participants_reader,result_reader=result_reader,
                      snapshot_observer=observe if archive_required else None,clock=clock)
             s["archive_refs"]=settlement_refs
+            if archive_reader is not None:
+                verify_shadow_pair(f, s, fsha, reader=archive_reader)
             sha=write_once(folder/"settlement.json",s)
             write_once(folder/"settlement-receipt.json",{"sha256":sha})
             pairs.append({"forecast":str(fpath),"forecast_sha256":fsha,

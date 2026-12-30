@@ -17,7 +17,7 @@ from app.pmu_sporting_bridge import prepare_pre_race, _course, _roster
 from app.sporting_foundation import Context, course_context, comparable, runner_context, ReviewedCourse
 from app.quinte_cohort import freeze_quinte_status, ORDINARY, UNKNOWN
 
-VERSION="cpk5-pooled-effects-research-v1"
+VERSION="cpk5-pooled-effects-research-v2"
 MIN_RACES=30
 MIN_LEVEL_STARTS=10
 MIN_LEVEL_HORSES=5
@@ -66,6 +66,7 @@ def declared_from_archives(programme,pre,after,result,*,geometry=None):
     p=prepare_pre_race(programme,pre)
     hist=history_from_archives(programme,pre,after,result)
     c=_course(programme.payload,p.meeting,p.race)
+    context=course_context(c)
     # Read declarations only; final cards are stored separately, never covariates.
     declaration_ref=f"d1:{pre.ref.snapshot_id}:{pre.ref.payload_sha256}"
     raw={r["numPmu"]:r for r in p.raw_starters}
@@ -74,7 +75,7 @@ def declared_from_archives(programme,pre,after,result,*,geometry=None):
     for n,h,status in p.roster:
         if status!="PARTANT":
             continue
-        row=raw[n]; f=runner_context(row)
+        row=raw[n]; f=runner_context(row, start=context.start)
         gains=row.get("gainsParticipant")
         g=gains.get("gainsCarriere") if isinstance(gains,dict) else None
         age=row.get("age")
@@ -82,8 +83,8 @@ def declared_from_archives(programme,pre,after,result,*,geometry=None):
                   "age":age if type(age) is int and 1<=age<=20 else None,
                   "driver":row.get("driver") if isinstance(row.get("driver"),str) and row["driver"].strip() else None,
                   "trainer":row.get("entraineur") if isinstance(row.get("entraineur"),str) and row["entraineur"].strip() else None}
-        final_attrs[h]=runner_context(final[n])
-    return DeclaredRace(hist,course_context(c),gain_band(c),max(p.captured_at,p.archived_at),
+        final_attrs[h]=runner_context(final[n], start=context.start)
+    return DeclaredRace(hist,context,gain_band(c),max(p.captured_at,p.archived_at),
                         declaration_ref,geometry,attrs,final_attrs,
                         freeze_quinte_status(programme,p,max(p.archived_at,p.captured_at))["status"])
 
@@ -131,6 +132,7 @@ def fit_effects(races,*,target_context,target_gain_band,as_of,target_race_id=Non
         raise ValueError("Coupure ou pénalisation invalide.")
     if target_gain_band is None or not comparable(target_context,target_context):
         return {"version":VERSION,"status":"ABSTENTION_UNKNOWN_TARGET_CONTEXT"}
+    autostart = target_context.start == "AUTOSTART"
     eligible=[];excluded=Counter();seen=set()
     for race in sorted(races,key=lambda r:(r.history.event_at,r.history.race_id)):
         h=race.history;_validate_history(h)
@@ -149,7 +151,7 @@ def fit_effects(races,*,target_context,target_gain_band,as_of,target_race_id=Non
                 or race.declared_at>=h.event_at):
             excluded["declaration"]+=1;continue
         g=race.geometry
-        if (g is None or type(g.front_width) is not int or not 1<=g.front_width<=30
+        if autostart and (g is None or type(g.front_width) is not int or not 1<=g.front_width<=30
                 or not g.reference.strip() or g.available_at.utcoffset() is None
                 or g.available_at>race.declared_at):
             excluded["geometry"]+=1;continue
@@ -157,11 +159,11 @@ def fit_effects(races,*,target_context,target_gain_band,as_of,target_race_id=Non
         if set(race.runners)!=horses:
             raise ValueError("Roster des déclarations divergent.")
         feat=race.runners
-        if any(v.get("shoeing") is None or type(v.get("position")) is not int or not 1<=v["position"]<=2*g.front_width
+        if any(v.get("shoeing") is None or (autostart and (type(v.get("position")) is not int or not 1<=v["position"]<=2*g.front_width))
                or type(v.get("gains_carriere_raw")) is not int or v["gains_carriere_raw"]<0
                or type(v.get("age")) is not int or not 1<=v["age"]<=20 for v in feat.values()):
             excluded["missing_declarations"]+=1;continue
-        if len({v["position"] for v in feat.values()})!=len(feat):
+        if autostart and len({v["position"] for v in feat.values()})!=len(feat):
             excluded["ambiguous_slots"]+=1;continue
         eligible.append(race)
     out={"version":VERSION,"status":"ABSTENTION_INSUFFICIENT_DATA","market_policy":"EXCLUDED",
@@ -174,7 +176,7 @@ def fit_effects(races,*,target_context,target_gain_band,as_of,target_race_id=Non
     entries=[]; shoe_counts=defaultdict(Counter)
     for race in eligible:
         for horse,v in sorted(race.runners.items()):
-            line,slot=_line(v["position"],race.geometry)
+            line,slot=_line(v["position"],race.geometry) if autostart else (None,None)
             entries.append((race,horse,v,line,slot))
             shoe_counts[horse][v["shoeing"]]+=1
     individual={h for h,c in shoe_counts.items() if sum(n>=INDIVIDUAL_MIN_PER_CONFIGURATION for n in c.values())>=2}
@@ -183,9 +185,11 @@ def fit_effects(races,*,target_context,target_gain_band,as_of,target_race_id=Non
     center=(float(gains.mean()),float(ages.mean()))
     scale=(max(float(gains.std()),1e-6),max(float(ages.std()),1e-6))
     def features(h,v,line,slot):
-        terms={f"shoe:{v['shoeing']}":1.,f"slot:L{line}:{slot}":1.,f"line:{line}":1.,
+        terms={f"shoe:{v['shoeing']}":1.,
                f"horse:{h}":1.,"gain_z":(math.log1p(v["gains_carriere_raw"])-center[0])/scale[0],
                "age_z":(v["age"]-center[1])/scale[1]}
+        if autostart:
+            terms.update({f"slot:L{line}:{slot}":1.,f"line:{line}":1.})
         for field in ("driver","trainer"):
             if v.get(field):
                 terms[f"{field}:{v[field]}"]=1.
@@ -213,7 +217,7 @@ def fit_effects(races,*,target_context,target_gain_band,as_of,target_race_id=Non
     for race in eligible:
         xs={};ls={}
         for h,v in race.runners.items():
-            l,s=_line(v["position"],race.geometry);ls[h]=l
+            l,s=_line(v["position"],race.geometry) if autostart else (None,None);ls[h]=l
             terms=features(h,v,l,s);xs[h]=vec(terms)
             for k in terms:
                 if k.startswith(("shoe:","slot:")):
@@ -223,7 +227,7 @@ def fit_effects(races,*,target_context,target_gain_band,as_of,target_race_id=Non
         pairs=[(a,b) for a,b in combinations(sorted(ranks),2) if ls[a]==ls[b]]
         # Rank model conditions on finishers and compares within actual start line.
         for h in {h for a,b in pairs for h in (a,b)}:
-            v=race.runners[h];l,s=_line(v["position"],race.geometry)
+            v=race.runners[h];l,s=_line(v["position"],race.geometry) if autostart else (None,None)
             for k in features(h,v,l,s):
                 if k.startswith(("shoe:","slot:")):rankstart[k]+=1;rankhorses[k].add(h)
         for a,b in pairs:
@@ -256,9 +260,10 @@ def fit_effects(races,*,target_context,target_gain_band,as_of,target_race_id=Non
         except ValueError:
             out["ranking_model"]={"status":"ABSTENTION_NONCONVERGENCE"}
     out.update(status="EXPERIMENTAL_ASSOCIATIONS_ONLY" if any(m and m["status"]=="EXPERIMENTAL_ASSOCIATIONS_ONLY" for m in (out["risk_model"],out["ranking_model"])) else "ABSTENTION",
-               starts=len(entries),incidents=sum(riskY),within_line_pairs=len(rankY),ridge=ridge,
+               starts=len(entries),incidents=sum(riskY),within_line_pairs=len(rankY) if autostart else 0,classified_pairs=len(rankY),ridge=ridge,
+               position_policy="WITHIN_LINE_AUTOSTART" if autostart else "NOT_APPLICABLE_VOLTE",
                training=[{"race_id":r.history.race_id,"event_at":r.history.event_at.isoformat(),
                           "available_at":r.history.available_at.isoformat(),"declaration_ref":r.declaration_ref,
-                          "geometry_ref":r.geometry.reference,"snapshot_refs":list(r.history.snapshot_refs)} for r in eligible],
+                          "geometry_ref":r.geometry.reference if autostart else None,"snapshot_refs":list(r.history.snapshot_refs)} for r in eligible],
                warning="Associations régularisées, confusions résiduelles possibles; pas de causalité ni P5.")
     return out

@@ -109,9 +109,22 @@ class ShadowArchiveTests(unittest.TestCase):
         pre, post, result = quint_capture()
         current = [START - timedelta(minutes=10)]
         seen = []
+        from app.pmu_archive_reader import ArchiveSnapshot, SnapshotRef
+        rows = {}
+        commitments = {}
+        reader = Mock()
+        reader.read.side_effect = lambda ref: rows[ref.snapshot_id]
+        def fake_commit(f, digest, **kwargs):
+            proof = {k:f[k] for k in ("race_date","meeting","race","scheduled_start")}
+            proof.update(forecast_sha256=digest, created_at=current[0].isoformat())
+            commitments[f["race_id"]] = proof
+            return proof
+        reader.commit_forecast.side_effect = fake_commit
+        reader.read_forecast_commitment.side_effect = lambda **kw: commitments[
+            f"{kw['race_date']}/R{kw['meeting']}/C{kw['race']}"]
         def fake_archive(snapshot, **kwargs):
             seen.append(snapshot["snapshot_type"])
-            return {
+            receipt = {
                 "snapshot_id": "d1-" + str(len(seen)),
                 "race_date": snapshot["race_date"],
                 "snapshot_type": snapshot["snapshot_type"],
@@ -120,13 +133,19 @@ class ShadowArchiveTests(unittest.TestCase):
                 "payload_sha256": snapshot["provenance"]["payload_sha256"],
                 "verified": True, "inserted": True,
             }
+            ref = SnapshotRef(**{k:receipt[k] for k in SnapshotRef.__dataclass_fields__})
+            v = snapshot["provenance"]
+            rows[ref.snapshot_id] = ArchiveSnapshot(ref, current[0], snapshot["payload"],
+                                                  v["source_url"], v["raw_sha256"])
+            return receipt
         readers = dict(
             clock=lambda: current[0],
             programme_reader=lambda *_: pre["snapshots"][0],
             participants_reader=lambda *_: pre["snapshots"][1] if current[0] < START else post,
             result_reader=lambda *_: result,
         )
-        with tempfile.TemporaryDirectory() as d, patch("scripts.shadow_cycle.archive_and_verify", side_effect=fake_archive):
+        with tempfile.TemporaryDirectory() as d, patch("scripts.shadow_cycle.archive_and_verify", side_effect=fake_archive), patch(
+                "scripts.shadow_cycle.ArchiveReader", return_value=reader):
             first = cycle("2026-02-01", d, **readers, archive_required=True,
                           archive_url="https://cpk5.example.workers.dev", archive_token="secret")
             self.assertIn("FROZEN_SHADOW", [x["status"] for x in first["entries"]])
@@ -142,6 +161,12 @@ class ShadowArchiveTests(unittest.TestCase):
                              {"participants", "result"})
             self.assertTrue(all(x["verified"] for x in forecast["archive_refs"] + settlement["archive_refs"]))
             self.assertTrue({"programme", "participants", "result"} <= set(seen))
+            # A restart re-reads independent proof and all four snapshots.
+            from scripts.shadow_cycle import _receipts
+            from app.shadow_calibration import load_pairs
+            _, pairs, issues = _receipts(Path(d), archive_reader=reader)
+            self.assertEqual(issues, [])
+            self.assertTrue(load_pairs(pairs, archive_reader=reader)[0]["d1_verified"])
 
     def test_cycle_archive_required_rejects_missing_credentials(self):
         from scripts.shadow_cycle import cycle

@@ -128,9 +128,50 @@ class ArchiveReader:
             raise ValueError("URL HTTPS de l'archive requise.")
         if not token:
             raise ValueError("Jeton archive requis.")
-        self._url = archive_url.rstrip("/") + "/v1/snapshots"
+        self._base = archive_url.rstrip("/")
+        self._url = self._base + "/v1/snapshots"
         self._token = token
         self._opener = opener
+
+    def _commitment_request(self, identity, body=None):
+        url = self._base + "/v1/shadow-forecasts"
+        method = "GET" if body is None else "POST"
+        if body is None:
+            url += "?" + urlencode(identity)
+        request = Request(url, method=method, data=None if body is None else canonical_json(body).encode(),
+                          headers={"Accept": "application/json", "Content-Type": "application/json",
+                                   "Authorization": f"Bearer {self._token}"})
+        try:
+            with self._opener(request, timeout=20) as response:
+                if response.status != 200:
+                    raise PMUArchiveError("Engagement de gel D1 refusé.")
+                raw = response.read(8193)
+            if len(raw) > 8192:
+                raise PMUArchiveError("Engagement de gel D1 trop volumineux.")
+            row = json.loads(raw)
+        except (URLError, TimeoutError, json.JSONDecodeError, UnicodeDecodeError) as exc:
+            raise PMUArchiveError("Engagement de gel D1 absent ou inaccessible.") from exc
+        if (not isinstance(row, dict) or any(row.get(k) != v for k,v in identity.items())
+                or not isinstance(row.get("forecast_sha256"), str) or not HASH.fullmatch(row["forecast_sha256"])):
+            raise PMUArchiveError("Engagement de gel D1 divergent.")
+        utc_time(row.get("scheduled_start"))
+        utc_time(row.get("created_at"), db_clock=True)
+        return row
+
+    def read_forecast_commitment(self, *, race_date, meeting, race):
+        identity = dict(race_date=race_date, meeting=meeting, race=race)
+        return self._commitment_request(identity)
+
+    def commit_forecast(self, forecast, digest, *, guard):
+        identity = {k: forecast[k] for k in ("race_date", "meeting", "race")}
+        body = dict(identity, forecast_sha256=digest, scheduled_start=forecast["scheduled_start"])
+        stored = self._commitment_request(identity, body)
+        readback = self.read_forecast_commitment(**identity)
+        if (stored != readback or any(readback.get(k) != v for k,v in body.items())
+                or not utc_time(forecast["frozen_at"]) <= utc_time(readback["created_at"], db_clock=True)
+                       < utc_time(body["scheduled_start"]) - guard):
+            raise PMUArchiveError("Gel D1 divergent, tardif ou non relu.")
+        return readback
 
     def _get_body(self, params):
         request = Request(self._url + "?" + urlencode(params), method="GET",
