@@ -1,7 +1,7 @@
 import unittest
 from datetime import datetime, timezone
 from unittest.mock import Mock
-from scripts.shadow_scheduled import run, needs_catchup, error_summary, config_error
+from scripts.shadow_scheduled import run, needs_catchup, error_summary, config_error, environment_config
 from scripts.shadow_d1_readonly_check import EXPECTED_ORIGIN
 from app.shadow_journal import ShadowJournal, JournalHTTPError
 from urllib.error import HTTPError
@@ -24,6 +24,12 @@ class SchedulerTests(unittest.TestCase):
         self.assertNotIn(EXPECTED_ORIGIN,json.dumps(result))
         self.assertEqual(config_error(EXPECTED_ORIGIN,"writer\n","reader"),"INVALID_WRITER_TOKEN_FORMAT")
         self.assertIsNone(config_error(EXPECTED_ORIGIN,"writer","reader"))
+        self.assertIsNone(config_error(*environment_config({
+            "CPK5_ARCHIVE_URL":EXPECTED_ORIGIN+" ",
+            "CPK5_ARCHIVE_TOKEN":"writer\n",
+            "CPK5_ARCHIVE_READ_TOKEN":" reader " })))
+        self.assertEqual(config_error(EXPECTED_ORIGIN,"","reader"),"MISSING_WRITER_TOKEN")
+        self.assertEqual(config_error(EXPECTED_ORIGIN,"wri ter","reader"),"INVALID_WRITER_TOKEN_FORMAT")
 
     def test_paris_day_and_catchup_prioritize_current_date(self):
         journal=Mock()
