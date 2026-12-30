@@ -164,6 +164,11 @@ class ShadowArchiveTests(unittest.TestCase):
             # A restart re-reads independent proof and all four snapshots.
             from scripts.shadow_cycle import _receipts
             from app.shadow_calibration import load_pairs
+            sfile=next(Path(d).rglob("settlement.json"))
+            reader.read_settlement_commitment.return_value={
+                "forecast_sha256":settlement["forecast_sha256"],
+                "settlement_sha256":hashlib.sha256(sfile.read_bytes()).hexdigest(),
+                "created_at":(current[0]+timedelta(seconds=1)).isoformat()}
             _, pairs, issues = _receipts(Path(d), archive_reader=reader)
             self.assertEqual(issues, [])
             self.assertTrue(load_pairs(pairs, archive_reader=reader)[0]["d1_verified"])
@@ -217,3 +222,4 @@ class ShadowArchiveTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
