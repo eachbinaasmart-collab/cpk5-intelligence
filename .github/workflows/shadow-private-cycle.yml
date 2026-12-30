@@ -32,10 +32,10 @@ jobs:
       - name: Checkout exact CI-validated private research revision
         uses: actions/checkout@v4
         with:
-          ref: 9ece53ecb7dce07cbe136ade5908fb4003e5b79d
+          ref: 17399fcf566ee6dfe8a72a1b4a00036dfb6596ac
           persist-credentials: false
       - name: Verify pinned research revision
-        run: test "$(git rev-parse HEAD)" = "9ece53ecb7dce07cbe136ade5908fb4003e5b79d"
+        run: test "$(git rev-parse HEAD)" = "17399fcf566ee6dfe8a72a1b4a00036dfb6596ac"
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
