@@ -17,6 +17,7 @@ class MemoryD1:
         self.refs = []
         self.rows = {}
         self.commitment = None
+        self.settlement_commitment = None
         for i, raw in enumerate(snapshots):
             v = raw["provenance"]
             ref = SnapshotRef(f"test-{i}", raw["race_date"], raw["snapshot_type"],
@@ -32,6 +33,9 @@ class MemoryD1:
 
     def read_forecast_commitment(self, *, race_date, meeting, race):
         return self.commitment
+
+    def read_settlement_commitment(self, **identity):
+        return self.settlement_commitment
 
 
 class IntegrityTests(unittest.TestCase):
@@ -54,9 +58,18 @@ class IntegrityTests(unittest.TestCase):
             def check(body, label):
                 path = p / (label + ".json")
                 sha = write_once(path, body)
+                db.settlement_commitment = dict(forecast_sha256=digest,settlement_sha256=sha,
+                    created_at=(START+timedelta(minutes=21)).isoformat())
                 return load_pairs([{"forecast": str(fpath), "forecast_sha256": digest,
                                     "settlement": str(path), "settlement_sha256": sha}], archive_reader=db)
-            self.assertTrue(check(settlement, "valid")[0]["d1_verified"])
+            valid=check(settlement, "valid")[0]
+            self.assertTrue(valid["d1_verified"])
+            self.assertEqual(valid["available"], START+timedelta(minutes=21))
+            pair={"forecast":str(fpath),"forecast_sha256":digest,
+                  "settlement":str(p/"valid.json"),"settlement_sha256":valid["settlement_sha256"]}
+            db.settlement_commitment["settlement_sha256"]="0"*64
+            with self.assertRaises(ValueError):
+                load_pairs([pair],archive_reader=db)
             for i, (field, value) in enumerate([
                 ("actual_top5", [1, 3, 2, 5, 6]), ("incident_count", 0),
                 ("classified_count", 5), ("result_sha256", "0"*64),
@@ -95,3 +108,4 @@ class IntegrityTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 load_pairs([{"forecast":str(altered_path),"forecast_sha256":altered_sha,
                              "settlement":str(spath),"settlement_sha256":ssha}], archive_reader=db)
+
