@@ -4,3 +4,13 @@ __pycache__/
 .env
 *.sqlite3
 .pytest_cache/
+artifacts/
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+*.sqlite3-wal
+*.sqlite3-shm
+drive-outbox/
+*.oauth.json
+client_secret*.json
+*drive_credentials*.json

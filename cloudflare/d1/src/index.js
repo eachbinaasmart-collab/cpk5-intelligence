@@ -15,6 +15,18 @@ async function digest(value) {
   return new Uint8Array(await crypto.subtle.digest("SHA-256", encoder.encode(value)));
 }
 
+function stableValue(value) {
+  if (Array.isArray(value)) return value.map(stableValue);
+  if (value && typeof value === "object") {
+    return Object.fromEntries(Object.keys(value).sort().map(k => [k, stableValue(value[k])]));
+  }
+  return value;
+}
+
+async function shaHex(value) {
+  return Array.from(await digest(value), b => b.toString(16).padStart(2, "0")).join("");
+}
+
 async function constantTimeEqual(left, right) {
   const a = await digest(left);
   const b = await digest(right);
@@ -26,8 +38,11 @@ async function constantTimeEqual(left, right) {
 async function authorized(request, env) {
   const configured = env.INGEST_TOKEN;
   const supplied = (request.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
-  if (!configured || !supplied) return false;
-  return constantTimeEqual(configured, supplied);
+  if (!supplied) return false;
+  if (configured && await constantTimeEqual(configured, supplied)) return true;
+  // Optional separate token: read access only, cannot ingest or mutate.
+  return request.method === "GET" && Boolean(env.READ_TOKEN) &&
+    await constantTimeEqual(env.READ_TOKEN, supplied);
 }
 
 function validDate(value) {
@@ -77,7 +92,22 @@ export default {
         return json({ error: "invalid_snapshot" }, 422);
       }
 
-      const payloadJson = JSON.stringify(payload);
+      let payloadJson = JSON.stringify(payload);
+      // Legacy clients remain accepted, but a new client sends the exact
+      // canonical text so Python's float representation is not lost.
+      if (body.payload_canonical_json !== undefined) {
+        const canonical = body.payload_canonical_json;
+        try {
+          if (typeof canonical !== "string" ||
+              JSON.stringify(stableValue(JSON.parse(canonical))) !== JSON.stringify(stableValue(payload)) ||
+              await shaHex(canonical) !== provenance.payload_sha256.toLowerCase()) {
+            return json({ error: "payload_integrity_mismatch" }, 422);
+          }
+          payloadJson = canonical;
+        } catch {
+          return json({ error: "payload_integrity_mismatch" }, 422);
+        }
+      }
       if (encoder.encode(payloadJson).length > 1_900_000) {
         return json({ error: "payload_too_large", max_bytes: 1900000 }, 413);
       }
@@ -105,11 +135,12 @@ export default {
           payloadJson,
         ).run();
 
-        return json({
-          status: "stored",
-          inserted: (result.meta?.changes || 0) === 1,
-          snapshot_id: snapshotId,
-        }, 201);
+        const inserted = result.meta?.changes === 1;
+        const saved = inserted ? { snapshot_id: snapshotId } : await env.DB.prepare(
+          "SELECT snapshot_id FROM pmu_snapshots WHERE source_url = ? AND fetched_at = ? AND raw_sha256 = ?"
+        ).bind(provenance.source_url, provenance.fetched_at, provenance.raw_sha256).first();
+        if (!saved?.snapshot_id) return json({ error: "snapshot_not_found" }, 503);
+        return json({ status: "stored", inserted, snapshot_id: saved.snapshot_id }, inserted ? 201 : 200);
       } catch {
         return json({ error: "database_write_failed" }, 503);
       }
@@ -142,6 +173,29 @@ export default {
         conditions.push("race = ?");
         values.push(Number(race));
       }
+      const fingerprint = url.searchParams.get("payload_sha256");
+      if (fingerprint !== null) {
+        if (!isSha256(fingerprint)) return json({ error: "invalid_hash" }, 422);
+        conditions.push("payload_sha256 = ?");
+        values.push(fingerprint);
+      }
+      const fetched = url.searchParams.get("fetched_at");
+      if (fetched !== null) {
+        conditions.push("fetched_at = ?");
+        values.push(fetched);
+      }
+      // Opt-in stable metadata pagination for bounded archival jobs. Legacy
+      // clients still see the original fetched_at ordering and exact filters.
+      const byId = url.searchParams.get("order") === "id";
+      const after = url.searchParams.get("after_id");
+      if (byId && (!raceDate || url.searchParams.get("include_payload") === "1" || fingerprint !== null || fetched !== null) ||
+          after !== null && (!byId || !/^[A-Za-z0-9_-]{1,100}$/.test(after))) {
+        return json({ error: "invalid_snapshot_pagination" }, 422);
+      }
+      if (after !== null) {
+        conditions.push("snapshot_id > ?");
+        values.push(after);
+      }
       const requestedLimit = Number.parseInt(url.searchParams.get("limit") || "50", 10);
       const limit = Number.isFinite(requestedLimit)
         ? Math.min(100, Math.max(1, requestedLimit))
@@ -151,10 +205,13 @@ export default {
         "snapshot_id, schema_version, snapshot_type, race_date, meeting, race, fetched_at, source_url, http_status, content_type, raw_bytes, raw_sha256, payload_sha256, created_at";
       const where = conditions.length ? `WHERE ${conditions.join(" AND ")}` : "";
       const statement = env.DB.prepare(
-        `SELECT ${columns} FROM pmu_snapshots ${where} ORDER BY fetched_at DESC LIMIT ?`
+        `SELECT ${columns} FROM pmu_snapshots ${where} ORDER BY ${byId ? "snapshot_id ASC" : "fetched_at DESC"} LIMIT ?`
       ).bind(...values, limit);
       const result = await statement.all();
-      return json({ results: result.results || [], count: result.results?.length || 0 });
+      const rows = result.results || [];
+      return json({ results: rows, count: rows.length,
+        ...(byId ? { pagination: "snapshot_id_asc_v1", next_after_id: rows.length === limit ? rows[rows.length - 1].snapshot_id : null } : {})
+      });
     }
 
     return json({ error: "not_found" }, 404);

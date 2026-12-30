@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import json
+import hashlib
+import re
 from typing import Any, Callable
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
@@ -44,7 +46,16 @@ def archive_snapshot(
     if not archive_url or not token:
         raise ValueError("URL et token d'archive requis.")
     url = f"{archive_url.rstrip('/')}/v1/snapshots"
-    body = json.dumps(snapshot, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    # Preserve Python's canonical representation (including e.g. 2.0).
+    try:
+        canonical = json.dumps(snapshot["payload"], ensure_ascii=False, sort_keys=True,
+                               separators=(",", ":"), allow_nan=False)
+        if hashlib.sha256(canonical.encode()).hexdigest() != snapshot["provenance"]["payload_sha256"]:
+            raise PMUArchiveError("Empreinte source incohérente avant archivage.")
+    except (KeyError, TypeError, ValueError) as exc:
+        raise PMUArchiveError("Snapshot invalide avant archivage.") from exc
+    body = json.dumps({**snapshot, "payload_canonical_json": canonical}, ensure_ascii=False,
+                      separators=(",", ":"), allow_nan=False).encode("utf-8")
     request = Request(
         url,
         data=body,
@@ -65,7 +76,8 @@ def archive_snapshot(
                 payload = json.loads(raw.decode("utf-8"))
             except (UnicodeDecodeError, json.JSONDecodeError) as exc:
                 raise PMUArchiveError("Réponse archive non JSON.") from exc
-            if not isinstance(payload, dict) or payload.get("status") != "stored":
+            if (not isinstance(payload, dict) or payload.get("status") != "stored"
+                    or not isinstance(payload.get("inserted"), bool) or not payload.get("snapshot_id")):
                 raise PMUArchiveError("Réponse archive inattendue.")
             return payload
     except HTTPError as exc:
@@ -87,61 +99,43 @@ def verify_snapshot_reads(
     """
     if not archive_url or not token:
         raise ValueError("URL et token d'archive requis.")
-    expected_by_date: dict[str, set[tuple[str, int | None, int | None, str]]] = {}
+    if not snapshots:
+        raise PMUArchiveError("Aucun snapshot à vérifier.")
+    dates = set()
+    missing = []
     for snapshot in snapshots:
         provenance = snapshot.get("provenance") or {}
-        fingerprint = provenance.get("payload_sha256")
-        race_date = snapshot.get("race_date")
-        if not isinstance(race_date, str) or not isinstance(fingerprint, str):
-            raise PMUArchiveError("Snapshot sans date ou empreinte payload_sha256.")
-        expected_by_date.setdefault(race_date, set()).add((
-            str(snapshot.get("snapshot_type") or ""),
-            snapshot.get("meeting") if isinstance(snapshot.get("meeting"), int) else None,
-            snapshot.get("race") if isinstance(snapshot.get("race"), int) else None,
-            fingerprint,
-        ))
-
-    verified = 0
-    missing: list[dict[str, Any]] = []
-    for race_date, expected in sorted(expected_by_date.items()):
-        query = urlencode({"date": race_date, "limit": "100"})
+        digest = provenance.get("payload_sha256")
+        date = snapshot.get("race_date")
+        if not isinstance(date, str) or not isinstance(digest, str) or not re.fullmatch(r"[a-fA-F0-9]{64}", digest):
+            raise PMUArchiveError("Date ou empreinte de snapshot invalide.")
+        dates.add(date)
+        expected = {key: snapshot.get(key) for key in ("race_date", "snapshot_type", "meeting", "race")}
+        expected["payload_sha256"] = digest
+        params = {"date": date, "type": expected["snapshot_type"], "payload_sha256": digest, "limit": 100}
+        for key in ("meeting", "race"):
+            if expected[key] is not None:
+                params[key] = expected[key]
+        if provenance.get("fetched_at"):
+            params["fetched_at"] = provenance["fetched_at"]
+        for key in ("fetched_at", "source_url", "raw_sha256"):
+            if provenance.get(key):
+                expected[key] = provenance[key]
         request = Request(
-            f"{archive_url.rstrip('/')}/v1/snapshots?{query}",
-            headers={
-                "Accept": "application/json",
-                "Authorization": f"Bearer {token}",
-                "User-Agent": "CPK5-Intelligence/1.0 (D1 read-only verification)",
-            },
+            f"{archive_url.rstrip('/')}/v1/snapshots?{urlencode(params)}",
+            headers={"Accept": "application/json", "Authorization": f"Bearer {token}"},
             method="GET",
         )
-        payload = _request_json(request, opener)
-        rows = payload.get("results")
+        rows = _request_json(request, opener).get("results")
         if not isinstance(rows, list):
             raise PMUArchiveError("Réponse GET D1 sans liste results.")
-        available = {
-            (
-                str(row.get("snapshot_type") or ""),
-                row.get("meeting") if isinstance(row.get("meeting"), int) else None,
-                row.get("race") if isinstance(row.get("race"), int) else None,
-                str(row.get("payload_sha256") or ""),
-            )
-            for row in rows if isinstance(row, dict)
-        }
-        for item in expected:
-            if item in available:
-                verified += 1
-            else:
-                missing.append({
-                    "date": race_date,
-                    "snapshot_type": item[0],
-                    "meeting": item[1],
-                    "race": item[2],
-                    "payload_sha256": item[3],
-                })
+        if not any(isinstance(row, dict) and all(row.get(k) == v for k, v in expected.items())
+                   for row in rows):
+            missing.append(expected)
     return {
         "status": "PASS" if not missing else "WARN",
-        "expected": sum(len(items) for items in expected_by_date.values()),
-        "verified": verified,
+        "expected": len(snapshots),
+        "verified": len(snapshots) - len(missing),
         "missing": missing,
-        "dates_checked": sorted(expected_by_date),
+        "dates_checked": sorted(dates),
     }

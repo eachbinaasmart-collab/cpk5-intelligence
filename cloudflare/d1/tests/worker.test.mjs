@@ -8,7 +8,7 @@ async function sha(value) {
   return Array.from(new Uint8Array(bytes), (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
-function fakeDb() {
+function fakeDb(changes = 1) {
   const state = { sql: "", values: [], writes: 0 };
   return {
     state,
@@ -20,13 +20,13 @@ function fakeDb() {
           return {
             async run() {
               state.writes += 1;
-              return { meta: { changes: 1 } };
+              return { meta: { changes } };
             },
             async all() {
               return { results: [] };
             },
             async first() {
-              return { ok: 1 };
+              return { snapshot_id: "existing" };
             },
           };
         },
@@ -66,6 +66,9 @@ test("POST stores a validated PMU result snapshot with raw byte metadata", async
     },
     body: JSON.stringify(snapshot),
   });
+  const duplicate = await worker.fetch(request.clone(), { DB: fakeDb(0), INGEST_TOKEN: "test-token" });
+  assert.equal(duplicate.status, 200);
+  assert.deepEqual(await duplicate.json(), { status: "stored", inserted: false, snapshot_id: "existing" });
   const response = await worker.fetch(request, { DB: db, INGEST_TOKEN: "test-token" });
   const result = await response.json();
 
@@ -95,4 +98,70 @@ test("GET health checks D1 without exposing archive data", async () => {
   const response = await worker.fetch(request, { DB: db });
   assert.equal(response.status, 200);
   assert.deepEqual(await response.json(), { status: "ok", service: "cpk5-pmu-archive" });
+});
+
+test("GET filters before LIMIT by fingerprint and collection time", async () => {
+  const db = fakeDb();
+  const digest = "a".repeat(64);
+  const stamp = "2026-12-26T08:00:00+00:00";
+  const params = new URLSearchParams({ payload_sha256: digest, fetched_at: stamp });
+  const req = new Request("https://example.org/v1/snapshots?" + params, {
+    headers: { Authorization: "Bearer fake" }
+  });
+  const res = await worker.fetch(req, { DB: db, INGEST_TOKEN: "fake" });
+  assert.equal(res.status, 200);
+  assert.match(db.state.sql, /payload_sha256 = \? AND fetched_at = \?.*LIMIT/);
+  assert.deepEqual(db.state.values, [digest, stamp, 50]);
+  assert.equal(db.state.writes, 0);
+});
+
+test("POST preserves verified canonical numeric representation and rejects mismatch", async () => {
+  const db = fakeDb();
+  const canonical = '{"rapport":2.0,"x":true}';
+  const snapshot = {
+    snapshot_type: "participants", race_date: "2026-12-25", meeting: 1, race: 1,
+    provenance: {
+      source_url: "https://online.turfinfo.api.pmu.fr/rest/client/61/programme/25122026/R1/C1/participants",
+      fetched_at: "2026-12-25T12:00:00Z", http_status: 200,
+      raw_bytes: encoder.encode(canonical).length,
+      raw_sha256: await sha(canonical), payload_sha256: await sha(canonical)
+    },
+    payload: { x: true, rapport: 2 },
+    payload_canonical_json: canonical
+  };
+  const make = body => new Request("https://archive.example.workers.dev/v1/snapshots", {
+    method: "POST", headers: { Authorization: "Bearer test-token" }, body: JSON.stringify(body)
+  });
+  const ok = await worker.fetch(make(snapshot), {DB: db, INGEST_TOKEN: "test-token"});
+  assert.equal(ok.status, 201);
+  assert.equal(db.state.values[12], canonical);
+  const bad = await worker.fetch(make({...snapshot,payload_canonical_json:'{"rapport":3.0,"x":true}'}),
+                                 {DB: db, INGEST_TOKEN:"test-token"});
+  assert.equal(bad.status,422);
+  assert.equal(db.state.writes,1);
+});
+
+test("separate read token can read but cannot write", async () => {
+  const db = fakeDb();
+  const env = {DB: db, INGEST_TOKEN: "writer", READ_TOKEN: "reader"};
+  const get = new Request("https://archive.example/v1/snapshots?date=2026-12-25",
+                          {headers: {Authorization: "Bearer reader"}});
+  assert.equal((await worker.fetch(get,env)).status,200);
+  const post = new Request("https://archive.example/v1/snapshots",
+                           {method:"POST", headers:{Authorization:"Bearer reader"},body:"{}"});
+  assert.equal((await worker.fetch(post,env)).status,401);
+  assert.equal(db.state.writes,0);
+});
+
+test("optional keyset metadata paging filters by date and snapshot id", async () => {
+  const db = fakeDb();
+  const req = new Request("https://example.org/v1/snapshots?date=2026-12-29&type=participants&order=id&after_id=abc-123&limit=100",
+    { headers: { Authorization: "Bearer read-token" } });
+  const response = await worker.fetch(req, { DB: db, READ_TOKEN: "read-token" });
+  assert.equal(response.status, 200);
+  assert.match(db.state.sql, /race_date = \? AND snapshot_type = \? AND snapshot_id > \? ORDER BY snapshot_id ASC LIMIT/);
+  assert.deepEqual(db.state.values, ["2026-12-29", "participants", "abc-123", 100]);
+  assert.deepEqual(await response.json(), {results:[],count:0,pagination:"snapshot_id_asc_v1",next_after_id:null});
+  const bad = new Request("https://example.org/v1/snapshots?order=id&after_id=abc", {headers:{Authorization:"Bearer read-token"}});
+  assert.equal((await worker.fetch(bad,{DB:db,READ_TOKEN:"read-token"})).status,422);
 });

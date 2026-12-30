@@ -1,0 +1,19 @@
+{
+  "source": "Turfin Data",
+  "attribution": "D'après les données PMU, analyse Turfin, https://turfin.fr/turfin-data",
+  "license": "CC-BY-4.0",
+  "license_url": "https://creativecommons.org/licenses/by/4.0/",
+  "dataset_url": "https://huggingface.co/datasets/Warzi/pmu-horse-racing-aggregates",
+  "source_file": "turfin-data-disqualifications-trot.csv",
+  "period_start": "2026-01-01",
+  "period_end": "2026-10-07",
+  "computed_on": "2026-10-07",
+  "retrieved_on": "2026-12-28",
+  "processing": "Text retrieved through the Hub file reader; local UTF-8/LF representation, not claimed as exact upstream bytes.",
+  "local_sha256": "c3cd3d5e5ca6869a528149b53c385a21b69a40249c7cb6e37ed015a3b72a6078",
+  "metric": "DISQUALIFICATION_ONLY",
+  "scope": "TROT_ATTELE_AND_MONTE_COMBINED",
+  "allowed_use": "DESCRIPTIVE_DIAGNOSTIC_ONLY",
+  "min_track_starts": 1000,
+  "national_starts": 69369
+}

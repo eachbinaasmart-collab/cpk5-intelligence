@@ -1,0 +1,184 @@
+[
+  {
+    "race_id": "2014-12-16/R1/C3",
+    "race_date": "2014-12-16",
+    "discipline": "HAIES",
+    "track": "PAU",
+    "race_family": "GEORGES_PASTRE_HANDICAP_4ANS",
+    "distance_m": 3500,
+    "starters": 16,
+    "nonclassified": 9,
+    "source_kind": "PUBLIC_RESULT_REVIEW",
+    "sources": [
+      "https://www.canalturf.com/resultats-PMU/2014-12-16/pau/112287_prix-georges-pastre.html"
+    ],
+    "note": "17 inscrits, 1 NP, 6 arrêtés + 3 tombés."
+  },
+  {
+    "race_id": "2015-12-15/R1/C3",
+    "race_date": "2015-12-15",
+    "discipline": "HAIES",
+    "track": "PAU",
+    "race_family": "GEORGES_PASTRE_HANDICAP_4ANS",
+    "distance_m": 3500,
+    "starters": 16,
+    "nonclassified": 5,
+    "source_kind": "PUBLIC_RESULT_REVIEW",
+    "sources": [
+      "https://www.canalturf.com/resultats-PMU/2015-12-15/pau/128871_prix-georges-pastre.html"
+    ],
+    "note": "17 inscrits, 1 NP, 4 arrêtés + 1 tombé."
+  },
+  {
+    "race_id": "2016-12-21/R1/C3",
+    "race_date": "2016-12-21",
+    "discipline": "HAIES",
+    "track": "PAU",
+    "race_family": "GEORGES_PASTRE_HANDICAP_4ANS",
+    "distance_m": 3500,
+    "starters": 16,
+    "nonclassified": 4,
+    "source_kind": "PUBLIC_RESULT_REVIEW",
+    "sources": [
+      "https://www.zone-turf.fr/cheval/grenehout-464412/",
+      "https://www.gbet.fr/courses/pau/2016-12-21/r1/c3/prix-biraben-foie-gras-prix-georges-pastre/"
+    ],
+    "note": "16 départs, 4 abandons (table de la course, corroborée par 12 classés)."
+  },
+  {
+    "race_id": "2017-12-20/R1/C3",
+    "race_date": "2017-12-20",
+    "discipline": "HAIES",
+    "track": "PAU",
+    "race_family": "GEORGES_PASTRE_HANDICAP_4ANS",
+    "distance_m": 3500,
+    "starters": 15,
+    "nonclassified": 5,
+    "source_kind": "PUBLIC_RESULT_REVIEW",
+    "sources": [
+      "https://www.canalturf.com/resultats-PMU/2017-12-20/pau/163258_prix-georges-pastre.html"
+    ],
+    "note": "15 départs, 2 arrêtés + 3 tombés."
+  },
+  {
+    "race_id": "2018-12-19/R1/C4",
+    "race_date": "2018-12-19",
+    "discipline": "HAIES",
+    "track": "PAU",
+    "race_family": "GEORGES_PASTRE_HANDICAP_4ANS",
+    "distance_m": 3500,
+    "starters": 17,
+    "nonclassified": 7,
+    "source_kind": "PUBLIC_RESULT_REVIEW",
+    "sources": [
+      "https://www.canalturf.com/resultats-PMU/2018-12-19/pau/180735_prix-biraben-foie-gras-prix-georges-pastre.html"
+    ],
+    "note": "17 départs, 6 arrêtés + 1 tombé."
+  },
+  {
+    "race_id": "2019-12-18/R1/C3",
+    "race_date": "2019-12-18",
+    "discipline": "HAIES",
+    "track": "PAU",
+    "race_family": "GEORGES_PASTRE_HANDICAP_4ANS",
+    "distance_m": 3500,
+    "starters": 16,
+    "nonclassified": 7,
+    "source_kind": "PUBLIC_RESULT_REVIEW",
+    "sources": [
+      "https://www.geny.com/course/1117138-2019-12-18-pau-prix-georges-pastre/arrivee-rapports"
+    ],
+    "note": "16 départs, 6 arrêtés + 1 disqualifié (Di), 9 classés."
+  },
+  {
+    "race_id": "2020-12-15/R1/C4",
+    "race_date": "2020-12-15",
+    "discipline": "HAIES",
+    "track": "PAU",
+    "race_family": "GEORGES_PASTRE_HANDICAP_4ANS",
+    "distance_m": 3500,
+    "starters": 14,
+    "nonclassified": 7,
+    "source_kind": "PUBLIC_RESULT_REVIEW",
+    "sources": [
+      "https://www.zeturf.fr/fr/course-du-jour/2020-12-15/R1C4-pau-prix-biraben-foie-gras-prix-georges-pastre"
+    ],
+    "note": "14 départs, 1 NP explicitement exclu, 7 arrêtés."
+  },
+  {
+    "race_id": "2021-12-14/R1/C4",
+    "race_date": "2021-12-14",
+    "discipline": "HAIES",
+    "track": "PAU",
+    "race_family": "GEORGES_PASTRE_HANDICAP_4ANS",
+    "distance_m": 3500,
+    "starters": 15,
+    "nonclassified": 5,
+    "source_kind": "PUBLIC_RESULT_REVIEW",
+    "sources": [
+      "https://www.france-galop.com/sites/default/files/2022-01/21obst25.pdf#page=68",
+      "https://www.geny.com/course/1281733-2021-12-14-pau-prix-biraben-foie-gras/arrivee-rapports"
+    ],
+    "note": "France Galop : 15 départs, 16 partants définitifs, NP vétérinaire. 10 classés et 5 incidents, corroborés par Geny. La mention 16 inscrits tous courus d'une autre source est écartée."
+  },
+  {
+    "race_id": "2022-12-20/R1/C4",
+    "race_date": "2022-12-20",
+    "discipline": "HAIES",
+    "track": "PAU",
+    "race_family": "GEORGES_PASTRE_HANDICAP_4ANS",
+    "distance_m": 3500,
+    "starters": 16,
+    "nonclassified": 4,
+    "source_kind": "PUBLIC_RESULT_REVIEW",
+    "sources": [
+      "https://www.geny.com/course/1372035-2022-12-20-pau-prix-biraben-foie-gras-prix-georges-pastre/arrivee-rapports"
+    ],
+    "note": "16 départs, 12 classés, 3 arrêtés + 1 tombé."
+  },
+  {
+    "race_id": "2023-12-19/R1/C4",
+    "race_date": "2023-12-19",
+    "discipline": "HAIES",
+    "track": "PAU",
+    "race_family": "GEORGES_PASTRE_HANDICAP_4ANS",
+    "distance_m": 3500,
+    "starters": 15,
+    "nonclassified": 4,
+    "source_kind": "PUBLIC_RESULT_REVIEW",
+    "sources": [
+      "https://www.zeturf.fr/fr/course-du-jour/2023-12-19/R1C4-pau-prix-georges-pastre"
+    ],
+    "note": "15 départs, 4 arrêtés explicitement listés."
+  },
+  {
+    "race_id": "2024-12-17/R1/C4",
+    "race_date": "2024-12-17",
+    "discipline": "HAIES",
+    "track": "PAU",
+    "race_family": "GEORGES_PASTRE_HANDICAP_4ANS",
+    "distance_m": 3500,
+    "starters": 15,
+    "nonclassified": 3,
+    "source_kind": "PUBLIC_RESULT_REVIEW",
+    "sources": [
+      "https://www.canalturf.com/resultats-PMU/2024-12-17/pau/358270_prix-etalon-castle-du-berlais-haras-du-lion-prix-georges-pastre.html"
+    ],
+    "note": "15 départs, 3 arrêtés."
+  },
+  {
+    "race_id": "2025-12-16/R1/C4",
+    "race_date": "2025-12-16",
+    "discipline": "HAIES",
+    "track": "PAU",
+    "race_family": "GEORGES_PASTRE_HANDICAP_4ANS",
+    "distance_m": 3500,
+    "starters": 14,
+    "nonclassified": 3,
+    "source_kind": "PUBLIC_RESULT_REVIEW",
+    "sources": [
+      "https://www.canalturf.com/resultats-PMU/2025-12-16/pau/392169_prix-etalon-castle-du-berlais-haras-du-lion-prix-georges-pastre.html"
+    ],
+    "note": "14 départs, 1 arrêté + 2 tombés."
+  }
+]

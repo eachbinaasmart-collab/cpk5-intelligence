@@ -1,4 +1,5 @@
 import json
+import hashlib
 import unittest
 from unittest.mock import Mock
 from urllib.error import URLError
@@ -25,7 +26,7 @@ class PMUArchiveTests(unittest.TestCase):
                 "http_status": 200,
                 "content_type": "application/json",
                 "raw_sha256": "a" * 64,
-                "payload_sha256": "b" * 64,
+                "payload_sha256": hashlib.sha256(b'{"arriveeDefinitive":true}').hexdigest(),
             },
             "payload": {"arriveeDefinitive": True},
         }
@@ -35,6 +36,7 @@ class PMUArchiveTests(unittest.TestCase):
         self.assertEqual(request.full_url, "https://cpk5.example.workers.dev/v1/snapshots")
         self.assertEqual(request.get_header("Authorization"), "Bearer secret")
         self.assertNotIn("secret", request.data.decode("utf-8"))
+        self.assertEqual(json.loads(request.data)["payload_canonical_json"], '{"arriveeDefinitive":true}')
 
     def test_readback_uses_authenticated_get_and_verifies_payload_fingerprint(self):
         response = Mock()
