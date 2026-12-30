@@ -15,7 +15,7 @@ from urllib.parse import urlencode
 from urllib.request import Request
 
 from app.pmu_archive_reader import ArchiveReader, _default_open
-from app.pmu_archive import PMUArchiveError
+from app.pmu_archive import ARCHIVE_USER_AGENT, PMUArchiveError
 
 # Pin this manual production diagnostic to the deployed archive origin.
 # Never forward credentials to a redirected or unexpected host.
@@ -23,7 +23,7 @@ EXPECTED_ORIGIN = "https://cpk5-pmu-archive.auxclimrabat.workers.dev"
 
 
 def _probe(url, *, token=None, opener=_default_open):
-    headers = {"Accept": "application/json"}
+    headers = {"Accept": "application/json", "User-Agent": ARCHIVE_USER_AGENT}
     if token is not None:
         headers["Authorization"] = "Bearer " + token
     request = Request(url, method="GET", headers=headers)
