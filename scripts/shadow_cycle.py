@@ -9,6 +9,7 @@ from app.pmu_client import get_programme_snapshot, get_participants_snapshot, ge
 from app.pmu_archive_reader import utc_time, ArchiveReader
 from app.shadow_calibration import load_verified, load_pairs, report_shadow
 from app.shadow_archive import archive_and_verify, verify_shadow_pair
+from app.shadow_journal import ShadowJournal
 from scripts.live_pilot import (now, shadow_inventory, freeze_shadow, settle, write_once,
                                 GUARD)
 
@@ -49,7 +50,8 @@ def _receipts(root, archive_reader=None, *, allow_local=False):
 
 def cycle(day,root,*,clock=now,programme_reader=get_programme_snapshot,
           participants_reader=get_participants_snapshot,result_reader=get_course_result_snapshot,
-          calibration_cutoff=None,max_attempts=4,archive_required=True,archive_url=None,archive_token=None):
+          calibration_cutoff=None,max_attempts=4,archive_required=True,archive_url=None,archive_token=None,
+          archive_read_token=None,durable_journal=None):
     """Run once, idempotent per race and bounded requests; no post-start freeze.
 
     Returns inventory, frozen/missed/deferred attempts, and reconciliation
@@ -62,7 +64,11 @@ def cycle(day,root,*,clock=now,programme_reader=get_programme_snapshot,
     root.mkdir(parents=True,exist_ok=True,mode=0o700)
     if archive_required and (not archive_url or not archive_token):
         raise ValueError("Archivage SHADOW obligatoire mais identifiants D1 absents.")
-    archive_reader = ArchiveReader(archive_url, archive_token) if archive_required else None
+    if durable_journal is not None:
+        if not archive_required or not archive_read_token or archive_read_token==archive_token:
+            raise ValueError("Journal durable requis avec deux jetons distincts.")
+        durable_journal.restore(root)
+    archive_reader = ArchiveReader(archive_url, archive_read_token or archive_token) if archive_required else None
     archive_refs=[]
     def archive(kind, day_value, meeting, race, raw):
         if not archive_required:
@@ -109,7 +115,8 @@ def cycle(day,root,*,clock=now,programme_reader=get_programme_snapshot,
             f=freeze_shadow({"snapshots":[programme,snapshot]},m,n,training_manifest=pairs,archive_refs=pre_refs,archive_reader=archive_reader,
                             calibration_cutoff=calibration_cutoff,clock=clock)
             sha=write_once(folder/"forecast.json",f,deadline=start,clock=clock)
-            commitment = archive_reader.commit_forecast(f, sha, guard=GUARD) if archive_required else None
+            commitment = (durable_journal.save_forecast(f, sha, guard=GUARD) if durable_journal is not None else
+                          archive_reader.commit_forecast(f, sha, guard=GUARD) if archive_required else None)
             write_once(folder/"forecast-receipt.json",{"sha256":sha,"d1_commitment":commitment})
             entries.append(dict(state,status="FROZEN_SHADOW",sha256=sha))
         except (ValueError,OSError,RuntimeError) as exc:
@@ -137,14 +144,19 @@ def cycle(day,root,*,clock=now,programme_reader=get_programme_snapshot,
             if archive_reader is not None:
                 verify_shadow_pair(f, s, fsha, reader=archive_reader)
             sha=write_once(folder/"settlement.json",s)
+            if durable_journal is not None:
+                durable_journal.save_settlement(f,s,sha)
             write_once(folder/"settlement-receipt.json",{"sha256":sha})
             pairs.append({"forecast":str(fpath),"forecast_sha256":fsha,
                           "settlement":str(folder/"settlement.json"),"settlement_sha256":sha})
             entries.append(dict(state,status="SETTLED_SHADOW",sha256=sha))
         except (ValueError,OSError,RuntimeError) as exc:
             entries.append(dict(state,status="RESULT_PENDING_OR_REJECTED",reason=str(exc)))
-    return {"mode":"SHADOW_RESEARCH_CYCLE","programme_status":"VERIFIED" if inventory is not None else "FETCH_ERROR","programme_error":programme_error,"inventory":inventory,
+    report = {"mode":"SHADOW_RESEARCH_CYCLE","race_date":day,"programme_status":"VERIFIED" if inventory is not None else "FETCH_ERROR","programme_error":programme_error,"inventory":inventory,
             "attempts":attempts,"entries":entries,"market_policy":"EXCLUDED"}
+    if durable_journal is not None:
+        durable_journal.save_cycle(day,report)
+    return report
 
 
 def main():
@@ -165,6 +177,7 @@ def main():
             if not url or not token:
                 p.error("Rapport authentifié : CPK5_ARCHIVE_URL et CPK5_ARCHIVE_READ_TOKEN requis (ou --local-only explicite).")
             reader=ArchiveReader(url,token)
+            ShadowJournal(url,token).restore(Path(a.root).resolve())
         _,pairs,issues=_receipts(Path(a.root).resolve(), archive_reader=reader, allow_local=True)
         report=report_shadow(load_pairs(pairs, archive_reader=reader, allow_local=True))
         report["receipt_issues"]=issues
@@ -173,9 +186,18 @@ def main():
         report["attempts"]=0
     else:
         if not a.date: p.error("--date est requis pour un passage de collecte.")
+        url=os.environ.get("CPK5_ARCHIVE_URL")
+        writer=os.environ.get("CPK5_ARCHIVE_TOKEN")
+        reader_token=os.environ.get("CPK5_ARCHIVE_READ_TOKEN")
+        journal=None
+        if not a.local_only:
+            if not url or not writer or not reader_token or writer==reader_token:
+                p.error("Collecte durable : URL, jetons écriture/lecture distincts requis.")
+            journal=ShadowJournal(url,reader_token,write_token=writer)
         report=cycle(a.date,a.root,calibration_cutoff=utc_time(a.calibration_cutoff) if a.calibration_cutoff else None,
                      max_attempts=a.max_attempts,archive_required=not a.local_only,
-                     archive_url=os.environ.get("CPK5_ARCHIVE_URL"),archive_token=os.environ.get("CPK5_ARCHIVE_TOKEN"))
+                     archive_url=url,archive_token=writer,archive_read_token=reader_token,
+                     durable_journal=journal)
     root=Path(a.root)
     root.mkdir(parents=True,exist_ok=True,mode=0o700)
     # Persist inventory and missed attempts, not just successful forecasts.
@@ -185,3 +207,4 @@ def main():
 
 if __name__=="__main__":
     main()
+
