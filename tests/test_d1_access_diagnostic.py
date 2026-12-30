@@ -2,6 +2,8 @@ import io
 import unittest
 from urllib.error import HTTPError
 from scripts.shadow_d1_readonly_check import diagnose_access, EXPECTED_ORIGIN
+from app.pmu_archive import ARCHIVE_USER_AGENT, verify_snapshot_reads
+from app.pmu_archive_reader import ArchiveReader
 
 TOKEN = "a" * 64
 DATE = "2026-12-26"
@@ -16,7 +18,7 @@ class Response(io.BytesIO):
 
 def fake_opener(responses, calls):
     def open_request(request, *, timeout):
-        calls.append((request.full_url, request.get_method(), request.get_header("Authorization")))
+        calls.append((request.full_url, request.get_method(), request.get_header("Authorization"), request.get_header("User-agent")))
         item = responses.pop(0)
         if isinstance(item, Exception):
             raise item
@@ -38,9 +40,24 @@ class AccessDiagnosticTests(unittest.TestCase):
         opener = fake_opener([health(), unauthorized(), Response(200, b'{"results":[{"private":"hidden"}],"count":1}')], calls)
         report = diagnose_access(EXPECTED_ORIGIN, TOKEN, DATE, opener=opener)
         self.assertEqual(report["status"], "PASS")
-        self.assertEqual([c[1:] for c in calls], [("GET", None), ("GET", None), ("GET", "Bearer " + TOKEN)])
+        self.assertEqual([c[1:3] for c in calls], [("GET", None), ("GET", None), ("GET", "Bearer " + TOKEN)])
+        self.assertTrue(all(c[3] == ARCHIVE_USER_AGENT for c in calls))
         self.assertNotIn(TOKEN, str(report))
         self.assertNotIn("hidden", str(report))
+
+    def test_archive_clients_use_same_identifying_user_agent(self):
+        calls = []
+        reader = ArchiveReader(EXPECTED_ORIGIN, TOKEN, opener=fake_opener([
+            Response(200, b'{"results":[]}'),
+            Response(200, b'{"forecast_sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","race_date":"2026-12-26","meeting":1,"race":5,"scheduled_start":"2026-12-26T12:00:00+00:00","created_at":"2026-12-26 11:00:00"}')], calls))
+        reader._get_body({"date": DATE})
+        reader.read_forecast_commitment(race_date=DATE, meeting=1, race=5)
+        verify_snapshot_reads([{"race_date": DATE, "snapshot_type": "programme",
+                                "provenance": {"payload_sha256": "a" * 64}}],
+                              archive_url=EXPECTED_ORIGIN, token=TOKEN,
+                              opener=fake_opener([Response(200, b'{"results":[]}')], calls))
+        self.assertEqual(len(calls), 3)
+        self.assertTrue(all(c[1] == "GET" and c[3] == ARCHIVE_USER_AGENT for c in calls))
 
     def test_403_before_worker_stops_before_credentials(self):
         calls = []
