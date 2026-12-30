@@ -1,0 +1,58 @@
+name: PMU private daily archive
+
+on:
+  schedule:
+    - cron: "15 8 * * *"
+  workflow_dispatch:
+    inputs:
+      race_date:
+        description: "Date PMU YYYY-MM-DD (vide = aujourd'hui à Paris)"
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cpk5-pmu-private-daily-archive
+  cancel-in-progress: false
+
+jobs:
+  capture:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install dependencies without archive credentials
+        run: pip install -r requirements.txt
+      - name: Collect and archive PMU data privately (authorized writing)
+        env:
+          RACE_DATE: ${{ inputs.race_date }}
+          CPK5_ARCHIVE_URL: ${{ secrets.CPK5_ARCHIVE_URL }}
+          CPK5_ARCHIVE_TOKEN: ${{ secrets.CPK5_ARCHIVE_TOKEN }}
+        run: |
+          set -euo pipefail
+          test -n "$CPK5_ARCHIVE_URL" && test -n "$CPK5_ARCHIVE_TOKEN"
+          work=$(mktemp -d)
+          trap 'rm -rf "$work"' EXIT
+          chmod 700 "$work"
+          if ! python -m scripts.pmu_live_audit --date "${RACE_DATE:-$(TZ=Europe/Paris date +%F)}" --output "$work/report.json" >"$work/log" 2>&1; then
+            echo '{"mode":"PMU_PRIVATE_ARCHIVE","status":"FAIL"}'
+            exit 1
+          fi
+          python - "$work/log" <<'PY'
+          import json,sys
+          with open(sys.argv[1]) as f:
+              report=json.loads(f.read().splitlines()[-1])
+          a=report["archive"]
+          print(json.dumps({"mode":"PMU_PRIVATE_ARCHIVE","status":a["status"],
+              "stored":a.get("stored",0),"duplicates":a.get("duplicates",0)}))
+          if a["status"]!="PASS":
+              raise SystemExit(1)
+          PY

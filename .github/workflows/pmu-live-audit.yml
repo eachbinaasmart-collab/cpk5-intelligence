@@ -8,39 +8,41 @@ on:
         required: false
         type: string
   schedule:
-    - cron: "15 8 * * *"
-  push:
-    branches: [main, "feat/**"]
+    - cron: "30 8 * * *"
 
 permissions:
   contents: read
 
 jobs:
   audit:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-      - name: Set up Python
-        uses: actions/setup-python@v5
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Install project dependencies
+      - name: Install dependencies
         run: pip install -r requirements.txt
-      - name: Run deterministic tests
-        run: |
-          python -m compileall -q app scripts tests
-          python -m unittest discover -s tests -v
-      - name: Run read-only PMU live audit
+      # Raw audit reports must never be uploaded or printed; only aggregate counts.
+      - name: Read-only audit of PMU public data (aggregate logs)
         env:
           RACE_DATE: ${{ inputs.race_date }}
-          CPK5_ARCHIVE_URL: ${{ secrets.CPK5_ARCHIVE_URL }}
-          CPK5_ARCHIVE_TOKEN: ${{ secrets.CPK5_ARCHIVE_TOKEN }}
         run: |
-          if [ -n "$RACE_DATE" ]; then
-            python scripts/pmu_live_audit.py --date "$RACE_DATE" --output artifacts/pmu_live_audit.json
-          else
-            python scripts/pmu_live_audit.py --output artifacts/pmu_live_audit.json
+          set -euo pipefail
+          work=$(mktemp -d)
+          trap 'rm -rf "$work"' EXIT
+          chmod 700 "$work"
+          if ! python -m scripts.pmu_live_audit --date "${RACE_DATE:-$(TZ=Europe/Paris date +%F)}" --output "$work/report.json" >"$work/log" 2>&1; then
+            echo '{"mode":"PMU_READONLY_AUDIT","status":"FAIL"}'
+            exit 1
           fi
-      # Raw audit reports must never be uploaded as public workflow artifacts.
-      # D1 is the durable private archive; the runner workspace is ephemeral.
+          python - "$work/report.json" <<'PY'
+          import json,sys
+          with open(sys.argv[1]) as f:
+              report=json.load(f)
+          print(json.dumps({"mode":"PMU_READONLY_AUDIT","status":report["status"],
+              "checks":len(report["checks"]),"historical_checks":len(report["historical_checks"])}))
+          PY
