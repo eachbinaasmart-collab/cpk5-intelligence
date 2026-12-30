@@ -27,7 +27,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from app.pmu_quality import audit_participants, provenance_record
-from app.pmu_archive import PMUArchiveError, archive_snapshot
+from app.pmu_archive import PMUArchiveError, archive_snapshot, verify_snapshot_reads
 
 BASE_URL = "https://online.turfinfo.api.pmu.fr/rest/client/61"
 USER_AGENT = "CPK5-Intelligence/1.0 (PMU read-only audit)"
@@ -477,13 +477,24 @@ def main() -> int:
                     duplicates += 1
             except PMUArchiveError as exc:
                 archive_errors.append(str(exc))
+        readback_summary: dict[str, Any]
+        if archive_errors:
+            readback_summary = {"status": "SKIPPED", "reason": "Écriture D1 incomplète."}
+        else:
+            try:
+                readback_summary = verify_snapshot_reads(
+                    result["snapshots"], archive_url=archive_url, token=archive_token
+                )
+            except PMUArchiveError as exc:
+                readback_summary = {"status": "FAIL", "error": str(exc)}
         archive_summary = {
-            "status": "WARN" if archive_errors else "PASS",
+            "status": "PASS" if not archive_errors and readback_summary.get("status") == "PASS" else "WARN",
             "stored": stored,
             "duplicates": duplicates,
             "errors": archive_errors,
+            "readback": readback_summary,
         }
-        if archive_errors:
+        if archive_summary["status"] != "PASS":
             result["status"] = "WARN"
             output.write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
 
