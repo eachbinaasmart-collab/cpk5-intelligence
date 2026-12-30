@@ -233,6 +233,9 @@ def freeze_shadow(capture, meeting, race, *, training_manifest=(), calibration_c
 
 
 def score_shadow(f,official,result,expected_hash,available):
+    # Preserve the full official arrival and incident labels for reconciliation.
+    official = dict(official, finish_groups=result.payload["ordreArrivee"],
+                    incidents=result.payload["incidents"])
     nums=sorted(n for n,_,s in f["roster"] if s=="PARTANT")
     actual=official["actual_top5"]
     y=[int(n in actual) for n in nums] if actual is not None else None

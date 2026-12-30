@@ -165,3 +165,44 @@ test("optional keyset metadata paging filters by date and snapshot id", async ()
   const bad = new Request("https://example.org/v1/snapshots?order=id&after_id=abc", {headers:{Authorization:"Bearer read-token"}});
   assert.equal((await worker.fetch(bad,{DB:db,READ_TOKEN:"read-token"})).status,422);
 });
+
+test("shadow commitment endpoint authenticates, is immutable, and forbids client timestamps", async () => {
+  let saved = null, writes = 0;
+  const db = {
+    prepare(sql) {
+      return {bind(...args) {
+        return {
+          async run() {
+            assert.match(sql, /julianday\('now'\)/);
+            assert.match(sql, /INSERT OR IGNORE/);
+            writes++;
+            if (!saved) {
+              const [race_date, meeting, race, forecast_sha256, scheduled_start] = args;
+              saved = {race_date, meeting, race, forecast_sha256, scheduled_start,
+                       created_at: "2026-12-30T12:00:00.000Z"};
+            }
+            return {meta:{changes:1}};
+          },
+          async first() { return saved; }
+        };
+      }};
+    }
+  };
+  const env = {DB:db, INGEST_TOKEN:"writer", READ_TOKEN:"reader"};
+  const url = "https://example.org/v1/shadow-forecasts";
+  const body = {race_date:"2026-12-30", meeting:1, race:1,
+                forecast_sha256:"a".repeat(64), scheduled_start:"2026-12-30T13:00:00+00:00"};
+  const post = (b, token="writer") => new Request(url, {method:"POST",
+      headers:{Authorization:"Bearer "+token},body:JSON.stringify(b)});
+  assert.equal((await worker.fetch(post(body,"reader"),env)).status,401);
+  assert.equal((await worker.fetch(post({...body,created_at:"fake"}),env)).status,422);
+  assert.equal(writes,0);
+  const first = await worker.fetch(post(body),env);
+  assert.equal(first.status,200);
+  assert.equal((await first.json()).created_at,saved.created_at);
+  assert.equal((await worker.fetch(post({...body,forecast_sha256:"b".repeat(64)}),env)).status,409);
+  const params = new URLSearchParams({race_date:body.race_date, meeting:"1",race:"1"});
+  const response = await worker.fetch(new Request(url+"?"+params,{headers:{Authorization:"Bearer reader"}}),env);
+  assert.equal(response.status,200);
+  assert.equal((await response.json()).forecast_sha256,body.forecast_sha256);
+});

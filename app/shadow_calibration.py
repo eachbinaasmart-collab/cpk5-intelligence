@@ -99,14 +99,10 @@ def load_pairs(manifest, *, archive_reader=None):
         y=checked_y([int(n in actual) for n in nums],len(nums)) if actual is not None else None
         d1_verified = False
         if archive_reader is not None:
-            from app.shadow_archive import restore_shadow_evidence
-            evidence = restore_shadow_evidence(f, s, reader=archive_reader)
-            pre_created = [utc_time(x["created_at"], db_clock=True) for x in evidence["pre_race"]["snapshots"]]
-            post_created = [utc_time(x["created_at"], db_clock=True) for x in evidence["post_race"]["snapshots"]]
-            if (len(pre_created) != 2 or len(post_created) != 2
-                    or any(t > frozen for t in pre_created)
-                    or any(t < start or t > available for t in post_created)):
-                raise ValueError("Horodatages D1 incompatibles avec la chronologie pré/post-course.")
+            from app.shadow_archive import verify_shadow_pair
+            verified = verify_shadow_pair(f, s, item["forecast_sha256"], reader=archive_reader)
+            actual = verified["official"]["actual_top5"]
+            y = checked_y([int(n in actual) for n in nums], len(nums)) if actual is not None else None
             d1_verified = True
         rows.append({"f":f,"s":s,"nums":nums,"y":y,"available":available,
                      "event":start,"forecast_sha256":item["forecast_sha256"],
@@ -180,7 +176,7 @@ def report_shadow(rows):
                             raise ValueError("P5 calibrée divergente de la version figée.")
                         values=(brier(c,y),brier(p,y),brier(u,y))
                         cal.append(values)
-                        if fit.get("protocol")=="FIXED_CHRONOLOGICAL_BLOCK":
+                        if fit.get("protocol")=="FIXED_CHRONOLOGICAL_BLOCK" and r.get("d1_verified") is True:
                             sig=hashlib.sha256(json.dumps(fit,sort_keys=True,separators=(",",":")).encode()).hexdigest()
                             blocks.setdefault(sig,[]).append(values)
                 n=len(entries);nc=len(cal)
@@ -206,6 +202,7 @@ def report_shadow(rows):
                     "descriptive_gain_vs_uniform":any(b["descriptive_gain"] for b in holdouts),
                     "promotion":"NOT_AUTHORIZED"}
         result[discipline]={"settled_quinte_races":len(group),"unique_top5":sum(r["y"] is not None for r in group),
+                            "d1_verified_races":sum(r.get("d1_verified") is True for r in group),
                             "modules":summary}
     return {"mode":"SHADOW_RESEARCH_ONLY","coverage_denominator":"HASH_PINNED_SETTLED_PAIRS_ONLY",
             "by_discipline":result,"min_calibration_races":MIN_TRAIN,"min_validation_races":MIN_VALIDATION,

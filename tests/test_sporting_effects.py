@@ -68,6 +68,21 @@ class EffectsTests(unittest.TestCase):
         self.assertGreater(fit["within_line_pairs"],0)
         self.assertIn("shoe:FERRE",fit["risk_model"]["effects"])
         self.assertIsNone(fit["public_p5"])
+        # Volté observations form a separate shoeing stratum without geometry.
+        volte = replace(ctx, start="VOLTE")
+        volt_rows = [replace(r, context=volte, geometry=None,
+                     runners={h:dict(v, position=None) for h,v in r.runners.items()})
+                     for r in rows]
+        result = fit_effects(volt_rows, **dict(args, target_context=volte))
+        self.assertEqual(result["eligible_races"],30)
+        self.assertEqual(result["status"],"EXPERIMENTAL_ASSOCIATIONS_ONLY")
+        self.assertEqual(result["within_line_pairs"],0)
+        self.assertGreater(result["classified_pairs"],0)
+        self.assertIn("shoe:FERRE",result["risk_model"]["effects"])
+        self.assertFalse(any(k.startswith("slot:") for k in result["risk_model"]["effects"]))
+        blocked = fit_effects(volt_rows, **args)
+        self.assertEqual(blocked["eligible_races"],0)
+
 
 
 if __name__=="__main__":

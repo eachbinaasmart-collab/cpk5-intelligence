@@ -77,6 +77,25 @@ class SportingFoundationTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             evidence_report(p,c,[hist(1),hist(1)],as_of=now)
 
+    def test_volte_explicit_and_unknown_never_infer_slot(self):
+        pre, _, _, c = enriched_fixture()
+        c.update(categorieParticularite="EUROPEENNE",
+                 conditions="COURSE E Pour les chevaux de 4 ans. Départ volté.")
+        ctx = course_context(c)
+        self.assertEqual(ctx.start, "VOLTE")
+        self.assertEqual(ctx.grade, "COURSE_E")
+        self.assertEqual(course_context(dict(c, conditions="Course E de 4 ans")).start, "INCONNU")
+        self.assertEqual(course_context(dict(c, categorieParticularite="AUTOSTART")).start, "INCONNU")
+        now = START-timedelta(minutes=10)
+        pre["snapshots"][0]["provenance"]["payload_sha256"] = sha_json(pre["snapshots"][0]["payload"])
+        prepared, _, _ = prepare_capture(pre, 1, 1, now)
+        gate = evidence_report(prepared, c, [], as_of=now)
+        self.assertEqual(gate["position_policy"], "NOT_APPLICABLE_VOLTE")
+        for runner in gate["runners"]:
+            self.assertIsNone(runner["position"])
+            self.assertNotIn("POSITION_EVIDENCE", runner["missing"])
+        self.assertIsNone(gate["selection"])
+
     def test_guarded_freeze_settle_has_no_prediction(self):
         pre, post, result, c = enriched_fixture()
         c.update(paris=[{"typePari":"E_QUINTE_PLUS","codePari":"E_QUINTE_PLUS"}],hasEParis=True)

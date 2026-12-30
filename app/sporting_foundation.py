@@ -1,4 +1,4 @@
-"""Conservative sporting-evidence foundation for attelé/autostart.
+"""Conservative sporting-evidence foundation for attelé, separate autostart and volté strata.
 
 Sporting ability is evaluated only on classified finishes. Incident labels are
 separate. No market inputs, default ratings, or uncalibrated mapping to P5.
@@ -15,18 +15,49 @@ import hashlib
 import json
 import math
 import re
+import unicodedata
 
 from app.drive_archive import MAX_CAPTURE, validate_capture
 from app.ric_history import HistoricalRace, fit_confrontations, graph_coverage, LOOKBACK, _validate_history
 from app.ric_postrace import _identity, _reconcile
 from app.pmu_sporting_bridge import _roster
 
-VERSION = "cpk5-sporting-foundation-v2"
+VERSION = "cpk5-sporting-foundation-v3"
 # Initial research policy, not coefficients learned from any pilot arrival.
 MIN_CLASSIFIED = 3
 MIN_FERRURE = 2
 MIN_POSITION = 2
-AUTOSTART = {"AUTOSTART", "EUROPEENNE_AUTOSTART", "INTERNATIONALE_AUTOSTART"}
+AUTOSTART = {"AUTOSTART", "EUROPEENNE_AUTOSTART", "INTERNATIONALE_AUTOSTART", "DEPART_AUTOSTART"}
+VOLTE = {"VOLTE", "DEPART_VOLTE", "EUROPEENNE_VOLTE", "INTERNATIONALE_VOLTE"}
+
+
+def start_mode(course):
+    """Require explicit evidence. Non-autostart does not mean volté."""
+    evidence = set()
+    def normalize(value):
+        return "".join(c for c in unicodedata.normalize("NFKD", value.upper())
+                       if not unicodedata.combining(c))
+    for field in ("categorieParticularite", "typeDepart", "modeDepart"):
+        value = course.get(field)
+        if not isinstance(value, str):
+            continue
+        value = re.sub(r"[ -]+", "_", normalize(value.strip()))
+        if value in AUTOSTART:
+            evidence.add("AUTOSTART")
+        elif value in VOLTE:
+            evidence.add("VOLTE")
+    text = course.get("conditions")
+    if isinstance(text, str):
+        text = normalize(text)
+        # Do not interpret a négation or an ambiguous combined mention.
+        if re.search(r"\b(?:SANS|PAS D[EU]?|NON)[ -]+(?:DEPART[ -]+)?(?:AUTOSTART|VOLTE)\b", text):
+            return "INCONNU"
+        if re.search(r"\bDEPART\s+(?:A\s+L['’]?)?AUTOSTART\b", text):
+            evidence.add("AUTOSTART")
+        if re.search(r"\bDEPART\s+(?:VOLTE|A\s+LA\s+VOLTE)\b", text):
+            evidence.add("VOLTE")
+    return next(iter(evidence)) if len(evidence) == 1 else "INCONNU"
+
 # Exact documented/observed labels retained as categories; no numerical bonus.
 SHOEING = {
     "FERRE", "NON_DEFERRE", "DEFERRE_ANTERIEURS", "DEFERRE_POSTERIEURS",
@@ -51,8 +82,8 @@ class Context:
 def course_context(course):
     conditions = course.get("conditions")
     conditions = conditions if isinstance(conditions, str) else ""
-    grades = set(re.findall(r"\bCourse\s+([A-G])\b", conditions, re.I))
-    groups = set(re.findall(r"\bGroupe\s+(I{1,3}|[123])\b", conditions, re.I))
+    grades = {x.upper() for x in re.findall(r"\bCourse\s+([A-G])\b", conditions, re.I)}
+    groups = {x.upper() for x in re.findall(r"\bGroupe\s+(I{1,3}|[123])\b", conditions, re.I)}
     if len(grades) == 1 and not groups:
         grade = "COURSE_" + next(iter(grades)).upper()
     elif len(groups) == 1 and not grades:
@@ -68,26 +99,25 @@ def course_context(course):
     ages = {x.strip() for x in re.findall(r"\b(?:de|pour)\s+(\d+(?:\s+à\s+\d+)?)\s+ans\b", conditions, re.I)}
     age = next(iter(ages)) if len(ages) == 1 else None
     d = course.get("distance")
-    category = course.get("categorieParticularite")
     return Context(
         track if isinstance(track, str) and track.strip() else None,
         layout if isinstance(layout, str) and layout.strip() else None,
-        "AUTOSTART" if isinstance(category, str) and category in AUTOSTART else None,
+        start_mode(course),
         d if type(d) is int and d > 0 and course.get("distanceUnit") == "METRE" else None,
         grade, sex if isinstance(sex, str) and sex.strip() else None, age,
     )
 
 
-def runner_context(row):
+def runner_context(row, *, start="AUTOSTART"):
     shoe = row.get("deferre")
     pos = row.get("placeCorde")
     return {"shoeing": shoe if isinstance(shoe,str) and shoe in SHOEING else None,
-            "position": pos if type(pos) is int and 1 <= pos <= 60 else None}
+            "position": pos if start == "AUTOSTART" and type(pos) is int and 1 <= pos <= 60 else None}
 
 
 def comparable(a: Context, b: Context):
     # No inference of a comparable class or track from an omitted field.
-    return None not in asdict(a).values() and a == b
+    return a.start in {"AUTOSTART", "VOLTE"} and None not in asdict(a).values() and a == b
 
 
 @dataclass(frozen=True)
@@ -128,12 +158,13 @@ def read_history(paths):
                 if meta["discipline"] != "ATTELE":
                     raise ValueError("Discipline hors périmètre du pilote.")
                 roster, rows = _roster(p["payload"])
-                features = {horse: runner_context(rows[n]) for n, horse, status in roster if status == "PARTANT"}
+                context = course_context(r["payload"])
+                features = {horse: runner_context(rows[n], start=context.start) for n, horse, status in roster if status == "PARTANT"}
                 slots = [f["position"] for f in features.values()]
                 if None in slots or len(set(slots)) != len(slots):
                     for f in features.values():
                         f["position"] = None
-                accepted.append(ReviewedCourse(h, course_context(r["payload"]), features))
+                accepted.append(ReviewedCourse(h, context, features))
             except (ValueError, TypeError, KeyError) as exc:
                 rejected.append({"race_id": "/".join((key[0], f"R{key[1]}", f"C{key[2]}")), "reason": str(exc)})
     if any("dupliquée" in r["reason"] for r in rejected):
@@ -164,9 +195,9 @@ def evidence_report(prepared, course, history, *, as_of: datetime, rejected=()):
         else:
             eligible.append(item)
     raws = {r["numPmu"]: r for r in prepared.raw_starters}
-    features = {n: runner_context(row) for n, row in raws.items()}
+    features = {n: runner_context(row, start=target.start) for n, row in raws.items()}
     positions = [v["position"] for v in features.values()]
-    position_valid = None not in positions and len(set(positions)) == len(positions)
+    position_valid = target.start == "AUTOSTART" and None not in positions and len(set(positions)) == len(positions)
     target_ids = {n: h for n, h, status in prepared.roster if status == "PARTANT"}
     rows = []
     for n, h in sorted(target_ids.items()):
@@ -189,10 +220,10 @@ def evidence_report(prepared, course, history, *, as_of: datetime, rejected=()):
             missing.append("CLASSIFIED_COMPARABLE")
         if f["shoeing"] is None or shoes < MIN_FERRURE:
             missing.append("SHOEING_EVIDENCE")
-        if not position_valid or pos < MIN_POSITION:
+        if target.start == "AUTOSTART" and (not position_valid or pos < MIN_POSITION):
             missing.append("POSITION_EVIDENCE")
         rows.append({"number": n, "horse_id": h, **f, "classified_comparable": len(matches),
-                     "same_shoeing_classified": shoes, "same_slot_classified": pos,
+                     "same_shoeing_classified": shoes, "same_slot_classified": pos if target.start == "AUTOSTART" else None,
                      "starts_comparable": starts, "incidents_comparable": incidents,
                      "missing": missing})
     # Graph only on explicitly comparable classes and layouts, with separate Q.
@@ -203,10 +234,12 @@ def evidence_report(prepared, course, history, *, as_of: datetime, rejected=()):
                                  target_distance_m=target.distance, target_race_id=prepared.race_id)
     connectivity = graph_coverage(fit, list(target_ids.values())) if fit else {
         "eligible_graph": False, "missing": list(target_ids.values()), "component_count": 0}
-    target_missing = [k for k, v in asdict(target).items() if v is None]
+    target_missing = [k for k, v in asdict(target).items() if v is None or k == "start" and v == "INCONNU"]
     coverage = not target_missing and not any(r["missing"] for r in rows) and connectivity["eligible_graph"]
     return {"version": VERSION, "market_policy": "EXCLUDED", "race_id": prepared.race_id,
             "as_of": as_of.isoformat(), "context": asdict(target), "context_missing": target_missing,
+            "position_policy": "REQUIRED_AUTOSTART" if target.start == "AUTOSTART" else
+                               "NOT_APPLICABLE_VOLTE" if target.start == "VOLTE" else "UNKNOWN_START",
             "policy": {"lookback_days": LOOKBACK.days, "min_classified": MIN_CLASSIFIED,
                        "min_same_shoeing": MIN_FERRURE, "min_same_slot": MIN_POSITION,
                        "require_every_starter": True, "require_connected_graph": True},

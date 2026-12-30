@@ -68,6 +68,51 @@ export default {
       return json({ error: "unauthorized" }, 401);
     }
 
+    // Private, one commitment per race. D1 sets the clock, never the client.
+    if (url.pathname === "/v1/shadow-forecasts" && ["GET", "POST"].includes(request.method)) {
+      const write = request.method === "POST";
+      let body;
+      try {
+        body = write ? await request.json() : {
+          race_date: url.searchParams.get("race_date"),
+          meeting: Number(url.searchParams.get("meeting")),
+          race: Number(url.searchParams.get("race"))
+        };
+      } catch {
+        return json({ error: "invalid_json" }, 400);
+      }
+      if (!validDate(body?.race_date) || ![body.meeting, body.race].every(n => Number.isInteger(n) && n >= 1 && n <= 99)
+          || (write && (!isSha256(body.forecast_sha256) ||
+              typeof body.scheduled_start !== "string" ||
+              !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,6})?(?:Z|[+-]\d\d:\d\d)$/.test(body.scheduled_start) ||
+              !Number.isFinite(Date.parse(body.scheduled_start)) || "created_at" in body))) {
+        return json({ error: "invalid_commitment" }, 422);
+      }
+      const identity = [body.race_date, body.meeting, body.race];
+      try {
+        // The deadline check and timestamp are evaluated by D1 in the INSERT,
+        // including the 60s guard. No update on conflict and no backdating.
+        if (write) {
+          await env.DB.prepare(
+            `INSERT OR IGNORE INTO shadow_forecast_commitments
+             (race_date, meeting, race, forecast_sha256, scheduled_start)
+             SELECT ?, ?, ?, ?, ? WHERE julianday('now') < julianday(?) - 60.0/86400.0`
+          ).bind(...identity, body.forecast_sha256.toLowerCase(), body.scheduled_start, body.scheduled_start).run();
+        }
+        const row = await env.DB.prepare(
+          "SELECT race_date, meeting, race, forecast_sha256, scheduled_start, created_at FROM shadow_forecast_commitments WHERE race_date = ? AND meeting = ? AND race = ?"
+        ).bind(...identity).first();
+        if (!row) return json({ error: write ? "deadline_elapsed" : "commitment_missing" }, write ? 409 : 404);
+        if (write && (row.forecast_sha256 !== body.forecast_sha256.toLowerCase() ||
+                      row.scheduled_start !== body.scheduled_start)) {
+          return json({ error: "commitment_conflict" }, 409);
+        }
+        return json(row);
+      } catch {
+        return json({ error: "commitment_database_unavailable" }, 503);
+      }
+    }
+
     if (request.method === "POST" && url.pathname === "/v1/snapshots") {
       let body;
       try {
