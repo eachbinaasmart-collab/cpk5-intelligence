@@ -8,7 +8,7 @@ from datetime import date, timedelta
 from pathlib import Path
 from urllib.parse import urlencode, urlsplit
 from urllib.request import Request
-from urllib.error import URLError
+from urllib.error import HTTPError, URLError
 
 from app.pmu_archive import ARCHIVE_USER_AGENT, PMUArchiveError
 from app.pmu_archive_reader import ArchiveReader, canonical_json, utc_time, _default_open, HASH
@@ -58,6 +58,17 @@ def write_exact(path, text):
         os.fsync(handle.fileno())
 
 
+class JournalHTTPError(PMUArchiveError):
+    """Safe diagnostics: route and status only, never response or credentials."""
+    def __init__(self, path, method, status):
+        self.path = path if path in {
+            "/v1/shadow-journal", "/v1/shadow-cycles", "/v1/shadow-settlements"
+        } else "UNKNOWN"
+        self.method = method if method in {"GET", "POST"} else "UNKNOWN"
+        self.status = status if type(status) is int and 100 <= status <= 599 else None
+        super().__init__("Requête du journal D1 refusée.")
+
+
 class ShadowJournal:
     def __init__(self, archive_url, read_token, *, write_token=None, opener=_default_open):
         url = urlsplit(archive_url)
@@ -83,11 +94,15 @@ class ShadowJournal:
         try:
             with self.opener(req, timeout=25) as response:
                 if response.status != 200:
-                    raise PMUArchiveError("Journal D1 inaccessible.")
+                    raise JournalHTTPError(path, req.get_method(), response.status)
                 raw = response.read(MAX_READ + 1)
             if len(raw) > MAX_READ:
                 raise ValueError("Journal D1 hors budget.")
             result = json.loads(raw)
+        except HTTPError as exc:
+            raise JournalHTTPError(path, req.get_method(), exc.code) from None
+        except JournalHTTPError:
+            raise
         except (URLError, OSError, TimeoutError, ValueError, PMUArchiveError):
             raise PMUArchiveError("Journal D1 inaccessible ou invalide.") from None
         if not isinstance(result, dict):
