@@ -64,19 +64,28 @@ def error_summary(exc):
 def config_error(url, writer, reader):
     if not url or url.rstrip("/") != EXPECTED_ORIGIN:
         return "UNEXPECTED_ARCHIVE_ORIGIN"
-    if not writer or not re.fullmatch(r"[A-Za-z0-9._~+/=-]{1,512}",writer):
+    if not writer:
+        return "MISSING_WRITER_TOKEN"
+    if not re.fullmatch(r"[A-Za-z0-9._~+/=-]{1,512}",writer):
         return "INVALID_WRITER_TOKEN_FORMAT"
-    if not reader or not re.fullmatch(r"[A-Za-z0-9._~+/=-]{1,512}",reader):
+    if not reader:
+        return "MISSING_READER_TOKEN"
+    if not re.fullmatch(r"[A-Za-z0-9._~+/=-]{1,512}",reader):
         return "INVALID_READER_TOKEN_FORMAT"
     return "NON_DISTINCT_TOKENS" if writer == reader else None
+
+
+def environment_config(environ):
+    # Match the original archive client's handling of accidental copy/paste
+    # whitespace. Never remove inner whitespace or rewrite a token.
+    return tuple(environ.get(k,"").strip() for k in
+                 ("CPK5_ARCHIVE_URL","CPK5_ARCHIVE_TOKEN","CPK5_ARCHIVE_READ_TOKEN"))
 
 
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.parse_args()
-    url=os.environ.get("CPK5_ARCHIVE_URL")
-    writer=os.environ.get("CPK5_ARCHIVE_TOKEN")
-    reader=os.environ.get("CPK5_ARCHIVE_READ_TOKEN")
+    url, writer, reader = environment_config(os.environ)
     problem = config_error(url,writer,reader)
     if problem:
         print(json.dumps({"mode":"SHADOW_PRIVATE_SCHEDULED","status":"ERROR","category":problem}))
