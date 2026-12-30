@@ -26,6 +26,7 @@ jobs:
           python-version: "3.12"
       - name: Install dependencies
         run: pip install -r requirements.txt
+      # Raw audit reports must never be uploaded or printed; only aggregate counts.
       - name: Read-only audit of PMU public data (aggregate logs)
         env:
           RACE_DATE: ${{ inputs.race_date }}
