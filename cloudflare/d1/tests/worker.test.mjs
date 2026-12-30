@@ -96,3 +96,39 @@ test("GET health checks D1 without exposing archive data", async () => {
   assert.equal(response.status, 200);
   assert.deepEqual(await response.json(), { status: "ok", service: "cpk5-pmu-archive" });
 });
+
+test("reader token restores snapshots via exact filters but cannot write", async () => {
+  const db = fakeDb();
+  const env = { DB: db, INGEST_TOKEN:"writer", READ_TOKEN:"reader" };
+  const digest = "a".repeat(64);
+  const params = new URLSearchParams({date:"2026-12-26",type:"participants",meeting:"1",race:"5",
+    payload_sha256:digest,fetched_at:"2026-12-26T12:00:00+00:00",include_payload:"1"});
+  const get = new Request("https://archive.example/v1/snapshots?"+params,{headers:{Authorization:"Bearer reader"}});
+  assert.equal((await worker.fetch(get,env)).status,200);
+  assert.match(db.state.sql,/payload_sha256 = \? AND fetched_at = \?/);
+  assert.deepEqual(db.state.values,["2026-12-26","participants",1,5,digest,"2026-12-26T12:00:00+00:00",50]);
+  const post = new Request("https://archive.example/v1/snapshots",{method:"POST",headers:{Authorization:"Bearer reader"},body:"{}"});
+  assert.equal((await worker.fetch(post,env)).status,401);
+  assert.equal(db.state.writes,0);
+});
+
+test("reader token must never authorize a write, even when misconfigured equal to writer", async () => {
+  const db = fakeDb();
+  const env = { DB: db, INGEST_TOKEN:"same", READ_TOKEN:"same" };
+  const post = new Request("https://archive.example/v1/snapshots",{method:"POST",headers:{Authorization:"Bearer same"},body:"{}"});
+  assert.equal((await worker.fetch(post,env)).status,401);
+  assert.equal(db.state.writes,0);
+});
+
+test("bounded metadata inventory supports stable id pagination; reject invalid cursor", async () => {
+  const db = fakeDb();
+  const env = { DB: db, INGEST_TOKEN:"writer", READ_TOKEN:"reader" };
+  const request = q => new Request("https://archive.example/v1/snapshots?"+q,{headers:{Authorization:"Bearer reader"}});
+  const received = await worker.fetch(request("date=2026-12-26&type=result&order=id&after_id=abc-123&limit=100"),env);
+  assert.equal(received.status,200);
+  assert.match(db.state.sql,/snapshot_id > \? ORDER BY snapshot_id ASC LIMIT/);
+  assert.deepEqual(db.state.values,["2026-12-26","result","abc-123",100]);
+  assert.deepEqual(await received.json(),{results:[],count:0,pagination:"snapshot_id_asc_v1",next_after_id:null});
+  assert.equal((await worker.fetch(request("date=2026-12-26&after_id=abc"),env)).status,422);
+  assert.equal(db.state.writes,0);
+});
