@@ -1,12 +1,13 @@
 """Bounded private Quinté+ cycle for a local scheduler (no background daemon)."""
 import argparse
+import hashlib
 from datetime import date, timedelta
 import json
 import os
 from pathlib import Path
 
 from app.pmu_client import get_programme_snapshot, get_participants_snapshot, get_course_result_snapshot
-from app.pmu_archive_reader import utc_time, ArchiveReader
+from app.pmu_archive_reader import utc_time, ArchiveReader, canonical_json
 from app.shadow_calibration import load_verified, load_pairs, report_shadow
 from app.shadow_archive import archive_and_verify, verify_shadow_pair
 from app.shadow_journal import ShadowJournal
@@ -25,7 +26,7 @@ def _read(path):
     return json.loads(path.read_bytes())
 
 
-def _receipts(root, archive_reader=None, *, allow_local=False):
+def _receipts(root, archive_reader=None, *, allow_local=False, verify_pairs=True):
     """Incomplete writes remain visible and are never repaired by backdating."""
     pairs=[];forecasts=[];issues=[]
     for receipt in sorted(root.glob("*/R*/C*/forecast-receipt.json")):
@@ -41,7 +42,8 @@ def _receipts(root, archive_reader=None, *, allow_local=False):
                 ssha=_read(sreceipt)["sha256"]
                 pair={"forecast":str(fpath),"forecast_sha256":fsha,
                       "settlement":str(spath),"settlement_sha256":ssha}
-                load_pairs([pair], archive_reader=archive_reader, allow_local=allow_local)
+                if verify_pairs:
+                    load_pairs([pair], archive_reader=archive_reader, allow_local=allow_local)
                 pairs.append(pair)
         except (ValueError,OSError,RuntimeError,KeyError,TypeError) as exc:
             issues.append({"race_folder":str(folder.relative_to(root)),"status":"RECEIPT_REJECTED","reason":str(exc)})
@@ -67,7 +69,7 @@ def cycle(day,root,*,clock=now,programme_reader=get_programme_snapshot,
     if durable_journal is not None:
         if not archive_required or not archive_read_token or archive_read_token==archive_token:
             raise ValueError("Journal durable requis avec deux jetons distincts.")
-        durable_journal.restore(root)
+        durable_journal.restore(root,active_day=day)
     archive_reader = ArchiveReader(archive_url, archive_read_token or archive_token) if archive_required else None
     archive_refs=[]
     def archive(kind, day_value, meeting, race, raw):
@@ -78,14 +80,35 @@ def cycle(day,root,*,clock=now,programme_reader=get_programme_snapshot,
         archive_refs.append(receipt)
         return receipt
     attempts=0
-    forecasts,pairs,entries=_receipts(root, archive_reader=archive_reader)
+    forecasts,pairs,entries=_receipts(root, archive_reader=archive_reader,verify_pairs=durable_journal is None)
     inventory=None;programme_error=None
+    observed_inventory=None;inventory_signature=None;inventory_archive_ref=None
+    history_restored=durable_journal is None
     try:
         programme_raw=programme_reader(day)
-        archive("programme",day,None,None,programme_raw)
         programme=_pack(programme_raw,"programme",day)
-        capture={"snapshots":[programme]}
-        inventory=shadow_inventory(capture,clock=clock)
+        observed_inventory=shadow_inventory({"snapshots":[programme]},clock=clock)
+        inventory_signature=hashlib.sha256(canonical_json(observed_inventory["courses"]).encode()).hexdigest()
+        if durable_journal is not None:
+            previous=durable_journal.latest_cycle(day)
+            previous_ref=previous.get("inventory_archive_ref") if previous else None
+            reusable=(previous and previous.get("inventory_signature")==inventory_signature
+                      and isinstance(previous_ref,dict) and previous_ref.get("verified") is True)
+            candidate=any(
+                c["status"]=="ELIGIBLE_TO_ATTEMPT" and
+                utc_time(c["scheduled_start"])-WINDOW <= clock() < utc_time(c["scheduled_start"])-GUARD
+                and not (root/day/f"R{c['meeting']}"/f"C{c['race']}"/"forecast-receipt.json").exists()
+                for c in observed_inventory["courses"])
+            # Archive exact fresh programme for any freeze; otherwise only changes
+            # to the official Quinté inventory (or the initial inventory) need raw
+            # evidence, avoiding hundreds of duplicate programme blobs per day.
+            if candidate or not reusable:
+                inventory_archive_ref=archive("programme",day,None,None,programme_raw)
+            else:
+                inventory_archive_ref=previous_ref
+        else:
+            inventory_archive_ref=archive("programme",day,None,None,programme_raw)
+        inventory=observed_inventory
     except (ValueError,OSError,RuntimeError) as exc:
         programme_error=str(exc)
     # Protect the irreversible pre-start deadline before retrying old settlements.
@@ -107,6 +130,11 @@ def cycle(day,root,*,clock=now,programme_reader=get_programme_snapshot,
         attempts+=1
         folder.mkdir(parents=True,exist_ok=True,mode=0o700)
         try:
+            if not history_restored:
+                durable_journal.restore(root)
+                _,pairs,history_issues=_receipts(root,archive_reader=archive_reader)
+                entries.extend(history_issues)
+                history_restored=True
             participants_raw=participants_reader(day,m,n)
             pre_ref=archive("participants",day,m,n,participants_raw)
             snapshot=_pack(participants_raw,"participants",day,m,n)
@@ -152,7 +180,9 @@ def cycle(day,root,*,clock=now,programme_reader=get_programme_snapshot,
             entries.append(dict(state,status="SETTLED_SHADOW",sha256=sha))
         except (ValueError,OSError,RuntimeError) as exc:
             entries.append(dict(state,status="RESULT_PENDING_OR_REJECTED",reason=str(exc)))
-    report = {"mode":"SHADOW_RESEARCH_CYCLE","race_date":day,"programme_status":"VERIFIED" if inventory is not None else "FETCH_ERROR","programme_error":programme_error,"inventory":inventory,
+    report = {"mode":"SHADOW_RESEARCH_CYCLE","race_date":day,"programme_status":"VERIFIED" if inventory is not None else "FETCH_OR_ARCHIVE_ERROR",
+            "programme_error":programme_error,"inventory":observed_inventory,
+            "inventory_signature":inventory_signature,"inventory_archive_ref":inventory_archive_ref,
             "attempts":attempts,"entries":entries,"market_policy":"EXCLUDED"}
     if durable_journal is not None:
         durable_journal.save_cycle(day,report)
