@@ -1,88 +1,62 @@
-name: PMU live audit
+name: PMU live read-only audit
 
 on:
   workflow_dispatch:
     inputs:
-      archive:
-        description: "Écrire et vérifier dans D1 (main uniquement)"
-        type: boolean
-        default: false
       race_date:
         description: "Date YYYY-MM-DD (laisser vide pour aujourd'hui)"
         required: false
         type: string
   schedule:
     - cron: "15 8 * * *"
-  push:
-    branches: [main, "feat/**"]
 
 permissions:
   contents: read
-  actions: read
 
 jobs:
   audit:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-      - name: Set up Python
-        uses: actions/setup-python@v5
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
       - name: Install project dependencies
         run: pip install -r requirements.txt
-      - name: Run deterministic tests
-        run: |
-          python -m compileall -q app scripts tests
-          python -m unittest discover -s tests -v
-      - name: Lire les rapports planifiés précédents de main
-        if: github.event_name == 'schedule' && github.ref == 'refs/heads/main'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          mkdir -p prior
-          gh run list --workflow pmu-live-audit.yml --branch main --event schedule --limit 14 \
-            --json databaseId --jq '.[].databaseId' > prior/ids
-          while read -r id; do
-            if [ "$id" != "$GITHUB_RUN_ID" ]; then
-              gh run download "$id" -n "pmu-live-audit-$id" -D "prior/$id" || echo "::warning::Rapport $id indisponible"
-            fi
-          done < prior/ids
-      - name: Audit PMU sans écriture
-        if: github.event_name != 'schedule' && !inputs.archive
+      - name: Read-only PMU audit (no D1 credentials, no public artifact)
         env:
           RACE_DATE: ${{ inputs.race_date }}
-        run: python scripts/pmu_live_audit.py ${RACE_DATE:+--date "$RACE_DATE"}
-      - name: Audit et archivage D1
-        if: github.event_name == 'schedule' || inputs.archive
-        env:
-          RACE_DATE: ${{ inputs.race_date }}
-          CPK5_ARCHIVE_URL: ${{ github.ref == 'refs/heads/main' && secrets.CPK5_ARCHIVE_URL || '' }}
-          CPK5_ARCHIVE_TOKEN: ${{ github.ref == 'refs/heads/main' && secrets.CPK5_ARCHIVE_TOKEN || '' }}
+        shell: bash
         run: |
-          test "$GITHUB_REF" = refs/heads/main
-          python scripts/pmu_live_audit.py --archive --prior-dir prior ${RACE_DATE:+--date "$RACE_DATE"}
-      - name: Upload audit report (temporary evidence)
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: pmu-live-audit-${{ github.run_id }}
-          path: artifacts/pmu_live_audit.json
-          if-no-files-found: warn
-          retention-days: 14
-      - name: Évaluer les prévisions disponibles
-        if: always() && hashFiles('artifacts/pmu_live_audit.json') != ''
-        run: |
-          shopt -s nullglob
-          python -m scripts.evaluate_sport prior/*/pmu_live_audit.json artifacts/pmu_live_audit.json --output artifacts/evaluation.json --summary artifacts/bilan.md
-          cat artifacts/bilan.md >> "$GITHUB_STEP_SUMMARY"
-      - name: Conserver le bilan statistique
-        if: always() && hashFiles('artifacts/evaluation.json') != ''
-        uses: actions/upload-artifact@v4
-        with:
-          name: cpk5-evaluation-${{ github.run_id }}
-          path: |
-            artifacts/evaluation.json
-            artifacts/bilan.md
-          retention-days: 14
+          set -eu
+          umask 077
+          work="$(mktemp -d)"
+          trap 'rm -rf -- "$work"' EXIT
+          # No writer or reader credentials are needed for direct PMU GET.
+          # Do not expose the raw report or error bodies in Actions logs.
+          args=(--output "$work/report.json")
+          if [ -n "$RACE_DATE" ]; then args+=(--date "$RACE_DATE"); fi
+          status=0
+          env -u CPK5_ARCHIVE_TOKEN -u CPK5_ARCHIVE_READ_TOKEN -u CPK5_ARCHIVE_URL \
+            python scripts/pmu_live_audit.py "${args[@]}" >"$work/audit.log" 2>&1 || status=$?
+          python - "$work/report.json" <<'PY'
+          import json, sys
+          try:
+              with open(sys.argv[1], encoding="utf-8") as stream:
+                  report = json.load(stream)
+              status = report.get("status")
+              if status not in ("PASS", "WARN", "FAIL"):
+                  raise ValueError()
+              summary = {"status": status,
+                         "checks": len(report.get("checks", [])),
+                         "historical_checks": len(report.get("historical_checks", []))}
+              print(json.dumps(summary))
+          except (OSError, TypeError, ValueError):
+              print("PMU audit report unavailable; no raw data published.")
+              sys.exit(1)
+          PY
+          exit "$status"
+      # Intentionally no artifact publication, cache or job summary of private data.
