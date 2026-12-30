@@ -50,3 +50,9 @@ La route POST accepte uniquement les sources `online.turfinfo.api.pmu.fr`, les t
 ## État
 
 La base D1 `cpk5-pmu-archive` a été créée par le propriétaire et son identifiant est renseigné dans `wrangler.toml`. La collecte PMU a confirmé l'écriture D1 et un contrôle GET authentifié en lecture seule a ensuite retrouvé les 11 snapshots attendus sur les dates contrôlées (`2026-12-25` et `2026-12-26`), avec 11/11 empreintes `payload_sha256` vérifiées. La lecture est donc validée pour cet échantillon et ce run ; cela ne constitue pas encore un test de charge, une garantie de disponibilité permanente ni une validation de toutes les périodes historiques. Le workflow d'audit conserve aussi un rapport temporaire GitHub Actions pendant 14 jours.
+
+### Contrôle après écriture
+
+Le client utilise les filtres GET `payload_sha256` et `fetched_at` avant la limite de 100 lignes. Chaque collecte nécessite une requête de lecture par snapshot. Le contrôle compare les métadonnées, sans recalculer le contenu stocké. Une insertion répétée renvoie HTTP 200 et l’identifiant existant. Le premier enregistrement renvoie HTTP 201.
+
+Mettre à jour le Worker avant de compter sur ces filtres pour les journées chargées. Aucune migration supplémentaire. Tester hors ligne depuis la racine avec Node 24 via `node scripts/check_archive_sqlite.mjs`.

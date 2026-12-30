@@ -12,6 +12,9 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from app.pmu_routes import router as pmu_router
+from app.probabilities import top5_probabilities
+from app.sporting_engine import analyze_sport
+from app.sport_context import add_context
 
 
 app = FastAPI(title="CPK5 Intelligence", version="1.0.0")
@@ -22,9 +25,9 @@ ROOT = Path(__file__).resolve().parent.parent
 
 
 class Runner(BaseModel):
-    number: int
-    name: str
-    odds: float | None = Field(default=None, gt=1)
+    number: int = Field(gt=0, strict=True)
+    name: str = Field(min_length=1, pattern=r"\S")
+    odds: float | None = Field(default=None, gt=1, allow_inf_nan=False)
     class_fit: float = Field(default=50, ge=0, le=100)
     form: float = Field(default=50, ge=0, le=100)
     consistency: float = Field(default=50, ge=0, le=100)
@@ -39,6 +42,7 @@ class RaceInput(BaseModel):
     race_name: str = "Course sans nom"
     country: str = "FR"
     discipline: str = "plat"
+    seed: int = Field(default=42, ge=0, le=4294967295)
     simulations: int = Field(default=20000, ge=1000, le=200000)
     runners: list[Runner] = Field(min_length=2, max_length=100)
 
@@ -67,23 +71,6 @@ def sport_score(r):
         + 0.10 * r.reliability
         + 0.05 * r.group1
     )
-
-
-def top5_probabilities(weights, simulations, rng):
-    weights = np.asarray(weights, dtype=float)
-    weights = np.maximum(weights, 1e-9)
-    counts = np.zeros(len(weights), dtype=np.int64)
-
-    # Simulation Plackett-Luce par course complète.
-    for start in range(0, simulations, 2000):
-        batch = min(2000, simulations - start)
-        u = np.clip(rng.random((batch, len(weights))), 1e-12, 1)
-        keys = -np.log(u) / weights
-        order = np.argsort(keys, axis=1)
-        top = order[:, :min(5, len(weights))]
-        counts += np.bincount(top.ravel(), minlength=len(weights))
-
-    return counts / simulations * 100
 
 
 def reading(cpk):
@@ -115,43 +102,63 @@ def health():
     return {"status": "ok", "service": "CPK5 Intelligence", "version": "1.0.0"}
 
 
+class SportingInput(BaseModel):
+    course: dict | None = None
+    discipline: str
+    participants: list[dict] = Field(min_length=1, max_length=100)
+
+
+@app.post("/api/sporting/analyze")
+def sporting_analysis(race: SportingInput):
+    """Analyse expérimentale du champ participants PMU, sans stockage."""
+    try:
+        analysis = analyze_sport(race.participants, race.discipline)
+        return add_context(analysis, race.participants, race.course)
+    except ValueError as exc:
+        raise HTTPException(422, detail=str(exc)) from exc
+
+
 @app.post("/api/analyze")
 def analyze(race: RaceInput):
-    numbers = [r.number for r in race.runners]
+    runners = sorted(race.runners, key=lambda runner: runner.number)
+    features = set(Runner.model_fields) - {"number", "name", "odds"}
+    missing = {r.number: sorted(features - r.model_fields_set) for r in runners}
+    complete = not any(missing.values())
+    numbers = [r.number for r in runners]
     if len(numbers) != len(set(numbers)):
         raise HTTPException(422, "Les numéros des partants doivent être uniques.")
 
-    scores = np.array([sport_score(r) for r in race.runners])
+    scores = np.array([sport_score(r) for r in runners])
 
     # Transformation des scores sportifs en poids positifs.
     model_weights = np.exp((scores - scores.max()) / 18.0)
 
-    rng = np.random.default_rng()
+    rng = np.random.default_rng(race.seed)
     p5_model = top5_probabilities(model_weights, race.simulations, rng)
 
-    all_odds = all(r.odds is not None for r in race.runners)
+    all_odds = all(r.odds is not None for r in runners)
     if all_odds:
-        implied = np.array([1.0 / r.odds for r in race.runners])
+        implied = np.array([1.0 / r.odds for r in runners])
         market_weights = implied / implied.sum()
         p5_market = top5_probabilities(
-            market_weights, race.simulations, rng
+            market_weights, race.simulations, np.random.default_rng(race.seed)
         )
         market_method = (
             "Proxy marché calculé à partir des cotes gagnantes "
             "normalisées et d'une simulation Plackett-Luce."
         )
     else:
-        p5_market = [None] * len(race.runners)
+        p5_market = [None] * len(runners)
         market_method = (
             "P5 marché indisponible : renseigner les cotes "
             "gagnantes de tous les partants."
         )
 
     results = []
-    for i, runner in enumerate(race.runners):
+    for i, runner in enumerate(runners):
         market = None if p5_market[i] is None else float(p5_market[i])
         model = float(p5_model[i])
-        cpk = None if market is None or market <= 0 else model / market
+        cpk = None if not complete or market is None or market <= 0 else model / market
 
         results.append({
             "number": runner.number,
@@ -160,7 +167,8 @@ def analyze(race: RaceInput):
             "p5_model": round(model, 2),
             "p5_market": None if market is None else round(market, 2),
             "cpk5": None if cpk is None else round(cpk, 3),
-            "reading": reading(cpk),
+            "missing_features": missing[runner.number],
+            "reading": reading(cpk) if complete else "Notes sportives incomplètes",
         })
 
     results.sort(key=lambda x: x["p5_model"], reverse=True)
@@ -172,11 +180,16 @@ def analyze(race: RaceInput):
         "Les simulations ne garantissent aucun résultat de course."
     ]
 
+    if not complete:
+        caveats.append("Simulation indicative. CPK5 suspendu pour la course car certaines notes sont imputées.")
     output = {
+        "seed": race.seed,
+        "sport_complete": complete,
+        "model_version": "v1-experimental-2",
         "race_name": race.race_name,
         "country": race.country,
         "discipline": race.discipline,
-        "runners_count": len(race.runners),
+        "runners_count": len(runners),
         "simulations": race.simulations,
         "method": "Score sportif pondéré + simulation Monte-Carlo Plackett-Luce.",
         "market_method": market_method,

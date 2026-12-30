@@ -6,10 +6,13 @@ Il ne calcule ni score sportif, ni P5, ni blocs E/F.
 from __future__ import annotations
 
 from typing import Any
+from math import isfinite
 
-SCHEMA_VERSION = "cpk5-sporting-v1"
+from app.pmu_history import read_history
 
-TROT_DISCIPLINES = {"ATTELE", "TROT_ATTELE", "MONTE", "TROT_MONTE"}
+SCHEMA_VERSION = "cpk5-sporting-v2"
+
+DRIVER_DISCIPLINES = {"ATTELE", "TROT_ATTELE"}
 GALOP_DISCIPLINES = {"PLAT", "GALOP", "OBSTACLE", "STEEPLECHASE", "HAIE", "CROSS"}
 
 
@@ -17,9 +20,14 @@ def _number(value: Any) -> int | float | None:
     """Convertit un scalaire numérique sans convertir bool, texte ou valeur absente."""
     if value is None or isinstance(value, bool):
         return None
-    if isinstance(value, (int, float)):
+    if isinstance(value, int) or (isinstance(value, float) and isfinite(value)):
         return value
     return None
+
+
+def valid_market_report(report: Any) -> bool:
+    price = _number(report.get("rapport")) if isinstance(report, dict) else None
+    return price is not None and price > 1
 
 
 def _text(value: Any) -> str | None:
@@ -31,9 +39,9 @@ def _text(value: Any) -> str | None:
 
 def _person_role(discipline: str) -> str:
     token = discipline.strip().upper()
-    if token in TROT_DISCIPLINES:
+    if token in DRIVER_DISCIPLINES:
         return "driver"
-    if token in GALOP_DISCIPLINES:
+    if token in GALOP_DISCIPLINES or token in {"MONTE", "TROT_MONTE", "MONTÉ", "TROT_MONTÉ"}:
         return "jockey"
     return "unknown"
 
@@ -72,14 +80,26 @@ def normalize_pmu_participant(participant: dict[str, Any], *,
     reference_report = participant.get("dernierRapportReference")
 
     missing = []
-    if music is None:
-        missing.append("MUSIQUE_MANQUANTE")
-    if participant.get("nombreCourses") is None:
+    history = read_history(participant)
+    flag = {"MISSING": "MUSIQUE_MANQUANTE", "INVALID": "MUSIQUE_INVALIDE",
+            "CONFLICT": "MUSIQUE_INCOHERENTE"}.get(history["status"])
+    if flag:
+        missing.append(flag)
+    if _number(participant.get("nombreCourses")) is None:
         missing.append("NOMBRE_COURSES_MANQUANT")
-    if participant.get("nombreVictoires") is None:
+    if _number(participant.get("nombreVictoires")) is None:
         missing.append("NOMBRE_VICTOIRES_MANQUANT")
-    if direct_report is None:
+    withdrawn = participant.get("statut") == "NON_PARTANT"
+    if withdrawn:
+        market_status = "NOT_APPLICABLE"
+    elif direct_report is None:
+        market_status = "MISSING"
         missing.append("COTE_DIRECTE_MANQUANTE")
+    elif not valid_market_report(direct_report):
+        market_status = "INVALID"
+        missing.append("COTE_DIRECTE_INVALIDE")
+    else:
+        market_status = "AVAILABLE"
 
     return {
         "schema_version": SCHEMA_VERSION,
@@ -109,8 +129,9 @@ def normalize_pmu_participant(participant: dict[str, Any], *,
         "trot_handicap_distance_raw": participant.get("handicapDistance"),
         "chrono": None,
         "chrono_status": "CHRONO_MANQUANT",
-        "music_parse_status": "RAW_ONLY" if music is not None else "MUSIC_MISSING",
-        "market_data_status": "AVAILABLE" if direct_report is not None else "MISSING",
+        "music_parse_status": history["status"],
+        "music_history": history,
+        "market_data_status": market_status,
         "quality_flags": missing,
         "source_raw": participant,
     }

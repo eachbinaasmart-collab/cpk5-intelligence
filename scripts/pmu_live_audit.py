@@ -26,6 +26,8 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+from app.capture import capture_status, priority
+from app.sporting_engine import analyze_sport
 from app.pmu_quality import audit_participants, provenance_record
 from app.pmu_archive import PMUArchiveError, archive_snapshot, verify_snapshot_reads
 
@@ -45,18 +47,18 @@ def date_token(value: str) -> str:
 
 
 def classify_course(course: dict[str, Any]) -> str:
-    text = " ".join(
-        str(course.get(key) or "")
-        for key in ("discipline", "specialite", "libelle")
-    ).upper()
-    if "TROT_MONTE" in text or "MONTE" in text:
-        return "trot_monte"
-    if "TROT_ATTELE" in text or "ATTELE" in text:
-        return "trot_attele"
-    if "OBSTACLE" in text or any(token in text for token in ("STEEPLE", "HAIE", "CROSS")):
-        return "obstacle"
-    if "PLAT" in text or "GALOP" in text:
-        return "plat"
+    # Les champs structurés priment sur le nom du prix.
+    for key in ("specialite", "discipline", "libelle"):
+        text = str(course.get(key) or "").upper().replace("É", "E")
+        words = set(re.findall(r"[A-Z]+", text))
+        if "MONTE" in words:
+            return "trot_monte"
+        if "ATTELE" in words:
+            return "trot_attele"
+        if words & {"OBSTACLE", "STEEPLE", "STEEPLECHASE", "HAIE", "HAIES", "CROSS"}:
+            return "obstacle"
+        if "PLAT" in words:
+            return "plat"
     return "unknown"
 
 
@@ -245,15 +247,40 @@ def audit_official_result(participants_payload: Any, result_payload: Any) -> dic
         "reason": " ".join(reasons) if reasons else None,
     }
 
+def scheduled_forecast(course, payload, category):
+    """Conserver une prévision expérimentale horodatée ou une abstention explicite."""
+    if any(data.get("arriveeDefinitive") or data.get("isArriveeDefinitive") or data.get("ordreArrivee")
+           for data in (course, payload)):
+        return {"status": "RESULT_PRESENT"}
+    participants = payload["participants"]
+    if any(r.get("statut") not in ("PARTANT", "NON_PARTANT") for r in participants):
+        return {"status": "INVALID_FIELD"}
+    if any(r.get("ordreArrivee") is not None or r.get("commentaireApresCourse")
+           or r.get("incident") for r in participants if r.get("statut") == "PARTANT"):
+        return {"status": "RESULT_PRESENT"}
+    try:
+        analysis = analyze_sport(participants, category)
+    except ValueError as exc:
+        return {"status": "INVALID_FIELD", "reason": str(exc)}
+    generated = datetime.now(timezone.utc)
+    if generated.timestamp() * 1000 >= course["heureDepart"]:
+        return {"status": "TOO_LATE"}
+    return {"generated_at": generated.isoformat(), "scheduled_ms": course["heureDepart"],
+            "analysis": analysis, "status": analysis["status"]}
+
+
 def run_audit(
     race_date: str,
     *,
     opener: Callable[..., Any] = urlopen,
+    previous_checks=(),
 ) -> dict[str, Any]:
     token = date_token(race_date)
-    fetched_at = datetime.now(timezone.utc).isoformat()
     programme_url = _url(f"programme/{token}")
     programme, raw, status, content_type = _get_json(programme_url, opener)
+    received = datetime.now(timezone.utc)
+    fetched_at = received.isoformat()
+    now_ms = received.timestamp() * 1000
     programme_provenance = provenance_record(
         source_url=programme_url,
         fetched_at=fetched_at,
@@ -284,7 +311,9 @@ def run_audit(
                 continue
             category = classify_course(course)
             race_number = course.get("numOrdre") or course.get("numCourse")
-            if category != "unknown" and category not in selected and meeting_number and race_number:
+            if category != "unknown" and meeting_number and race_number:
+                if category in selected and priority(course, now_ms) >= priority(selected[category]["course"], now_ms):
+                    continue
                 selected[category] = {
                     "meeting": int(meeting_number),
                     "race": int(race_number),
@@ -317,7 +346,13 @@ def run_audit(
             "provenance": provenance,
             "payload": payload,
         })
+        capture = capture_status(item["course"], fetched_at, provenance["fetched_at"])
+        forecast = None
+        if capture == "BEFORE_SCHEDULE" and quality["status"] != "FAIL":
+            forecast = scheduled_forecast(item["course"], payload, category)
         checks.append({
+            "capture_status": capture,
+            "forecast": forecast,
             "category": category,
             "meeting": meeting_number,
             "race": race_number,
@@ -337,6 +372,8 @@ def run_audit(
         history_url = _url(f"programme/{history_token}")
         history_programme, history_raw, history_status, history_type = _get_json(history_url, opener)
         history_selected: dict[str, dict[str, Any]] = {}
+        targets = {(c["meeting"], c["race"]) for c in previous_checks
+                   if (c.get("forecast") or {}).get("analysis")}
         for meeting in extract_meetings(history_programme):
             if not isinstance(meeting, dict):
                 continue
@@ -349,7 +386,10 @@ def run_audit(
                     continue
                 category = classify_course(course)
                 race_number = course.get("numOrdre") or course.get("numCourse")
-                if category != "unknown" and category not in history_selected and meeting_number and race_number:
+                if category != "unknown" and meeting_number and race_number:
+                    chosen = (meeting_number, race_number) in targets
+                    if category in history_selected and not chosen:
+                        continue
                     history_selected[category] = {
                         "meeting": int(meeting_number), "race": int(race_number), "course": course
                     }
@@ -402,6 +442,7 @@ def run_audit(
                 "meeting": meeting_number,
                 "race": race_number,
                 "race_name": item["course"].get("libelle"),
+                "history_starters": audit_participants(participants_payload)["history_starters"],
                 "arrival_audit": audit_official_result(participants_payload, result_payload),
                 "participants_provenance": participants_provenance,
                 "result_provenance": result_provenance,
@@ -421,7 +462,7 @@ def run_audit(
     status_value = "FAIL" if failed or not checks else ("WARN" if current_warning or history_warning else "PASS")
 
     return {
-        "audit_version": "1.0",
+        "audit_version": "1.3",
         "source": "PMU_TURFINFO",
         "race_date": race_date,
         "collected_at": datetime.now(timezone.utc).isoformat(),
@@ -445,24 +486,34 @@ def run_audit(
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Audit PMU Turfinfo en lecture seule.")
+    parser.add_argument("--archive", action="store_true", help="Écrire et vérifier les snapshots D1")
     parser.add_argument("--date", default=datetime.now().astimezone().date().isoformat())
+    parser.add_argument("--prior-dir", type=Path, help="Rapports planifiés antérieurs")
     parser.add_argument("--output", default="artifacts/pmu_live_audit.json")
     args = parser.parse_args()
 
     try:
-        result = run_audit(args.date)
+        previous = []
+        if args.prior_dir:
+            yesterday = (datetime.strptime(args.date, "%Y-%m-%d").date() - timedelta(days=1)).isoformat()
+            for file in sorted(args.prior_dir.glob("*/pmu_live_audit.json")):
+                report = json.loads(file.read_text(encoding="utf-8"))
+                if report.get("race_date") == yesterday:
+                    previous.extend(report["checks"])
+        result = run_audit(args.date, previous_checks=previous)
     except (ValueError, RuntimeError) as exc:
         print(f"ÉCHEC AUDIT PMU: {exc}", file=sys.stderr)
         return 1
 
     output = Path(args.output)
     output.parent.mkdir(parents=True, exist_ok=True)
-    output.write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
-
+    result["pmu_status"] = result["status"]
     archive_url = os.getenv("CPK5_ARCHIVE_URL", "").strip()
     archive_token = os.getenv("CPK5_ARCHIVE_TOKEN", "").strip()
     archive_summary: dict[str, Any] = {"status": "disabled", "snapshots": 0}
-    if archive_url and archive_token:
+    if args.archive and not (archive_url and archive_token):
+        archive_summary = {"status": "FAIL", "reason": "Configuration D1 absente ou incomplète."}
+    elif args.archive:
         stored = 0
         duplicates = 0
         archive_errors: list[str] = []
@@ -488,15 +539,18 @@ def main() -> int:
             except PMUArchiveError as exc:
                 readback_summary = {"status": "FAIL", "error": str(exc)}
         archive_summary = {
-            "status": "PASS" if not archive_errors and readback_summary.get("status") == "PASS" else "WARN",
+            "status": "PASS" if not archive_errors and readback_summary.get("status") == "PASS" else "FAIL",
             "stored": stored,
             "duplicates": duplicates,
             "errors": archive_errors,
             "readback": readback_summary,
         }
-        if archive_summary["status"] != "PASS":
-            result["status"] = "WARN"
-            output.write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
+    result["archive"] = archive_summary
+    if archive_summary["status"] == "FAIL":
+        result["status"] = "FAIL"
+    output.write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
+    if result["status"] == "WARN":
+        print("::warning::Audit PMU incomplet, consulter le rapport JSON.")
 
     print(json.dumps({
         "status": result["status"],
@@ -511,6 +565,7 @@ def main() -> int:
                 "category": check["category"],
                 "meeting": check["meeting"],
                 "race": check["race"],
+                "history_starters": check["history_starters"],
                 **check["arrival_audit"],
             }
             for check in result["historical_checks"]
@@ -520,6 +575,9 @@ def main() -> int:
                 "category": check["category"],
                 "meeting": check["meeting"],
                 "race": check["race"],
+                "history_starters": check["quality"]["history_starters"],
+                "capture_status": check["capture_status"],
+                "forecast_status": (check["forecast"] or {}).get("status"),
                 "quality_status": check["quality"]["status"],
                 "participants_count": check["quality"]["participants_count"],
                 "partants_count": check["quality"]["partants_count"],

@@ -40,7 +40,7 @@ Les routes `snapshot` renvoient le payload PMU accompagné de sa provenance calc
 
 ## Archivage PMU durable (option gratuite, activation manuelle)
 
-Un Worker Cloudflare + D1 est préparé dans `cloudflare/d1/` pour conserver les snapshots bruts PMU et leurs empreintes. L'audit GitHub Actions sait envoyer les snapshots lorsque les secrets `CPK5_ARCHIVE_URL` et `CPK5_ARCHIVE_TOKEN` sont configurés. Sans ces secrets, l'archivage reste désactivé et seul l'artefact temporaire de 14 jours est conservé. Voir [le guide D1](cloudflare/d1/README.md).
+Un push ne déclenche aucune écriture D1 dans le workflow PMU. La tâche quotidienne sur main et un lancement manuel sur main avec la case archive cochée exigent les deux secrets décrits dans [le guide D1](cloudflare/d1/README.md). En local, ajouter explicitement `--archive` pour écrire. Un échec d’archivage demandé rend le contrôle rouge. Le fichier JSON conserve les statuts PMU et D1 séparés.
 
 ## Déploiement Render
 1. Envoyer les fichiers de cette archive à la racine du dépôt GitHub.
@@ -51,11 +51,19 @@ Un Worker Cloudflare + D1 est préparé dans `cloudflare/d1/` pour conserver les
 Le Blueprint utilise le plan gratuit et SQLite dans `/tmp` : l’historique est donc éphémère et peut disparaître lors d’un redémarrage ou redéploiement. Pour une historisation durable, ajouter PostgreSQL ou un disque persistant sur un plan compatible.
 
 ## Schéma des notes
-Chaque note est un score entre 0 et 100 : `class_fit`, `form`, `consistency`, `distance_fit`, `jockey_top5`, `trainer_top5`, `reliability`, `group1`. Les champs omis valent 50 (neutre) : ne pas confondre cette valeur par défaut avec une donnée mesurée.
+Chaque note est un score entre 0 et 100 : `class_fit`, `form`, `consistency`, `distance_fit`, `jockey_top5`, `trainer_top5`, `reliability`, `group1`. Les notes omises sont signalées et imputées à 50 pour la simulation indicative. Une seule note absente suspend les ratios CPK5 de la course. Le paramètre seed vaut 42 par défaut. La simulation utilise le même tirage initial pour comparer sport et marché. Les poids identiques reçoivent des P5 égales.
 
 ## Limites importantes
-- La collecte PMU est exposée en lecture seule; l'ingestion planifiée et la persistance PMU restent à réaliser.
+- La collecte PMU est exposée en lecture seule; l’archivage D1 reste à contrôler en conditions réelles après mise à jour du Worker.
 - La P5 marché issue des seules cotes gagnantes est un proxy statistique, pas une probabilité de placé officielle.
 - Le moteur n'est pas encore calibré hors échantillon sur un historique réel; les poids sont provisoires.
 - Le modèle ne gère pas encore explicitement les règles spécifiques de trot (disqualification, départ volté/autostart, ferrure) ou les particularités détaillées du galop.
 - Pas de conseil de mise automatique.
+
+## Moteur sportif expérimental
+
+La route `POST /api/sporting/analyze` traite directement les participants PMU. Consulter [le calcul et les règles de sélection 3E + 2F](docs/MOTEUR_SPORTIF.md) pour les conditions d'abstention et la relecture hors ligne.
+
+## Contrôle statistique 0.4
+
+La commande `python -m scripts.evaluate_sport jour1.json jour2.json --output evaluation.json --summary bilan.md` rapproche les prévisions déjà enregistrées et les arrivées définitives. Voir [les conditions d’évaluation et les indicateurs](docs/CONTROLE_STATISTIQUE.md).

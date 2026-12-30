@@ -6,6 +6,9 @@ import json
 from datetime import datetime, timezone
 from typing import Any
 
+from app.pmu_history import read_history, starter_coverage
+from app.sporting_dataset import valid_market_report
+
 REQUIRED_PARTICIPANT_FIELDS = (
     "idCheval", "nom", "numPmu", "statut",
     "nombreCourses", "nombreVictoires", "nombrePlaces",
@@ -49,6 +52,7 @@ def audit_participants(
     if not isinstance(participants, list):
         return {
             "status": "FAIL",
+            "history_starters": starter_coverage([]),
             "participants_count": 0,
             "partants_count": 0,
             "non_partants_count": 0,
@@ -58,8 +62,19 @@ def audit_participants(
     def add(severity: str, code: str, message: str) -> None:
         issues.append({"severity": severity, "code": code, "message": message})
 
-    nums = [p.get("numPmu") for p in participants if isinstance(p, dict) and p.get("numPmu") is not None]
-    ids = [p.get("idCheval") for p in participants if isinstance(p, dict) and p.get("idCheval")]
+    nums, ids = [], []
+    for index, runner in enumerate(participants):
+        if not isinstance(runner, dict):
+            continue
+        number, horse = runner.get("numPmu"), runner.get("idCheval")
+        if type(number) is int and number > 0:
+            nums.append(number)
+        elif number is not None:
+            add("ERROR", "INVALID_NUMBER", f"Participant {index} : numéro PMU invalide")
+        if type(horse) in (int, str) and str(horse).strip():
+            ids.append(str(horse).strip())
+        elif horse is not None:
+            add("ERROR", "INVALID_ID", f"Participant {index} : identifiant invalide")
     if len(nums) != len(set(nums)):
         add("ERROR", "DUPLICATE_NUMPMU", "Numéros PMU dupliqués")
     if len(ids) != len(set(ids)):
@@ -74,25 +89,34 @@ def audit_participants(
         for field in REQUIRED_PARTICIPANT_FIELDS:
             if runner.get(field) is None or runner.get(field) == "":
                 add("ERROR", "REQUIRED_FIELD_MISSING", f"Participant {index}: champ {field} absent")
-        if runner.get("musique") in (None, ""):
-            add("WARNING", "HISTORY_MISSING", f"Participant {runner.get('numPmu', index)}: musique absente")
-
         status = runner.get("statut")
         if status == "PARTANT":
             partants += 1
+            state = read_history(runner)["status"]
+            problem = {"MISSING": "absente", "INVALID": "non reconnue",
+                       "CONFLICT": "incohérente avec la carrière"}.get(state)
+            if problem:
+                add("WARNING", f"HISTORY_{state}",
+                    f"Participant {runner.get('numPmu', index)}: musique {problem}")
         elif status == "NON_PARTANT":
             non_partants += 1
         else:
             add("WARNING", "UNKNOWN_STATUS", f"Participant {index}: statut {status!r} non reconnu")
 
+        if status == "NON_PARTANT":
+            continue
         if runner.get("dernierRapportDirect") is None:
             add("WARNING", "ODDS_MISSING", f"Participant {runner.get('numPmu', index)}: rapport direct absent")
+        elif not valid_market_report(runner["dernierRapportDirect"]):
+            add("WARNING", "ODDS_INVALID", f"Participant {index}: cote inutilisable")
         history = runner.get("musique")
-        if isinstance(history, str) and len(history) > 64:
+        if status == "PARTANT" and isinstance(history, str) and len(history) > 64:
             add("WARNING", "HISTORY_UNUSUAL_LENGTH", f"Musique longue pour participant {runner.get('numPmu', index)}")
 
     if declared_count is not None and len(participants) != declared_count:
         add("ERROR", "DECLARED_COUNT_MISMATCH", f"{len(participants)} fiches reçues pour {declared_count} déclarés")
+    if participants and not partants:
+        add("ERROR", "NO_STARTERS", "Aucun partant confirmé")
     if not participants:
         add("ERROR", "EMPTY_PARTICIPANTS", "Liste des participants vide")
 
@@ -101,6 +125,7 @@ def audit_participants(
     )
     return {
         "status": status,
+        "history_starters": starter_coverage(participants),
         "participants_count": len(participants),
         "partants_count": partants,
         "non_partants_count": non_partants,
