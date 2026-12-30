@@ -57,8 +57,11 @@ class JournalAPI:
             if data is not None:
                 self.cycle={**data,"created_at":self.clock.isoformat()}
                 answer={k:v for k,v in self.cycle.items() if k!="cycle_json"}
-            else:
+            elif "cycle_sha256" in query:
                 answer=self.cycle
+            else:
+                answer={"results":[] if self.cycle is None else [{k:v for k,v in self.cycle.items() if k!="cycle_json"}],
+                        "next_after":None}
         else:
             raise AssertionError(u.path)
         return Response(json.dumps(answer).encode())
@@ -89,6 +92,7 @@ class DurableJournalTests(unittest.TestCase):
             journal.save_settlement(f,s,ssha)
             journal.save_cycle(f["race_date"],{"mode":"SHADOW_RESEARCH_CYCLE","entries":[{"status":"MISSED_PRE_START"}]})
             self.assertEqual(json.loads(api.cycle["cycle_json"])["entries"][0]["status"],"MISSED_PRE_START")
+            self.assertEqual(read_only.latest_cycle(f["race_date"])["entries"][0]["status"],"MISSED_PRE_START")
         # First workspace is gone; restore into a brand-new runner.
         with tempfile.TemporaryDirectory() as d2:
             self.assertEqual(read_only.restore(d2),1)
