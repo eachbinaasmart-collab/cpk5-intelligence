@@ -51,15 +51,17 @@ class ShadowResearchTests(unittest.TestCase):
                     "nums":list(range(1,7)),"y":[1,1,1,1,1,0],
                     "event":cutoff-timedelta(days=2+i),
                     "available":cutoff+timedelta(seconds=1) if late else cutoff-timedelta(days=1),
-                    "forecast_sha256":"a"*64,"settlement_sha256":"b"*64}
+                    "forecast_sha256":"a"*64,"settlement_sha256":"b"*64,"d1_verified":True}
         rows=[row(i) for i in range(29)]+[row(29,late=True),row(30,version="v2")]
         args=dict(discipline="ATTELE",model="M",model_version="v1",cutoff=cutoff,target_race_id="target")
         self.assertEqual(prior_fit(rows,**args)["n"],29)
         self.assertEqual(prior_fit(rows,**args)["status"],"ABSTENTION")
         rows.append(row(31))
+        local=row(32); local["d1_verified"]=False; rows.append(local)
         fit=prior_fit(rows,**args)
         self.assertEqual(fit["n"],30)
         self.assertEqual(fit["status"],"EXPERIMENTAL")
+        self.assertNotIn("32",[r["race_id"] for r in fit["training"]])
         self.assertNotIn("29",[r["race_id"] for r in fit["training"]])
 
     def test_freeze_and_settle_no_rerun(self):
@@ -114,17 +116,17 @@ class ShadowResearchTests(unittest.TestCase):
                      participants_reader=lambda *a:pre["snapshots"][1] if current[0]<START else post,
                      result_reader=lambda *a:result)
         with tempfile.TemporaryDirectory() as d:
-            first=cycle("2026-02-01",d,**readers)
+            first=cycle("2026-02-01",d,archive_required=False,**readers)
             self.assertIn("FROZEN_SHADOW",[r["status"] for r in first["entries"]])
-            second=cycle("2026-02-01",d,**readers)
+            second=cycle("2026-02-01",d,archive_required=False,**readers)
             self.assertIn("ALREADY_FROZEN",[r["status"] for r in second["entries"]])
             current[0]=START+timedelta(minutes=20)
-            closed=cycle("2026-02-01",d,**readers)
+            closed=cycle("2026-02-01",d,archive_required=False,**readers)
             self.assertIn("SETTLED_SHADOW",[r["status"] for r in closed["entries"]])
             self.assertEqual(len(list(Path(d).rglob("forecast.json"))),1)
             self.assertEqual(len(list(Path(d).rglob("settlement.json"))),1)
         with tempfile.TemporaryDirectory() as d:
-            late=cycle("2026-02-01",d,**readers)
+            late=cycle("2026-02-01",d,archive_required=False,**readers)
             self.assertIn("MISSED_PRE_START",[r["status"] for r in late["entries"]])
             self.assertEqual(len(list(Path(d).rglob("forecast.json"))),0)
 

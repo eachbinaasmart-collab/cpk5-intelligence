@@ -1,0 +1,35 @@
+name: SHADOW D1 read-only restore check
+
+on:
+  workflow_dispatch:
+    inputs:
+      race_date:
+        description: "Date PMU YYYY-MM-DD contenant un snapshot déjà archivé"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  restore-check:
+    runs-on: ubuntu-latest
+    env:
+      PYTHONPATH: ${{ github.workspace }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install project dependencies
+        run: pip install -r requirements.txt
+      - name: Restore every existing D1 snapshot for the selected date (read-only)
+        env:
+          CPK5_ARCHIVE_URL: ${{ secrets.CPK5_ARCHIVE_URL }}
+          CPK5_ARCHIVE_TOKEN: ${{ secrets.CPK5_ARCHIVE_READ_TOKEN }}
+          RACE_DATE: ${{ inputs.race_date }}
+        run: python scripts/shadow_d1_readonly_check.py --date "$RACE_DATE"
