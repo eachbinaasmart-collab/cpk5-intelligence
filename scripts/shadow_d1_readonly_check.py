@@ -1,9 +1,11 @@
-"""Read-only proof that one existing PMU snapshot can be restored from private D1.
+"""Read-only verification of every PMU snapshot indexed in private D1 for one day.
 
-The report deliberately excludes payloads, source URLs, bearer credentials and raw
-snapshot bodies. Credentials are read only from the process environment.
+The report excludes payloads, source URLs, bearer credentials and snapshot IDs.
+Every metadata reference returned by the bounded inventory is restored and
+verified; an incomplete inventory or any failed read aborts the check.
 """
 import argparse
+from collections import Counter
 from datetime import timezone
 import json
 import os
@@ -15,24 +17,34 @@ def audit_existing_snapshot(reader, race_date):
     refs = reader.list_day_for_archive(race_date)
     if not refs:
         raise RuntimeError("NO_EXISTING_SNAPSHOT_FOR_DATE")
-    ref = refs[0]
-    restored = reader.read(ref)
+
+    verified = []
+    for ref in refs:
+        restored = reader.read(ref)
+        verified.append({
+            "snapshot_type": ref.snapshot_type,
+            "race_date": ref.race_date,
+            "meeting": ref.meeting,
+            "race": ref.race,
+            "fetched_at": ref.fetched_at,
+            "created_at_utc": restored.created_at.astimezone(timezone.utc).isoformat(),
+            "payload_sha256": ref.payload_sha256,
+            "raw_sha256": restored.raw_sha256,
+            "payload_integrity": "PASS",
+            "source_identity": "PASS",
+        })
+
+    counts = Counter(item["snapshot_type"] for item in verified)
     return {
-        "mode": "D1_READ_ONLY_RESTORE_CHECK",
+        "mode": "D1_READ_ONLY_FULL_DAY_RESTORE_CHECK",
         "status": "PASS",
-        "checked": 1,
-        "restored": 1,
-        "snapshot_type": ref.snapshot_type,
-        "race_date": ref.race_date,
-        "meeting": ref.meeting,
-        "race": ref.race,
-        "fetched_at": ref.fetched_at,
-        "created_at_utc": restored.created_at.astimezone(timezone.utc).isoformat(),
-        "payload_sha256": ref.payload_sha256,
-        "raw_sha256": restored.raw_sha256,
-        "payload_integrity": "PASS",
-        "source_identity": "PASS",
+        "race_date": race_date,
+        "checked": len(refs),
+        "restored": len(verified),
+        "by_type": {kind: counts.get(kind, 0) for kind in ("programme", "participants", "result")},
+        "snapshots": verified,
         "read_only": True,
+        "inventory_complete": True,
     }
 
 
