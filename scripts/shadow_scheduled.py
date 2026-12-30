@@ -4,10 +4,14 @@ from collections import Counter
 from datetime import datetime, timedelta
 import json
 import os
+import re
 import tempfile
+import traceback
 from zoneinfo import ZoneInfo
 
-from app.shadow_journal import ShadowJournal
+from app.shadow_journal import ShadowJournal, JournalHTTPError
+from app.pmu_archive import PMUArchiveError
+from scripts.shadow_d1_readonly_check import EXPECTED_ORIGIN
 from scripts.shadow_cycle import cycle
 
 
@@ -36,20 +40,53 @@ def run(*, now=None, journal, run_cycle=cycle, url, writer, reader):
     return [summary(r) for r in reports]
 
 
+def error_summary(exc):
+    # Only static source function names from our own modules, no arbitrary messages,
+    # file paths, source lines, payloads, URL or traceback locals.
+    known = {"shadow_scheduled.py", "shadow_cycle.py", "shadow_journal.py",
+             "pmu_archive.py", "pmu_archive_reader.py"}
+    frames = [{"module":frame.filename.rsplit("/",1)[-1], "function":frame.name}
+              for frame in traceback.extract_tb(exc.__traceback__)
+              if frame.filename.rsplit("/",1)[-1] in known]
+    category = ("JOURNAL_HTTP" if isinstance(exc,JournalHTTPError) else
+                "ARCHIVE" if isinstance(exc,PMUArchiveError) else
+                "VALIDATION" if isinstance(exc,ValueError) else
+                "TYPE" if isinstance(exc,TypeError) else
+                "KEY" if isinstance(exc,KeyError) else
+                "IO" if isinstance(exc,OSError) else "UNEXPECTED")
+    result = {"mode":"SHADOW_PRIVATE_SCHEDULED", "status":"ERROR",
+              "category":category, "stages":frames}
+    if isinstance(exc,JournalHTTPError):
+        result.update(route=exc.path,method=exc.method,http_status=exc.status)
+    return result
+
+
+def config_error(url, writer, reader):
+    if not url or url.rstrip("/") != EXPECTED_ORIGIN:
+        return "UNEXPECTED_ARCHIVE_ORIGIN"
+    if not writer or not re.fullmatch(r"[A-Za-z0-9._~+/=-]{1,512}",writer):
+        return "INVALID_WRITER_TOKEN_FORMAT"
+    if not reader or not re.fullmatch(r"[A-Za-z0-9._~+/=-]{1,512}",reader):
+        return "INVALID_READER_TOKEN_FORMAT"
+    return "NON_DISTINCT_TOKENS" if writer == reader else None
+
+
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.parse_args()
     url=os.environ.get("CPK5_ARCHIVE_URL")
     writer=os.environ.get("CPK5_ARCHIVE_TOKEN")
     reader=os.environ.get("CPK5_ARCHIVE_READ_TOKEN")
-    if not url or not writer or not reader or writer==reader:
-        parser.error("Collecte privée : URL et jetons distincts requis.")
+    problem = config_error(url,writer,reader)
+    if problem:
+        print(json.dumps({"mode":"SHADOW_PRIVATE_SCHEDULED","status":"ERROR","category":problem}))
+        raise SystemExit(1)
     try:
         journal=ShadowJournal(url,reader,write_token=writer)
         reports=run(journal=journal,url=url,writer=writer,reader=reader)
-    except Exception:
+    except Exception as exc:
         # Fail without logging credentials, arbitrary server responses or PMU data.
-        print(json.dumps({"mode":"SHADOW_PRIVATE_SCHEDULED","status":"ERROR"}))
+        print(json.dumps(error_summary(exc),sort_keys=True))
         raise SystemExit(1) from None
     print(json.dumps({"mode":"SHADOW_PRIVATE_SCHEDULED","cycles":reports},sort_keys=True))
     # Transport failures must remain visibly failed, not silently green.
