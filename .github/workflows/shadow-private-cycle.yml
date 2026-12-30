@@ -1,0 +1,51 @@
+name: SHADOW private research cycle
+
+on:
+  schedule:
+    - cron: '*/5 * * * *'
+  workflow_dispatch:
+  workflow_run:
+    workflows: [Deploy CPK5 archive to Cloudflare]
+    branches: [main]
+    types: [completed]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cpk5-shadow-private-cycle
+  cancel-in-progress: false
+
+jobs:
+  collect:
+    # Only trusted default-branch triggers and successful same-repository deployments.
+    if: >-
+      ((github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') &&
+       github.ref == 'refs/heads/main') ||
+      (github.event_name == 'workflow_run' &&
+       github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.head_branch == 'main' &&
+       github.event.workflow_run.head_repository.full_name == github.repository)
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - name: Checkout exact CI-validated private research revision
+        uses: actions/checkout@v4
+        with:
+          ref: 430ad188f7c3f9b4b01f5b893565cfcec84e00e2
+          persist-credentials: false
+      - name: Verify pinned research revision
+        run: test "$(git rev-parse HEAD)" = "430ad188f7c3f9b4b01f5b893565cfcec84e00e2"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install research dependencies without archive credentials
+        run: pip install -r requirements.txt
+      - name: Run private durable research cycle
+        env:
+          PYTHONPATH: ${{ github.workspace }}
+          CPK5_ARCHIVE_URL: ${{ secrets.CPK5_ARCHIVE_URL }}
+          CPK5_ARCHIVE_TOKEN: ${{ secrets.CPK5_ARCHIVE_TOKEN }}
+          CPK5_ARCHIVE_READ_TOKEN: ${{ secrets.CPK5_ARCHIVE_READ_TOKEN }}
+        run: python -m scripts.shadow_scheduled
+      # No raw payload, local journal, forecast, or training artifact is published.
