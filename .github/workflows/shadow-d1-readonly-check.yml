@@ -14,8 +14,6 @@ permissions:
 jobs:
   restore-check:
     runs-on: ubuntu-latest
-    env:
-      PYTHONPATH: ${{ github.workspace }}
     steps:
       - name: Checkout selected branch
         uses: actions/checkout@v4
@@ -27,6 +25,7 @@ jobs:
         run: pip install -r requirements.txt
       - name: Restore one existing D1 snapshot (read-only)
         env:
+          PYTHONPATH: ${{ github.workspace }}
           CPK5_ARCHIVE_URL: ${{ secrets.CPK5_ARCHIVE_URL }}
           CPK5_ARCHIVE_TOKEN: ${{ secrets.CPK5_ARCHIVE_TOKEN }}
           RACE_DATE: ${{ inputs.race_date }}
