@@ -14,7 +14,7 @@ from urllib.parse import urlencode, urlsplit
 from urllib.request import Request, build_opener, HTTPRedirectHandler
 from urllib.error import URLError
 
-from app.pmu_archive import PMUArchiveError
+from app.pmu_archive import ARCHIVE_USER_AGENT, PMUArchiveError
 
 MAX_READ = 8_000_000
 HASH = re.compile(r"[a-f0-9]{64}")
@@ -140,6 +140,7 @@ class ArchiveReader:
             url += "?" + urlencode(identity)
         request = Request(url, method=method, data=None if body is None else canonical_json(body).encode(),
                           headers={"Accept": "application/json", "Content-Type": "application/json",
+                                   "User-Agent": ARCHIVE_USER_AGENT,
                                    "Authorization": f"Bearer {self._token}"})
         try:
             with self._opener(request, timeout=20) as response:
@@ -175,7 +176,8 @@ class ArchiveReader:
 
     def _get_body(self, params):
         request = Request(self._url + "?" + urlencode(params), method="GET",
-                          headers={"Accept": "application/json", "Authorization": f"Bearer {self._token}"})
+                          headers={"Accept": "application/json", "Authorization": f"Bearer {self._token}",
+                                   "User-Agent": ARCHIVE_USER_AGENT})
         try:
             with self._opener(request, timeout=20) as response:
                 if response.status != 200:
