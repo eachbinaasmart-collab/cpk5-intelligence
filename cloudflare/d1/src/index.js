@@ -15,6 +15,18 @@ async function digest(value) {
   return new Uint8Array(await crypto.subtle.digest("SHA-256", encoder.encode(value)));
 }
 
+function stableValue(value) {
+  if (Array.isArray(value)) return value.map(stableValue);
+  if (value && typeof value === "object") {
+    return Object.fromEntries(Object.keys(value).sort().map(k => [k, stableValue(value[k])]));
+  }
+  return value;
+}
+
+async function shaHex(value) {
+  return Array.from(await digest(value), b => b.toString(16).padStart(2, "0")).join("");
+}
+
 async function constantTimeEqual(left, right) {
   const a = await digest(left);
   const b = await digest(right);
@@ -81,9 +93,26 @@ export default {
         return json({ error: "invalid_snapshot" }, 422);
       }
 
-      const payloadJson = JSON.stringify(payload);
+      // Preserve the source canonical text instead of normalizing numbers in JS.
+      // Legacy clients are allowed only when the exact stored bytes match their hash.
+      const suppliedCanonical = body.payload_canonical_json;
+      if (suppliedCanonical !== undefined && typeof suppliedCanonical !== "string") {
+        return json({ error: "invalid_canonical_payload" }, 422);
+      }
+      const payloadJson = suppliedCanonical === undefined ? JSON.stringify(payload) : suppliedCanonical;
       if (encoder.encode(payloadJson).length > 1_900_000) {
         return json({ error: "payload_too_large", max_bytes: 1900000 }, 413);
+      }
+      try {
+        if (suppliedCanonical !== undefined &&
+            JSON.stringify(stableValue(JSON.parse(payloadJson))) !== JSON.stringify(stableValue(payload))) {
+          return json({ error: "divergent_canonical_payload" }, 422);
+        }
+        if (await shaHex(payloadJson) !== provenance.payload_sha256.toLowerCase()) {
+          return json({ error: "payload_hash_mismatch" }, 422);
+        }
+      } catch {
+        return json({ error: "invalid_canonical_payload" }, 422);
       }
 
       const snapshotId = crypto.randomUUID();
