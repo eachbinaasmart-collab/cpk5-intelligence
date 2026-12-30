@@ -10,6 +10,7 @@ from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
 TIMEOUT_SECONDS = 15
+ARCHIVE_USER_AGENT = "CPK5-Intelligence/1.0 (private D1 archive client)"
 
 
 class PMUArchiveError(RuntimeError):
@@ -63,7 +64,7 @@ def archive_snapshot(
             "Accept": "application/json",
             "Content-Type": "application/json",
             "Authorization": f"Bearer {token}",
-            "User-Agent": "CPK5-Intelligence/1.0 (PMU archive writer)",
+            "User-Agent": ARCHIVE_USER_AGENT,
         },
         method="POST",
     )
@@ -123,7 +124,8 @@ def verify_snapshot_reads(
                 expected[key] = provenance[key]
         request = Request(
             f"{archive_url.rstrip('/')}/v1/snapshots?{urlencode(params)}",
-            headers={"Accept": "application/json", "Authorization": f"Bearer {token}"},
+            headers={"Accept": "application/json", "Authorization": f"Bearer {token}",
+                     "User-Agent": ARCHIVE_USER_AGENT},
             method="GET",
         )
         rows = _request_json(request, opener).get("results")
