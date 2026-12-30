@@ -165,14 +165,39 @@ class ArchiveReader:
 
     def commit_forecast(self, forecast, digest, *, guard):
         identity = {k: forecast[k] for k in ("race_date", "meeting", "race")}
+        document = canonical_json(forecast) + "\n"
+        if hashlib.sha256(document.encode()).hexdigest() != digest:
+            raise ValueError("Empreinte de gel locale divergente.")
         body = dict(identity, forecast_sha256=digest, scheduled_start=forecast["scheduled_start"])
-        stored = self._commitment_request(identity, body)
+        stored = self._commitment_request(identity, {**body, "forecast_json":document})
         readback = self.read_forecast_commitment(**identity)
         if (stored != readback or any(readback.get(k) != v for k,v in body.items())
                 or not utc_time(forecast["frozen_at"]) <= utc_time(readback["created_at"], db_clock=True)
                        < utc_time(body["scheduled_start"]) - guard):
             raise PMUArchiveError("Gel D1 divergent, tardif ou non relu.")
         return readback
+
+    def read_settlement_commitment(self, *, race_date, meeting, race):
+        identity = dict(race_date=race_date, meeting=meeting, race=race)
+        request = Request(self._base + "/v1/shadow-settlements?" + urlencode(identity),
+                          method="GET", headers={"Accept":"application/json",
+                          "Authorization":f"Bearer {self._token}", "User-Agent":ARCHIVE_USER_AGENT})
+        try:
+            with self._opener(request,timeout=20) as response:
+                if response.status != 200:
+                    raise PMUArchiveError("Preuve de règlement D1 absente.")
+                raw = response.read(8193)
+            if len(raw)>8192:
+                raise ValueError("Preuve de règlement D1 hors budget.")
+            row = json.loads(raw)
+        except (URLError, OSError, TimeoutError, ValueError, PMUArchiveError):
+            raise PMUArchiveError("Preuve de règlement D1 absente ou inaccessible.") from None
+        if (not isinstance(row,dict) or any(row.get(k)!=v for k,v in identity.items()) or
+                any(not isinstance(row.get(k),str) or not HASH.fullmatch(row[k])
+                    for k in ("forecast_sha256","settlement_sha256"))):
+            raise ValueError("Preuve de règlement D1 divergente.")
+        utc_time(row.get("created_at"),db_clock=True)
+        return row
 
     def _get_body(self, params):
         request = Request(self._url + "?" + urlencode(params), method="GET",
@@ -265,3 +290,4 @@ class ArchiveReader:
                 if next_id is None: break
                 after=next_id
         return sorted(refs,key=lambda r:(r.snapshot_type,r.snapshot_id))
+
