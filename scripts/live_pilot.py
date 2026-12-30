@@ -389,6 +389,7 @@ def main():
             return
         elif a.mode=="report-shadow":
             f=report_shadow(load_pairs(json.loads(Path(a.manifest).read_bytes())))
+            f["verification_mode"]="LOCAL_PILOT_ONLY"
             digest=write_once(a.output,f)
             print(json.dumps({"mode":f["mode"],"sha256":digest}))
             return

@@ -84,7 +84,7 @@ class ShadowResearchTests(unittest.TestCase):
             sd=write_once(settled,s)
             manifest=[{"forecast":str(path),"forecast_sha256":digest,"settlement":str(settled),"settlement_sha256":sd}]
             rows=load_pairs(manifest)
-            report=report_shadow(rows)["by_discipline"]["ATTELE"]
+            report=report_shadow(rows)["populations"]["LOCAL_UNAUTHENTICATED"]["by_discipline"]["ATTELE"]
             self.assertEqual(report["settled_quinte_races"],1)
             self.assertAlmostEqual(s["metrics"]["UNIFORM"]["brier_p5"],(5/7)*(2/7))
             self.assertIsNotNone(s["metrics"]["RIC_REDUCED"]["brier_q"])

@@ -53,9 +53,9 @@ def main():
     parser.add_argument("--date", required=True, help="Date PMU YYYY-MM-DD à vérifier")
     args = parser.parse_args()
     url = os.environ.get("CPK5_ARCHIVE_URL")
-    token = os.environ.get("CPK5_ARCHIVE_TOKEN")
+    token = os.environ.get("CPK5_ARCHIVE_READ_TOKEN")
     if not url or not token:
-        parser.error("CPK5_ARCHIVE_URL et CPK5_ARCHIVE_TOKEN doivent être configurés dans l'environnement.")
+        parser.error("CPK5_ARCHIVE_URL et CPK5_ARCHIVE_READ_TOKEN doivent être configurés dans l'environnement.")
     result = audit_existing_snapshot(ArchiveReader(url, token), args.date)
     print(json.dumps(result, ensure_ascii=False, sort_keys=True))
 

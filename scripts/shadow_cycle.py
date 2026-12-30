@@ -24,7 +24,7 @@ def _read(path):
     return json.loads(path.read_bytes())
 
 
-def _receipts(root, archive_reader=None):
+def _receipts(root, archive_reader=None, *, allow_local=False):
     """Incomplete writes remain visible and are never repaired by backdating."""
     pairs=[];forecasts=[];issues=[]
     for receipt in sorted(root.glob("*/R*/C*/forecast-receipt.json")):
@@ -40,7 +40,7 @@ def _receipts(root, archive_reader=None):
                 ssha=_read(sreceipt)["sha256"]
                 pair={"forecast":str(fpath),"forecast_sha256":fsha,
                       "settlement":str(spath),"settlement_sha256":ssha}
-                load_pairs([pair], archive_reader=archive_reader)
+                load_pairs([pair], archive_reader=archive_reader, allow_local=allow_local)
                 pairs.append(pair)
         except (ValueError,OSError,RuntimeError,KeyError,TypeError) as exc:
             issues.append({"race_folder":str(folder.relative_to(root)),"status":"RECEIPT_REJECTED","reason":str(exc)})
@@ -157,10 +157,19 @@ def main():
     p.add_argument("--local-only",action="store_true",help="Mode de test local explicite, sans archivage D1.")
     a=p.parse_args()
     if a.report_only:
-        reader = ArchiveReader(os.environ["CPK5_ARCHIVE_URL"], os.environ["CPK5_ARCHIVE_TOKEN"]) if os.environ.get("CPK5_ARCHIVE_URL") and os.environ.get("CPK5_ARCHIVE_TOKEN") else None
-        _,pairs,issues=_receipts(Path(a.root).resolve(), archive_reader=reader)
-        report=report_shadow(load_pairs(pairs, archive_reader=reader))
+        if a.local_only:
+            reader=None
+        else:
+            url=os.environ.get("CPK5_ARCHIVE_URL")
+            token=os.environ.get("CPK5_ARCHIVE_READ_TOKEN")
+            if not url or not token:
+                p.error("Rapport authentifié : CPK5_ARCHIVE_URL et CPK5_ARCHIVE_READ_TOKEN requis (ou --local-only explicite).")
+            reader=ArchiveReader(url,token)
+        _,pairs,issues=_receipts(Path(a.root).resolve(), archive_reader=reader, allow_local=True)
+        report=report_shadow(load_pairs(pairs, archive_reader=reader, allow_local=True))
         report["receipt_issues"]=issues
+        report["rejected_receipt_count"]=len(issues)
+        report["verification_mode"]="AUTHENTICATED_READ_ONLY" if reader else "LOCAL_ONLY_EXPLICIT"
         report["attempts"]=0
     else:
         if not a.date: p.error("--date est requis pour un passage de collecte.")

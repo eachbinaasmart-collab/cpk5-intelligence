@@ -97,11 +97,18 @@ Le rapport regroupe les blocs par empreinte exacte du calibrateur.
 
 `python -m scripts.shadow_cycle --report-only --root artifacts/shadow-private`
 
-Brier par course appariée, Q séparé, abstentions, bootstrap apparié par
-course (descriptif, dépendances entre réunions potentiellement présentes).
-Validation d'au moins 60 Quinté+ d'une même discipline et d'un même
-calibrateur figé, seulement si couverture réelle; aucun passage en
-production automatique. Les rapports de performance ne comptent que
-les paires vérifiées; les inventaires de passage conservent les
-courses manquées et déférées pour un futur bilan complet de couverture.
+Le rapport authentifié exige `CPK5_ARCHIVE_URL` et
+`CPK5_ARCHIVE_READ_TOKEN`, sans repli vers le jeton d'écriture.
+`--local-only` est le seul opt-out explicite. Le schéma de rapport v2
+sépare `D1_AUTHENTICATED` et `LOCAL_UNAUTHENTICATED` : tous les Brier,
+Q, abstentions et effectifs sont calculés séparément. Les reçus D1
+divergents ou non restaurables sont rejetés, jamais rétrogradés en local.
+Un bloc chronologique doit disposer d'au moins 30 paires d'entraînement
+D1 authentifiées (références exactes, même discipline/version et lambda
+recalculé à l'identique), puis de 60 Quinté+ distincts authentifiés
+de validation avec le même calibrateur figé. Les courses locales ne
+contribuent jamais au jalon. Le bootstrap par course reste descriptif.
+Le dénominateur reste celui des paires réglées, pas de tous les Quinté+
+programmés; les inventaires conservent courses manquées et déférées.
 Aucun échantillon réel de taille suffisante n'est attesté à ce stade.
+Aucune promotion automatique.

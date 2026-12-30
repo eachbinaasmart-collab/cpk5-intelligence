@@ -74,11 +74,13 @@ def load_verified(path,digest):
     return json.loads(raw)
 
 
-def load_pairs(manifest, *, archive_reader=None):
+def load_pairs(manifest, *, archive_reader=None, allow_local=False):
     """Load immutable local pairs; mark prospective eligibility only after exact D1 restoration.
 
     Without an authenticated ArchiveReader, records remain local research evidence
-    and are never admitted to prospective calibration training.
+    and are never admitted to prospective calibration training. Reports may
+    explicitly allow pairs with no archive claim; failed archive verification
+    is never downgraded to local evidence.
     """
     rows=[];seen=set()
     for item in manifest:
@@ -98,7 +100,8 @@ def load_pairs(manifest, *, archive_reader=None):
         actual=s["official"]["actual_top5"]
         y=checked_y([int(n in actual) for n in nums],len(nums)) if actual is not None else None
         d1_verified = False
-        if archive_reader is not None:
+        has_archive = bool(f.get("archive_refs") or s.get("archive_refs"))
+        if archive_reader is not None and (has_archive or not allow_local):
             from app.shadow_archive import verify_shadow_pair
             verified = verify_shadow_pair(f, s, item["forecast_sha256"], reader=archive_reader)
             actual = verified["official"]["actual_top5"]
@@ -107,7 +110,9 @@ def load_pairs(manifest, *, archive_reader=None):
         rows.append({"f":f,"s":s,"nums":nums,"y":y,"available":available,
                      "event":start,"forecast_sha256":item["forecast_sha256"],
                      "settlement_sha256":item["settlement_sha256"],
-                     "d1_verified":d1_verified})
+                     "d1_verified":d1_verified,
+                     "verification_status":"D1_AUTHENTICATED" if d1_verified else
+                        "D1_NOT_CHECKED" if has_archive else "LOCAL_ONLY"})
     return sorted(rows,key=lambda r:(r["event"],r["f"]["race_id"]))
 
 
@@ -140,9 +145,31 @@ def paired_ci(deltas):
     return [float(v) for v in np.quantile(means,[.025,.975])]
 
 
-def report_shadow(rows):
-    """Score already-frozen probabilities only, with paired equal-race weighting."""
+def _verified_training(fit, verified_rows, discipline, key, version):
+    """A fixed block must link back to actual restored training pairs."""
+    cutoff=utc_time(fit["cutoff"])
+    examples=[]
+    for ref in fit["training"]:
+        r=verified_rows.get(ref["race_id"])
+        if r is None:
+            return False
+        f=r["f"]; m=f["modules"].get(key,{})
+        if (f["discipline"]!=discipline or m.get("version")!=version or m.get("p5") is None
+                or r["y"] is None or r["event"]>=cutoff or r["available"]>=cutoff
+                or r["available"]!=utc_time(ref["available_at"])
+                or r["forecast_sha256"]!=ref["forecast_sha256"]
+                or r["settlement_sha256"]!=ref["settlement_sha256"]):
+            return False
+        examples.append((vector(m["p5"],r["nums"]),r["y"]))
+    expected=fit_lambda(examples)["lambda"]
+    return expected is not None and abs(expected-fit["lambda"])<=1e-8
+
+
+def _report_population(rows, *, verified_rows, authenticated):
+    """Never pool even descriptive Brier or Q across trust populations."""
     result={}
+    training_cache={}
+
     for discipline in sorted({r["f"]["discipline"] for r in rows}):
         group=[r for r in rows if r["f"]["discipline"]==discipline]
         mods=sorted({k for r in group for k in r["f"]["modules"]})
@@ -151,7 +178,7 @@ def report_shadow(rows):
             # A module version change is a new cohort, never a pooled estimate.
             versions=sorted({r["f"]["modules"][key]["version"] for r in group if key in r["f"]["modules"]})
             for version in versions:
-                entries=[];cal=[];abst=0;qs=[];blocks={}
+                entries=[];cal=[];abst=0;qs=[];blocks={};unverified_training=0
                 for r in group:
                     m=r["f"]["modules"].get(key)
                     if not m or m["version"]!=version:
@@ -176,9 +203,15 @@ def report_shadow(rows):
                             raise ValueError("P5 calibrée divergente de la version figée.")
                         values=(brier(c,y),brier(p,y),brier(u,y))
                         cal.append(values)
-                        if fit.get("protocol")=="FIXED_CHRONOLOGICAL_BLOCK" and r.get("d1_verified") is True:
+                        if fit.get("protocol")=="FIXED_CHRONOLOGICAL_BLOCK" and authenticated:
                             sig=hashlib.sha256(json.dumps(fit,sort_keys=True,separators=(",",":")).encode()).hexdigest()
-                            blocks.setdefault(sig,[]).append(values)
+                            cache_key=(discipline,key,version,sig)
+                            if cache_key not in training_cache:
+                                training_cache[cache_key]=_verified_training(fit,verified_rows,discipline,key,version)
+                            if training_cache[cache_key] and utc_time(fit["cutoff"])<=r["event"]:
+                                blocks.setdefault(sig,[]).append(values)
+                            else:
+                                unverified_training+=1
                 n=len(entries);nc=len(cal)
                 delta=[a-b for a,b in entries];cd=[a-c for a,b,c in cal]
                 ci=paired_ci(cd)
@@ -198,12 +231,34 @@ def report_shadow(rows):
                     "calibrated_paired_uniform_brier":mean(c for a,b,c in cal) if nc else None,
                     "calibrated_delta_ci95":ci,"q_scored":len(qs),"mean_brier_q":mean(qs) if qs else None,
                     "chronological_holdouts":holdouts,
+                    "calibration_provenance_unverified":unverified_training,
                     "validation_milestone_met":any(b["milestone_met"] for b in holdouts),
                     "descriptive_gain_vs_uniform":any(b["descriptive_gain"] for b in holdouts),
                     "promotion":"NOT_AUTHORIZED"}
         result[discipline]={"settled_quinte_races":len(group),"unique_top5":sum(r["y"] is not None for r in group),
                             "d1_verified_races":sum(r.get("d1_verified") is True for r in group),
                             "modules":summary}
-    return {"mode":"SHADOW_RESEARCH_ONLY","coverage_denominator":"HASH_PINNED_SETTLED_PAIRS_ONLY",
-            "by_discipline":result,"min_calibration_races":MIN_TRAIN,"min_validation_races":MIN_VALIDATION,
-            "warning":"Paired race bootstrap descriptive; no automatic promotion."}
+    return result
+
+
+def report_shadow(rows):
+    """Explicit disjoint trust populations; local research can never validate."""
+    rows=list(rows)
+    ids=[r["f"]["race_id"] for r in rows]
+    if len(set(ids))!=len(ids):
+        raise ValueError("Course dupliquée dans le rapport SHADOW.")
+    authenticated=[r for r in rows if r.get("d1_verified") is True]
+    local=[r for r in rows if r.get("d1_verified") is not True]
+    verified_rows={r["f"]["race_id"]:r for r in authenticated}
+    def population(group, *, trusted):
+        return {"settled_quinte_races":len(group),
+                "prospective_validation_eligible":trusted,
+                "verification_status_counts":{status:sum(r.get("verification_status", "D1_AUTHENTICATED" if trusted else "LOCAL_ONLY")==status for r in group)
+                                             for status in ("D1_AUTHENTICATED","LOCAL_ONLY","D1_NOT_CHECKED")},
+                "coverage_denominator":"AUTHENTICATED_SETTLED_PAIRS_ONLY" if trusted else "UNAUTHENTICATED_SETTLED_PAIRS_ONLY",
+                "by_discipline":_report_population(group,verified_rows=verified_rows,authenticated=trusted)}
+    return {"mode":"SHADOW_RESEARCH_ONLY","report_schema":"cpk5-shadow-report-v2",
+            "populations":{"D1_AUTHENTICATED":population(authenticated,trusted=True),
+                           "LOCAL_UNAUTHENTICATED":population(local,trusted=False)},
+            "min_calibration_races":MIN_TRAIN,"min_validation_races":MIN_VALIDATION,
+            "warning":"Local or unchecked records are descriptive only. Verified fixed blocks require authenticated training references and 60 distinct validation races. Settled pairs are not all scheduled Quinté+; paired race bootstrap is descriptive; no automatic promotion."}
