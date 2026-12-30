@@ -2,6 +2,10 @@ name: Deploy CPK5 archive to Cloudflare
 
 on:
   workflow_dispatch:
+  workflow_run:
+    workflows: [CPK5 validation]
+    branches: [main]
+    types: [completed]
 
 permissions:
   contents: read
@@ -12,16 +16,45 @@ concurrency:
 
 jobs:
   deploy:
+    # Only successful push CI from this repository's trusted main, never PR artifacts.
+    if: >-
+      (github.event_name == 'workflow_run' &&
+       github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.head_branch == 'main' &&
+       github.event.workflow_run.head_repository.full_name == github.repository) ||
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.sha }}
+          persist-credentials: false
+
+      - name: Refuse a stale or unexpected deployment ref
+        env:
+          EXPECTED_SHA: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.sha }}
+        run: |
+          set -euo pipefail
+          checked_out=$(git rev-parse HEAD)
+          current_main=$(git ls-remote --exit-code origin refs/heads/main | cut -f1)
+          if [ "$checked_out" != "$EXPECTED_SHA" ] || [ "$checked_out" != "$current_main" ]; then
+            echo 'Deployment stopped: not the current validated main commit.'
+            exit 1
+          fi
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
           node-version: "22"
+
+      - name: Worker tests before any Cloudflare credentials are exposed
+        working-directory: cloudflare/d1
+        run: |
+          node --check src/index.js
+          npm test
 
       - name: Apply D1 migrations
         working-directory: cloudflare/d1
