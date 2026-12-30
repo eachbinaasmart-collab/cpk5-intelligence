@@ -132,3 +132,52 @@ test("bounded metadata inventory supports stable id pagination; reject invalid c
   assert.equal((await worker.fetch(request("date=2026-12-26&after_id=abc"),env)).status,422);
   assert.equal(db.state.writes,0);
 });
+
+function canonicalSnapshot(payload, canonical, fingerprint) {
+  return {
+    snapshot_type: "participants", race_date: "2026-12-26", meeting: 1, race: 5,
+    provenance: {source_url:"https://online.turfinfo.api.pmu.fr/rest/client/61/programme/26122026/R1/C5/participants",
+      fetched_at:"2026-12-26T12:00:00Z", http_status:200, raw_bytes:128, raw_sha256:"a".repeat(64),
+      payload_sha256:fingerprint},
+    payload, ...(canonical === undefined ? {} : {payload_canonical_json: canonical}),
+  };
+}
+function post(snapshot) {
+  return new Request("https://archive.example/v1/snapshots", {
+    method:"POST", headers:{Authorization:"Bearer writer","Content-Type":"application/json"},
+    body:JSON.stringify(snapshot),
+  });
+}
+test("canonical Python float text survives D1 ingestion byte for byte", async () => {
+  const db = fakeDb(), canonical = '{"a":2.0,"z":1e-07}';
+  const response = await worker.fetch(post(canonicalSnapshot({z:1e-7,a:2},canonical,await sha(canonical))),
+                                     {DB:db,INGEST_TOKEN:"writer"});
+  assert.equal(response.status,201);
+  assert.equal(db.state.writes,1);
+  assert.equal(db.state.values[12],canonical);
+  assert.equal(await sha(db.state.values[12]),await sha(canonical));
+});
+test("legacy normalization that changes the declared hash must never be stored", async () => {
+  const db = fakeDb();
+  const response = await worker.fetch(post(canonicalSnapshot({a:2},undefined,await sha('{"a":2.0}'))),
+                                     {DB:db,INGEST_TOKEN:"writer"});
+  assert.equal(response.status,422);
+  assert.equal((await response.json()).error,"payload_hash_mismatch");
+  assert.equal(db.state.writes,0);
+});
+test("canonical text with correct hash but divergent data must never be stored", async () => {
+  const db = fakeDb(), canonical = '{"a":3.0}';
+  const response = await worker.fetch(post(canonicalSnapshot({a:2},canonical,await sha(canonical))),
+                                     {DB:db,INGEST_TOKEN:"writer"});
+  assert.equal(response.status,422);
+  assert.equal((await response.json()).error,"divergent_canonical_payload");
+  assert.equal(db.state.writes,0);
+});
+test("malformed or incorrect canonical input fails closed", async () => {
+  const db = fakeDb();
+  for (const [canonical, hash] of [["not-json","a".repeat(64)], ['{"a":2.0}',"b".repeat(64)]]) {
+    const response = await worker.fetch(post(canonicalSnapshot({a:2},canonical,hash)),{DB:db,INGEST_TOKEN:"writer"});
+    assert.equal(response.status,422);
+  }
+  assert.equal(db.state.writes,0);
+});
