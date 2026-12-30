@@ -59,4 +59,4 @@ jobs:
               sys.exit(1)
           PY
           exit "$status"
-      # Intentionally no artifact publication, cache or job summary of private data.
+      # Raw audit reports must never be uploaded; no cache or job summary of private data.
