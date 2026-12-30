@@ -144,11 +144,13 @@ class ShadowJournal:
             raise ValueError("Règlement D1 incomplet.")
         return result
 
-    def restore(self, root):
+    def restore(self, root, *, active_day=None):
         """Rebuild exact bytes and receipts from D1; never overwrite divergent files."""
         root = Path(root).resolve()
         rows = self.listing()
         for row in rows:
+            if active_day is not None and row["race_date"] != active_day and row.get("settlement_sha256") is not None:
+                continue
             result = self.read_race(row)
             day, meeting, race = identity(result)
             folder = root / day / f"R{meeting}" / f"C{race}"
@@ -182,6 +184,42 @@ class ShadowJournal:
         if row["settlement_json"] != raw or proof.get("created_at") != row["settlement_created_at"]:
             raise ValueError("Règlement durable différent du règlement local.")
         return proof
+
+    def latest_cycle(self, race_date, *, max_pages=12):
+        """Read the most recent independently timed cycle; bounded daily scan."""
+        after=None
+        latest=None
+        for _ in range(max_pages):
+            params={"race_date":race_date,"limit":100}
+            if after is not None:
+                params["after"]=after
+            page=self._request("/v1/shadow-cycles",params=params)
+            rows=page.get("results")
+            if not isinstance(rows,list) or len(rows)>100:
+                raise ValueError("Page de cycles D1 invalide.")
+            previous=after
+            for row in rows:
+                digest=row.get("cycle_sha256")
+                if (row.get("race_date")!=race_date or not isinstance(digest,str)
+                        or not HASH.fullmatch(digest) or (previous is not None and digest<=previous)):
+                    raise ValueError("Inventaire des cycles D1 non monotone.")
+                previous=digest
+                key=(utc_time(row["created_at"],db_clock=True),digest)
+                if latest is None or key>latest[0]:
+                    latest=(key,row)
+            after=page.get("next_after")
+            if after!=(previous if len(rows)==100 else None):
+                raise ValueError("Curseur des cycles D1 invalide.")
+            if after is None:
+                if latest is None:
+                    return None
+                row=latest[1]
+                saved=self._request("/v1/shadow-cycles",params={"race_date":race_date,
+                                                               "cycle_sha256":row["cycle_sha256"]})
+                if any(saved.get(k)!=row.get(k) for k in ("race_date","cycle_sha256","created_at")):
+                    raise ValueError("Cycle D1 divergent.")
+                return checked_document(saved.get("cycle_json"),row["cycle_sha256"])
+        raise PMUArchiveError("Inventaire des cycles D1 incomplet.")
 
     def save_cycle(self, race_date, report):
         body = {**report,"race_date":race_date}
