@@ -1,9 +1,30 @@
 import unittest
 from datetime import datetime, timezone
 from unittest.mock import Mock
-from scripts.shadow_scheduled import run, needs_catchup
+from scripts.shadow_scheduled import run, needs_catchup, error_summary, config_error
+from scripts.shadow_d1_readonly_check import EXPECTED_ORIGIN
+from app.shadow_journal import ShadowJournal, JournalHTTPError
+from urllib.error import HTTPError
+import json
 
 class SchedulerTests(unittest.TestCase):
+    def test_diagnostic_does_not_emit_raw_exception_or_secrets(self):
+        def fail(request, *, timeout):
+            raise HTTPError(request.full_url,401,"SECRET_TEST_VALUE",{},None)
+        journal=ShadowJournal(EXPECTED_ORIGIN,"reader",opener=fail)
+        try:
+            journal.listing()
+        except JournalHTTPError as exc:
+            result=error_summary(exc)
+        else:
+            self.fail("expected refusal")
+        self.assertEqual(result["http_status"],401)
+        self.assertEqual(result["route"],"/v1/shadow-journal")
+        self.assertNotIn("SECRET_TEST_VALUE",json.dumps(result))
+        self.assertNotIn(EXPECTED_ORIGIN,json.dumps(result))
+        self.assertEqual(config_error(EXPECTED_ORIGIN,"writer\n","reader"),"INVALID_WRITER_TOKEN_FORMAT")
+        self.assertIsNone(config_error(EXPECTED_ORIGIN,"writer","reader"))
+
     def test_paris_day_and_catchup_prioritize_current_date(self):
         journal=Mock()
         journal.latest_cycle.return_value=None
