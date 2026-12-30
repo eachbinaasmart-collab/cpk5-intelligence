@@ -72,6 +72,73 @@ class AuditTests(unittest.TestCase):
             verify_snapshot_reads([], archive_url="https://example.org", token="fake")
 
 
+    def test_public_audit_report_excludes_raw_payloads_and_keeps_fingerprints(self):
+        from scripts.pmu_live_audit import public_audit_report
+        raw_marker = "PRIVATE_RAW_PMU_PAYLOAD_DO_NOT_PUBLISH"
+        source = {
+            "status": "PASS",
+            "programme_provenance": {
+                "fetched_at": "2026-12-29T08:00:00+00:00",
+                "source_url": "https://online.turfinfo.api.pmu.fr/private-path",
+                "raw_sha256": "a" * 64, "payload_sha256": "b" * 64,
+                "http_status": 200, "raw_bytes": 123,
+            },
+            "snapshots": [{
+                "snapshot_type": "programme", "race_date": "2026-12-29",
+                "meeting": None, "race": None,
+                "provenance": {"fetched_at": "2026-12-29T08:00:00+00:00",
+                               "raw_sha256": "a" * 64, "payload_sha256": "b" * 64,
+                               "http_status": 200, "raw_bytes": 123},
+                "payload": {"secret_test_marker": raw_marker},
+            }],
+            "checks": [{"quality": {"status": "PASS"}, "provenance": {"source_url": "private"}}],
+            "historical_checks": [{"arrival_audit": {"status": "PASS"},
+                                   "participants_provenance": {"source_url": "private"},
+                                   "result_provenance": {"source_url": "private"}}],
+        }
+        safe = live.public_audit_report(source)
+        encoded = json.dumps(safe)
+        self.assertNotIn("snapshots", safe)
+        self.assertNotIn(raw_marker, encoded)
+        self.assertNotIn("source_url", encoded)
+        self.assertEqual(safe["snapshot_manifest"][0]["payload_sha256"], "b" * 64)
+        self.assertEqual(safe["snapshot_manifest"][0]["raw_sha256"], "a" * 64)
+        self.assertIn("payload", source["snapshots"][0])
+
+
+    def test_main_writes_sanitized_artifact_not_raw_pmu_payload(self):
+        marker = "RAW_PRIVATE_PAYLOAD_MARKER"
+        result = {
+            "status": "PASS", "race_date": "2026-12-29",
+            "categories_checked": [], "categories_not_present_today": [],
+            "historical_date": "2026-12-28", "historical_error": None,
+            "historical_checks": [], "checks": [],
+            "programme_provenance": {"fetched_at": "2026-12-29T08:00:00+00:00",
+                                     "raw_sha256": "a" * 64, "payload_sha256": "b" * 64,
+                                     "http_status": 200, "raw_bytes": 10},
+            "snapshots": [{
+                "snapshot_type": "programme", "race_date": "2026-12-29",
+                "meeting": None, "race": None,
+                "provenance": {"fetched_at": "2026-12-29T08:00:00+00:00",
+                               "raw_sha256": "a" * 64, "payload_sha256": "b" * 64,
+                               "http_status": 200, "raw_bytes": 10},
+                "payload": {"marker": marker},
+            }],
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            output = Path(tmp) / "audit.json"
+            argv = ["audit", "--output", str(output)]
+            with (patch.dict(os.environ, {}, clear=True), patch("sys.argv", argv),
+                  patch.object(live, "run_audit", return_value=result), patch("builtins.print")):
+                self.assertEqual(live.main(), 0)
+            encoded = output.read_text()
+            report = json.loads(encoded)
+            self.assertNotIn(marker, encoded)
+            self.assertNotIn('"snapshots"', encoded)
+            self.assertEqual(report["snapshot_manifest"][0]["payload_sha256"], "b" * 64)
+            self.assertIn("payload", result["snapshots"][0])
+
+
 class SportTests(unittest.TestCase):
     def test_mounted_rider(self):
         for discipline in ["TROT_MONTE", "MONTE", "monté"]:
