@@ -106,6 +106,15 @@ def load_pairs(manifest, *, archive_reader=None, allow_local=False):
             verified = verify_shadow_pair(f, s, item["forecast_sha256"], reader=archive_reader)
             actual = verified["official"]["actual_top5"]
             y = checked_y([int(n in actual) for n in nums], len(nums)) if actual is not None else None
+            proof = archive_reader.read_settlement_commitment(
+                race_date=f["race_date"], meeting=f["meeting"], race=f["race"])
+            if (not isinstance(proof,dict) or proof.get("forecast_sha256")!=item["forecast_sha256"]
+                    or proof.get("settlement_sha256")!=item["settlement_sha256"]):
+                raise ValueError("Empreinte du règlement D1 absente ou divergente.")
+            server_available=utc_time(proof["created_at"],db_clock=True)
+            if server_available<available:
+                raise ValueError("Horodatage serveur du règlement antérieur à sa disponibilité.")
+            available=server_available
             d1_verified = True
         rows.append({"f":f,"s":s,"nums":nums,"y":y,"available":available,
                      "event":start,"forecast_sha256":item["forecast_sha256"],
@@ -262,3 +271,4 @@ def report_shadow(rows):
                            "LOCAL_UNAUTHENTICATED":population(local,trusted=False)},
             "min_calibration_races":MIN_TRAIN,"min_validation_races":MIN_VALIDATION,
             "warning":"Local or unchecked records are descriptive only. Verified fixed blocks require authenticated training references and 60 distinct validation races. Settled pairs are not all scheduled Quinté+; paired race bootstrap is descriptive; no automatic promotion."}
+
