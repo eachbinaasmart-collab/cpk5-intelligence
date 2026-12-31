@@ -7,3 +7,6 @@ binding = "DB"
 database_name = "cpk5-pmu-archive"
 database_id = "0d02fdab-eb5d-4900-a994-0ab838cd9ab1"
 migrations_dir = "migrations"
+
+[secrets]
+required = ["READ_TOKEN", "INGEST_TOKEN"]
