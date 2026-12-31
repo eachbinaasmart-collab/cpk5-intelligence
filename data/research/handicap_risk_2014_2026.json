@@ -1,0 +1,424 @@
+{
+  "design": "HANDICAPS_FR",
+  "races": [
+    {
+      "race_id": "GRAND_HANDICAP_DEAUVILLE-2014",
+      "race_date": "2014-08-15",
+      "discipline": "PLAT",
+      "track": "DEAUVILLE",
+      "race_family": "GRAND_HANDICAP_DEAUVILLE",
+      "distance_m": 1600,
+      "starters": 16,
+      "nonclassified": 0,
+      "source_kind": "PUBLIC_RESULT_REVIEW",
+      "sources": [
+        "https://www.geny.com/course/644071/arrivee-rapports",
+        "https://www.zone-turf.fr/rapports/r1-c1-grand-handicap-de-deauville-277480.html"
+      ],
+      "note": "16 classés, 0 non-classés; rangs et numéros réconciliés."
+    },
+    {
+      "race_id": "GRAND_HANDICAP_DEAUVILLE-2015",
+      "race_date": "2015-08-16",
+      "discipline": "PLAT",
+      "track": "DEAUVILLE",
+      "race_family": "GRAND_HANDICAP_DEAUVILLE",
+      "distance_m": 1600,
+      "starters": 15,
+      "nonclassified": 0,
+      "source_kind": "PUBLIC_RESULT_REVIEW",
+      "sources": [
+        "https://www.geny.com/en/course/740532/arrivee-rapports",
+        "https://www.zeturf.be/fr/course-du-jour/2015-08-16/R1C3-deauville-grand-handicap-de-deauville"
+      ],
+      "note": "15 classés, 0 non-classés; rangs et numéros réconciliés. Non-partant(s) exclu(s) : 12."
+    },
+    {
+      "race_id": "GRAND_HANDICAP_DEAUVILLE-2016",
+      "race_date": "2016-08-14",
+      "discipline": "PLAT",
+      "track": "DEAUVILLE",
+      "race_family": "GRAND_HANDICAP_DEAUVILLE",
+      "distance_m": 1600,
+      "starters": 16,
+      "nonclassified": 0,
+      "source_kind": "PUBLIC_RESULT_REVIEW",
+      "sources": [
+        "https://www.geny.com/course/830859/arrivee-rapports",
+        "https://www.zeturf.sn/fr/course-du-jour/2016-08-14/R1C3-deauville-grand-handicap-de-deauville"
+      ],
+      "note": "16 classés, 0 non-classés; rangs et numéros réconciliés."
+    },
+    {
+      "race_id": "GRAND_HANDICAP_DEAUVILLE-2017",
+      "race_date": "2017-08-13",
+      "discipline": "PLAT",
+      "track": "DEAUVILLE",
+      "race_family": "GRAND_HANDICAP_DEAUVILLE",
+      "distance_m": 1600,
+      "starters": 18,
+      "nonclassified": 0,
+      "source_kind": "PUBLIC_RESULT_REVIEW",
+      "sources": [
+        "https://www.geny.com/en/course/918758/arrivee-rapports",
+        "https://www.zeturf.fr/fr/course-du-jour/2017-08-13/R1C3-deauville-grand-handicap-de-deauville"
+      ],
+      "note": "18 classés, 0 non-classés; rangs et numéros réconciliés."
+    },
+    {
+      "race_id": "GRAND_HANDICAP_DEAUVILLE-2018",
+      "race_date": "2018-08-12",
+      "discipline": "PLAT",
+      "track": "DEAUVILLE",
+      "race_family": "GRAND_HANDICAP_DEAUVILLE",
+      "distance_m": 1600,
+      "starters": 16,
+      "nonclassified": 0,
+      "source_kind": "PUBLIC_RESULT_REVIEW",
+      "sources": [
+        "https://www.geny.com/course/994617-2018-08-12-deauville-grand-handicap-de-deauville/arrivee-rapports",
+        "https://www.canalturf.com/resultats-PMU/2018-08-12/deauville/174372_grand-handicap-de-deauville.html"
+      ],
+      "note": "16 classés, 0 non-classés; rangs et numéros réconciliés."
+    },
+    {
+      "race_id": "GRAND_HANDICAP_DEAUVILLE-2019",
+      "race_date": "2019-08-11",
+      "discipline": "PLAT",
+      "track": "DEAUVILLE",
+      "race_family": "GRAND_HANDICAP_DEAUVILLE",
+      "distance_m": 1600,
+      "starters": 16,
+      "nonclassified": 0,
+      "source_kind": "PUBLIC_RESULT_REVIEW",
+      "sources": [
+        "https://www.zone-turf.fr/rapports/r1-c3-grand-handicap-de-deauville-590940.html",
+        "https://www.zeturf.fr/fr/course-du-jour/2019-08-11/R1C3-deauville-grand-handicap-de-deauville"
+      ],
+      "note": "16 classés, 0 non-classés; rangs et numéros réconciliés."
+    },
+    {
+      "race_id": "GRAND_HANDICAP_DEAUVILLE-2020",
+      "race_date": "2020-08-16",
+      "discipline": "PLAT",
+      "track": "DEAUVILLE",
+      "race_family": "GRAND_HANDICAP_DEAUVILLE",
+      "distance_m": 1600,
+      "starters": 15,
+      "nonclassified": 0,
+      "source_kind": "PUBLIC_RESULT_REVIEW",
+      "sources": [
+        "https://www.zone-turf.fr/rapports/pmufr/r1-c3-grand-handicap-de-deauville-660540.html",
+        "https://www.canalturf.com/resultats-PMU/2020-08-16/deauville/217457_grand-handicap-de-deauville.html"
+      ],
+      "note": "15 classés, 0 non-classés; rangs et numéros réconciliés. Non-partant(s) exclu(s) : 4."
+    },
+    {
+      "race_id": "GRAND_HANDICAP_DEAUVILLE-2021",
+      "race_date": "2021-08-08",
+      "discipline": "PLAT",
+      "track": "DEAUVILLE",
+      "race_family": "GRAND_HANDICAP_DEAUVILLE",
+      "distance_m": 1600,
+      "starters": 15,
+      "nonclassified": 0,
+      "source_kind": "PUBLIC_RESULT_REVIEW",
+      "sources": [
+        "https://www.racingpost.com/results/206/deauville/2021-08-08/791227/",
+        "https://www.geny.com/en/course/1249408-2021-08-08-deauville-prix-valparaiso-sporting-club-grand-handicap-de-deauville/arrivee-rapports"
+      ],
+      "note": "15 classés, 0 non-classés; rangs et numéros réconciliés. Non-partant(s) exclu(s) : 11."
+    },
+    {
+      "race_id": "GRAND_HANDICAP_DEAUVILLE-2022",
+      "race_date": "2022-08-07",
+      "discipline": "PLAT",
+      "track": "DEAUVILLE",
+      "race_family": "GRAND_HANDICAP_DEAUVILLE",
+      "distance_m": 1600,
+      "starters": 16,
+      "nonclassified": 0,
+      "source_kind": "PUBLIC_RESULT_REVIEW",
+      "sources": [
+        "https://www.geny.com/course/1337160-2022-08-07-deauville-grand-handicap-de-deauville/arrivee-rapports",
+        "https://www.canalturf.com/resultats-PMU/2022-08-07/deauville/281596_grand-handicap-de-deauville.html"
+      ],
+      "note": "16 classés, 0 non-classés; rangs et numéros réconciliés."
+    },
+    {
+      "race_id": "GRAND_HANDICAP_DEAUVILLE-2023",
+      "race_date": "2023-08-06",
+      "discipline": "PLAT",
+      "track": "DEAUVILLE",
+      "race_family": "GRAND_HANDICAP_DEAUVILLE",
+      "distance_m": 1600,
+      "starters": 15,
+      "nonclassified": 0,
+      "source_kind": "PUBLIC_RESULT_REVIEW",
+      "sources": [
+        "https://www.racingpost.com/results/206/deauville/2023-08-06/847199/",
+        "https://www.canalturf.com/resultats-PMU/2023-08-06/deauville/313809_grand-handicap-de-deauville.html"
+      ],
+      "note": "15 classés, 0 non-classés; rangs et numéros réconciliés. Non-partant(s) exclu(s) : 16."
+    },
+    {
+      "race_id": "GRAND_HANDICAP_DEAUVILLE-2024",
+      "race_date": "2024-08-04",
+      "discipline": "PLAT",
+      "track": "DEAUVILLE",
+      "race_family": "GRAND_HANDICAP_DEAUVILLE",
+      "distance_m": 1600,
+      "starters": 20,
+      "nonclassified": 0,
+      "source_kind": "PUBLIC_RESULT_REVIEW",
+      "sources": [
+        "https://www.geny.com/en/course/1509239-2024-08-04-deauville-grand-handicap-de-deauville/arrivee-rapports",
+        "https://www.canalturf.com/resultats-PMU/2024-08-04/deauville/346037_grand-handicap-de-deauville.html"
+      ],
+      "note": "20 classés, 0 non-classés; rangs et numéros réconciliés."
+    },
+    {
+      "race_id": "GRAND_HANDICAP_DEAUVILLE-2025",
+      "race_date": "2025-08-10",
+      "discipline": "PLAT",
+      "track": "DEAUVILLE",
+      "race_family": "GRAND_HANDICAP_DEAUVILLE",
+      "distance_m": 1600,
+      "starters": 18,
+      "nonclassified": 0,
+      "source_kind": "PUBLIC_RESULT_REVIEW",
+      "sources": [
+        "https://www.racingpost.com/results/206/deauville/2025-08-10/901283/",
+        "https://www.canalturf.com/resultats-PMU/2025-08-10/deauville/379911_grand-handicap-de-deauville.html"
+      ],
+      "note": "18 classés, 0 non-classés; rangs et numéros réconciliés. Non-partant(s) exclu(s) : 15, 20."
+    },
+    {
+      "race_id": "GRAND_HANDICAP_DEAUVILLE-2026",
+      "race_date": "2026-08-09",
+      "discipline": "PLAT",
+      "track": "DEAUVILLE",
+      "race_family": "GRAND_HANDICAP_DEAUVILLE",
+      "distance_m": 1600,
+      "starters": 20,
+      "nonclassified": 0,
+      "source_kind": "PUBLIC_RESULT_REVIEW",
+      "sources": [
+        "https://www.racingpost.com/results/206/deauville/2026-08-09/926357/",
+        "https://www.canalturf.com/resultats-PMU/2026-08-09/deauville/414454_grand-handicap-de-deauville.html"
+      ],
+      "note": "20 classés, 0 non-classés; rangs et numéros réconciliés."
+    },
+    {
+      "race_id": "PRESIDENT_REPUBLIQUE_AUTEUIL-2014",
+      "race_date": "2014-04-20",
+      "discipline": "STEEPLE",
+      "track": "AUTEUIL",
+      "race_family": "PRESIDENT_REPUBLIQUE_AUTEUIL",
+      "distance_m": 4700,
+      "starters": 20,
+      "nonclassified": 7,
+      "source_kind": "PUBLIC_RESULT_REVIEW",
+      "sources": [
+        "https://www.zone-turf.fr/rapports/r1-c4-prix-du-president-de-la-republique-groupe-iii-255460.html",
+        "https://france-sire.com/videocourse.php?date=2014-04-20&idCourse=40922",
+        "https://www.canalturf.com/resultats-PMU/2014-04-20/auteuil/100776_prix-du-president-de-la-republique.html"
+      ],
+      "note": "13 classés, 7 non-classés; rangs et numéros réconciliés. France Sire confirme les rangs 10–13 masqués par le code 0."
+    },
+    {
+      "race_id": "PRESIDENT_REPUBLIQUE_AUTEUIL-2015",
+      "race_date": "2015-04-19",
+      "discipline": "STEEPLE",
+      "track": "AUTEUIL",
+      "race_family": "PRESIDENT_REPUBLIQUE_AUTEUIL",
+      "distance_m": 4700,
+      "starters": 18,
+      "nonclassified": 8,
+      "source_kind": "PUBLIC_RESULT_REVIEW",
+      "sources": [
+        "https://www.racingpost.com/results/205/auteuil/2015-04-19/624733/",
+        "https://www.zone-turf.fr/rapports/r1-c3-prix-du-president-de-la-republique-groupe-iii-317950.html"
+      ],
+      "note": "10 classés, 8 non-classés; rangs et numéros réconciliés."
+    },
+    {
+      "race_id": "PRESIDENT_REPUBLIQUE_AUTEUIL-2016",
+      "race_date": "2016-04-17",
+      "discipline": "STEEPLE",
+      "track": "AUTEUIL",
+      "race_family": "PRESIDENT_REPUBLIQUE_AUTEUIL",
+      "distance_m": 4700,
+      "starters": 15,
+      "nonclassified": 6,
+      "source_kind": "PUBLIC_RESULT_REVIEW",
+      "sources": [
+        "https://www.zone-turf.fr/rapports/pmufr/r1-c3-prix-du-president-de-la-republique-groupe-iii-378578.html",
+        "https://www.canalturf.com/resultats-PMU/2016-04-17/auteuil/134276_prix-du-president-de-la-republique.html"
+      ],
+      "note": "9 classés, 6 non-classés; rangs et numéros réconciliés."
+    },
+    {
+      "race_id": "PRESIDENT_REPUBLIQUE_AUTEUIL-2017",
+      "race_date": "2017-04-17",
+      "discipline": "STEEPLE",
+      "track": "AUTEUIL",
+      "race_family": "PRESIDENT_REPUBLIQUE_AUTEUIL",
+      "distance_m": 4700,
+      "starters": 19,
+      "nonclassified": 9,
+      "source_kind": "PUBLIC_RESULT_REVIEW",
+      "sources": [
+        "https://www.zone-turf.fr/rapports/r1-c1-prix-du-president-de-la-republique-les-dimanches-au-galop-g-439696.html",
+        "https://www.france-galop.com/sites/default/files/17obst08.pdf#page=27",
+        "https://www.canalturf.com/resultats-PMU/2017-04-17/auteuil/151250_prix-du-president-de-la-republique.html"
+      ],
+      "note": "10 classés, 9 non-classés; rangs et numéros réconciliés. Non-partant(s) exclu(s) : 10. Bulletin France Galop : Fayas 10e (code 0 sur Zone-Turf)."
+    },
+    {
+      "race_id": "PRESIDENT_REPUBLIQUE_AUTEUIL-2018",
+      "race_date": "2018-04-22",
+      "discipline": "STEEPLE",
+      "track": "AUTEUIL",
+      "race_family": "PRESIDENT_REPUBLIQUE_AUTEUIL",
+      "distance_m": 4700,
+      "starters": 20,
+      "nonclassified": 4,
+      "source_kind": "PUBLIC_RESULT_REVIEW",
+      "sources": [
+        "https://www.racingpost.com/results/205/auteuil/2018-04-22/700224/",
+        "https://www.canalturf.com/resultats-PMU/2018-04-22/auteuil/168814_prix-du-president-de-la-republique.html"
+      ],
+      "note": "16 classés, 4 non-classés; rangs et numéros réconciliés."
+    },
+    {
+      "race_id": "PRESIDENT_REPUBLIQUE_AUTEUIL-2019",
+      "race_date": "2019-04-21",
+      "discipline": "STEEPLE",
+      "track": "AUTEUIL",
+      "race_family": "PRESIDENT_REPUBLIQUE_AUTEUIL",
+      "distance_m": 4700,
+      "starters": 19,
+      "nonclassified": 4,
+      "source_kind": "PUBLIC_RESULT_REVIEW",
+      "sources": [
+        "https://www.zone-turf.fr/rapports/r1-c3-prix-notre-dame-de-paris-prix-du-president-de-la-republique-gr-570412.html",
+        "https://www.zeturf.fr/fr/course-du-jour/2019-04-21/R1C3-auteuil-prix-du-president-de-la-republique-prix-notre-dame-de-paris"
+      ],
+      "note": "15 classés, 4 non-classés; rangs et numéros réconciliés. Zone-Turf : 15 classés, 2 tombés, 2 arrêtés, confirmés par ZEturf."
+    },
+    {
+      "race_id": "PRESIDENT_REPUBLIQUE_AUTEUIL-2020",
+      "race_date": "2020-05-17",
+      "discipline": "STEEPLE",
+      "track": "AUTEUIL",
+      "race_family": "PRESIDENT_REPUBLIQUE_AUTEUIL",
+      "distance_m": 4700,
+      "starters": 20,
+      "nonclassified": 6,
+      "source_kind": "PUBLIC_RESULT_REVIEW",
+      "sources": [
+        "https://www.geny.com/course/1138623-2020-05-17-auteuil-prix-du-president-de-la-republique/arrivee-rapports",
+        "https://www.canalturf.com/resultats-PMU/2020-05-17/auteuil/209589_prix-du-president-de-la-republique.html"
+      ],
+      "note": "14 classés, 6 non-classés; rangs et numéros réconciliés."
+    },
+    {
+      "race_id": "PRESIDENT_REPUBLIQUE_AUTEUIL-2021",
+      "race_date": "2021-04-25",
+      "discipline": "STEEPLE",
+      "track": "AUTEUIL",
+      "race_family": "PRESIDENT_REPUBLIQUE_AUTEUIL",
+      "distance_m": 4700,
+      "starters": 20,
+      "nonclassified": 8,
+      "source_kind": "PUBLIC_RESULT_REVIEW",
+      "sources": [
+        "https://www.geny.com/course/1220561-2021-04-25-auteuil-prix-du-president-de-la-republique/arrivee-rapports",
+        "https://www.canalturf.com/resultats-PMU/2021-04-25/auteuil/240131_prix-du-president-de-la-republique.html"
+      ],
+      "note": "12 classés, 8 non-classés; rangs et numéros réconciliés."
+    },
+    {
+      "race_id": "PRESIDENT_REPUBLIQUE_AUTEUIL-2022",
+      "race_date": "2022-04-03",
+      "discipline": "STEEPLE",
+      "track": "AUTEUIL",
+      "race_family": "PRESIDENT_REPUBLIQUE_AUTEUIL",
+      "distance_m": 4700,
+      "starters": 18,
+      "nonclassified": 8,
+      "source_kind": "PUBLIC_RESULT_REVIEW",
+      "sources": [
+        "https://www.geny.com/course/1303537-2022-04-03-auteuil-prix-du-president-de-la-republique/arrivee-rapports",
+        "https://www.zeturf.fr/fr/course-du-jour/2022-04-03/R1C3-auteuil-prix-du-president-de-la-republique"
+      ],
+      "note": "10 classés, 8 non-classés; rangs et numéros réconciliés."
+    },
+    {
+      "race_id": "PRESIDENT_REPUBLIQUE_AUTEUIL-2023",
+      "race_date": "2023-04-02",
+      "discipline": "STEEPLE",
+      "track": "AUTEUIL",
+      "race_family": "PRESIDENT_REPUBLIQUE_AUTEUIL",
+      "distance_m": 4700,
+      "starters": 17,
+      "nonclassified": 4,
+      "source_kind": "PUBLIC_RESULT_REVIEW",
+      "sources": [
+        "https://www.geny.com/course/1392548-2023-04-02-auteuil-prix-du-president-de-la-republique/arrivee-rapports",
+        "https://www.zeturf.fr/fr/course-du-jour/2023-04-02/R1C3-auteuil-prix-du-president-de-la-republique"
+      ],
+      "note": "13 classés, 4 non-classés; rangs et numéros réconciliés. Non-partant(s) exclu(s) : 4."
+    },
+    {
+      "race_id": "PRESIDENT_REPUBLIQUE_AUTEUIL-2024",
+      "race_date": "2024-04-21",
+      "discipline": "STEEPLE",
+      "track": "AUTEUIL",
+      "race_family": "PRESIDENT_REPUBLIQUE_AUTEUIL",
+      "distance_m": 4700,
+      "starters": 17,
+      "nonclassified": 6,
+      "source_kind": "PUBLIC_RESULT_REVIEW",
+      "sources": [
+        "https://www.geny.com/course/1482962-2024-04-21-auteuil-prix-du-president-de-la-republique/arrivee-rapports",
+        "https://www.zeturf.fr/fr/course-du-jour/2024-04-21/R1C4-auteuil-prix-du-president-de-la-republique"
+      ],
+      "note": "11 classés, 6 non-classés; rangs et numéros réconciliés."
+    },
+    {
+      "race_id": "PRESIDENT_REPUBLIQUE_AUTEUIL-2025",
+      "race_date": "2025-04-20",
+      "discipline": "STEEPLE",
+      "track": "AUTEUIL",
+      "race_family": "PRESIDENT_REPUBLIQUE_AUTEUIL",
+      "distance_m": 4700,
+      "starters": 15,
+      "nonclassified": 4,
+      "source_kind": "PUBLIC_RESULT_REVIEW",
+      "sources": [
+        "https://www.racingpost.com/results/205/auteuil/2025-04-20/893591/",
+        "https://www.canalturf.com/resultats-PMU/2025-04-20/auteuil/369280_prix-du-president-de-la-republique.html"
+      ],
+      "note": "11 classés, 4 non-classés; rangs et numéros réconciliés."
+    },
+    {
+      "race_id": "PRESIDENT_REPUBLIQUE_AUTEUIL-2026",
+      "race_date": "2026-04-19",
+      "discipline": "STEEPLE",
+      "track": "AUTEUIL",
+      "race_family": "PRESIDENT_REPUBLIQUE_AUTEUIL",
+      "distance_m": 4700,
+      "starters": 10,
+      "nonclassified": 1,
+      "source_kind": "PUBLIC_RESULT_REVIEW",
+      "sources": [
+        "https://www.racingpost.com/results/205/auteuil/2026-04-19/918371/",
+        "https://www.canalturf.com/resultats-PMU/2026-04-19/auteuil/403524_prix-du-president-de-la-republique.html"
+      ],
+      "note": "9 classés, 1 non-classés; rangs et numéros réconciliés. Non-partant(s) exclu(s) : 8."
+    }
+  ],
+  "exclusions": []
+}

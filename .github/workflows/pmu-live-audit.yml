@@ -35,7 +35,7 @@ jobs:
           work=$(mktemp -d)
           trap 'rm -rf "$work"' EXIT
           chmod 700 "$work"
-          if ! python -m scripts.pmu_live_audit --date "${RACE_DATE:-$(TZ=Europe/Paris date +%F)}" --output "$work/report.json" >"$work/log" 2>&1; then
+          if ! env -u CPK5_ARCHIVE_URL -u CPK5_ARCHIVE_TOKEN -u CPK5_ARCHIVE_READ_TOKEN python -m scripts.pmu_live_audit --date "${RACE_DATE:-$(TZ=Europe/Paris date +%F)}" --output "$work/report.json" >"$work/log" 2>&1; then
             echo '{"mode":"PMU_READONLY_AUDIT","status":"FAIL"}'
             exit 1
           fi

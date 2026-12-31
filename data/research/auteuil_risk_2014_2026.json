@@ -1,0 +1,418 @@
+{
+  "design": "AUTEUIL_OBSTACLE",
+  "races": [
+    {
+      "race_id": "GRAND_STEEPLE_PARIS-2014",
+      "race_date": "2014-05-18",
+      "discipline": "STEEPLE",
+      "track": "AUTEUIL",
+      "race_family": "GRAND_STEEPLE_PARIS",
+      "distance_m": 6000,
+      "starters": 15,
+      "nonclassified": 5,
+      "source_kind": "PUBLIC_RESULT_REVIEW",
+      "sources": [
+        "https://www.canalturf.com/resultats-PMU/2014-05-18/auteuil/102195_grand-steeple-chase-de-paris.html",
+        "https://www.grm-turf.com/Le-Turf/turf-pmu-partants-pronostics/course-arrivee-hippodrome-turf-trot-galop-obstacles/auteuil-steeple-paris-i6779.html"
+      ],
+      "note": "Canalturf : 10 classés, 2 arrêtés et 3 tombés; deuxième compte rendu concordant."
+    },
+    {
+      "race_id": "GRAND_STEEPLE_PARIS-2015",
+      "race_date": "2015-05-17",
+      "discipline": "STEEPLE",
+      "track": "AUTEUIL",
+      "race_family": "GRAND_STEEPLE_PARIS",
+      "distance_m": 6000,
+      "starters": 14,
+      "nonclassified": 5,
+      "source_kind": "PUBLIC_RESULT_REVIEW",
+      "sources": [
+        "https://www.canalturf.com/resultats-PMU/2015-05-17/auteuil/118976_grand-steeple-chase-de-paris.html",
+        "https://www.racingpost.com/results/205/auteuil/2015-05-17/627551/"
+      ],
+      "note": "Racing Post : 14 départs, 9 classés, 5 non-classés. Distance et identité confirmées par résultat français. Un non-partant exclu."
+    },
+    {
+      "race_id": "GRAND_STEEPLE_PARIS-2016",
+      "race_date": "2016-05-22",
+      "discipline": "STEEPLE",
+      "track": "AUTEUIL",
+      "race_family": "GRAND_STEEPLE_PARIS",
+      "distance_m": 6000,
+      "starters": 13,
+      "nonclassified": 4,
+      "source_kind": "PUBLIC_RESULT_REVIEW",
+      "sources": [
+        "https://www.canalturf.com/resultats-PMU/2016-05-22/auteuil/135939_grand-steeple-chase-de-paris.html",
+        "https://www.racingpost.com/results/205/auteuil/2016-05-22/652134/"
+      ],
+      "note": "Racing Post : 13 départs, 9 classés, 4 non-classés. Distance et identité confirmées par résultat français."
+    },
+    {
+      "race_id": "GRAND_STEEPLE_PARIS-2017",
+      "race_date": "2017-05-21",
+      "discipline": "STEEPLE",
+      "track": "AUTEUIL",
+      "race_family": "GRAND_STEEPLE_PARIS",
+      "distance_m": 6000,
+      "starters": 15,
+      "nonclassified": 6,
+      "source_kind": "PUBLIC_RESULT_REVIEW",
+      "sources": [
+        "https://www.canalturf.com/resultats-PMU/2017-05-21/auteuil/152900_grand-steeple-chase-de-paris.html",
+        "https://www.racingpost.com/results/205/auteuil/2017-05-21/676719/"
+      ],
+      "note": "Racing Post : 15 départs, 9 classés, 6 non-classés. Distance et identité confirmées par résultat français."
+    },
+    {
+      "race_id": "GRAND_STEEPLE_PARIS-2018",
+      "race_date": "2018-05-20",
+      "discipline": "STEEPLE",
+      "track": "AUTEUIL",
+      "race_family": "GRAND_STEEPLE_PARIS",
+      "distance_m": 6000,
+      "starters": 14,
+      "nonclassified": 6,
+      "source_kind": "PUBLIC_RESULT_REVIEW",
+      "sources": [
+        "https://www.canalturf.com/resultats-PMU/2018-05-20/auteuil/170241_grand-steeple-chase-de-paris.html",
+        "https://www.racingpost.com/results/205/auteuil/2018-05-20/702964/"
+      ],
+      "note": "Racing Post : 14 départs, 8 classés, 6 non-classés. Distance et identité confirmées par résultat français."
+    },
+    {
+      "race_id": "GRAND_STEEPLE_PARIS-2019",
+      "race_date": "2019-05-19",
+      "discipline": "STEEPLE",
+      "track": "AUTEUIL",
+      "race_family": "GRAND_STEEPLE_PARIS",
+      "distance_m": 6000,
+      "starters": 19,
+      "nonclassified": 5,
+      "source_kind": "PUBLIC_RESULT_REVIEW",
+      "sources": [
+        "https://www.canalturf.com/resultats-PMU/2019-05-19/auteuil/187966_zeturf-grand-steeple-chase-de-paris.html",
+        "https://www.racingpost.com/results/205/auteuil/2019-05-19/731096/"
+      ],
+      "note": "Racing Post : 19 départs, 14 classés, 5 non-classés. Distance et identité confirmées par résultat français. Le tableau comporte 14 classés et 5 incidents; inscription initiale de 20."
+    },
+    {
+      "race_id": "GRAND_STEEPLE_PARIS-2020",
+      "race_date": "2020-10-18",
+      "discipline": "STEEPLE",
+      "track": "AUTEUIL",
+      "race_family": "GRAND_STEEPLE_PARIS",
+      "distance_m": 6000,
+      "starters": 11,
+      "nonclassified": 1,
+      "source_kind": "PUBLIC_RESULT_REVIEW",
+      "sources": [
+        "https://www.canalturf.com/resultats-PMU/2020-10-18/auteuil/223085_grand-steeple-chase-de-paris.html",
+        "https://www.racingpost.com/results/205/auteuil/2020-10-18/769738/"
+      ],
+      "note": "Racing Post : 11 départs, 10 classés, 1 non-classés. Distance et identité confirmées par résultat français."
+    },
+    {
+      "race_id": "GRAND_STEEPLE_PARIS-2021",
+      "race_date": "2021-05-23",
+      "discipline": "STEEPLE",
+      "track": "AUTEUIL",
+      "race_family": "GRAND_STEEPLE_PARIS",
+      "distance_m": 6000,
+      "starters": 10,
+      "nonclassified": 3,
+      "source_kind": "PUBLIC_RESULT_REVIEW",
+      "sources": [
+        "https://www.canalturf.com/resultats-PMU/2021-05-23/auteuil/242731_grand-steeple-chase-de-paris.html",
+        "https://www.racingpost.com/results/205/auteuil/2021-05-23/785649/"
+      ],
+      "note": "Racing Post : 10 départs, 7 classés, 3 non-classés. Distance et identité confirmées par résultat français."
+    },
+    {
+      "race_id": "GRAND_STEEPLE_PARIS-2022",
+      "race_date": "2022-05-22",
+      "discipline": "STEEPLE",
+      "track": "AUTEUIL",
+      "race_family": "GRAND_STEEPLE_PARIS",
+      "distance_m": 6000,
+      "starters": 16,
+      "nonclassified": 6,
+      "source_kind": "PUBLIC_RESULT_REVIEW",
+      "sources": [
+        "https://www.zeturf.fr/fr/course-du-jour/2022-05-22/R1C4-auteuil-grand-steeple-chase-de-paris",
+        "https://www.racingpost.com/results/205/auteuil/2022-05-22/813307/"
+      ],
+      "note": "Racing Post : 16 départs, 10 classés, 6 non-classés. Distance et identité confirmées par résultat français."
+    },
+    {
+      "race_id": "GRAND_STEEPLE_PARIS-2023",
+      "race_date": "2023-05-21",
+      "discipline": "STEEPLE",
+      "track": "AUTEUIL",
+      "race_family": "GRAND_STEEPLE_PARIS",
+      "distance_m": 6000,
+      "starters": 18,
+      "nonclassified": 7,
+      "source_kind": "PUBLIC_RESULT_REVIEW",
+      "sources": [
+        "https://www.canalturf.com/resultats-PMU/2023-05-21/auteuil/307147_grand-steeple-chase-de-paris.html",
+        "https://www.racingpost.com/results/205/auteuil/2023-05-21/841582/"
+      ],
+      "note": "Racing Post : 18 départs, 11 classés, 7 non-classés. Distance et identité confirmées par résultat français."
+    },
+    {
+      "race_id": "GRAND_STEEPLE_PARIS-2024",
+      "race_date": "2024-05-19",
+      "discipline": "STEEPLE",
+      "track": "AUTEUIL",
+      "race_family": "GRAND_STEEPLE_PARIS",
+      "distance_m": 6000,
+      "starters": 13,
+      "nonclassified": 6,
+      "source_kind": "PUBLIC_RESULT_REVIEW",
+      "sources": [
+        "https://www.canalturf.com/resultats-PMU/2024-05-19/auteuil/339158_grand-steeple-chase-de-paris.html",
+        "https://www.racingpost.com/results/205/auteuil/2024-05-19/868727/"
+      ],
+      "note": "Racing Post : 13 départs, 7 classés, 6 non-classés. Distance et identité confirmées par résultat français. 14 inscrits dont 1 NP; Racing Post inclut aussi un jockey désarçonné non affiché dans le résumé Canalturf."
+    },
+    {
+      "race_id": "GRAND_STEEPLE_PARIS-2025",
+      "race_date": "2025-05-18",
+      "discipline": "STEEPLE",
+      "track": "AUTEUIL",
+      "race_family": "GRAND_STEEPLE_PARIS",
+      "distance_m": 6000,
+      "starters": 14,
+      "nonclassified": 4,
+      "source_kind": "PUBLIC_RESULT_REVIEW",
+      "sources": [
+        "https://www.canalturf.com/resultats-PMU/2025-05-18/auteuil/371995_le-defi-des-haras-grand-steeple-chase-de-paris.html",
+        "https://www.racingpost.com/results/205/auteuil/2025-05-18/895828/"
+      ],
+      "note": "Racing Post : 14 départs, 10 classés, 4 non-classés. Distance et identité confirmées par résultat français."
+    },
+    {
+      "race_id": "GRAND_STEEPLE_PARIS-2026",
+      "race_date": "2026-05-17",
+      "discipline": "STEEPLE",
+      "track": "AUTEUIL",
+      "race_family": "GRAND_STEEPLE_PARIS",
+      "distance_m": 6000,
+      "starters": 14,
+      "nonclassified": 3,
+      "source_kind": "PUBLIC_RESULT_REVIEW",
+      "sources": [
+        "https://www.zeturf.be/fr/course-du-jour/2026-05-17/R1C5-auteuil-le-defi-des-haras-grand-steeple-chase-de-paris",
+        "https://www.racingpost.com/results/205/auteuil/2026-05-17/920796/"
+      ],
+      "note": "Racing Post : 14 départs, 11 classés, 3 non-classés. Distance et identité confirmées par résultat français."
+    },
+    {
+      "race_id": "GRANDE_COURSE_HAIES_AUTEUIL-2015",
+      "race_date": "2015-06-07",
+      "discipline": "HAIES",
+      "track": "AUTEUIL",
+      "race_family": "GRANDE_COURSE_HAIES_AUTEUIL",
+      "distance_m": 5100,
+      "starters": 15,
+      "nonclassified": 6,
+      "source_kind": "PUBLIC_RESULT_REVIEW",
+      "sources": [
+        "https://www.canalturf.com/resultats-PMU/2015-06-07/auteuil/119934_grande-course-de-haies-d-auteuil.html",
+        "https://www.racingpost.com/results/205/auteuil/2015-06-07/629170/"
+      ],
+      "note": "Racing Post : 15 départs, 9 classés, 6 non-classés. Distance et identité confirmées par résultat français."
+    },
+    {
+      "race_id": "GRANDE_COURSE_HAIES_AUTEUIL-2016",
+      "race_date": "2016-06-12",
+      "discipline": "HAIES",
+      "track": "AUTEUIL",
+      "race_family": "GRANDE_COURSE_HAIES_AUTEUIL",
+      "distance_m": 5100,
+      "starters": 12,
+      "nonclassified": 2,
+      "source_kind": "PUBLIC_RESULT_REVIEW",
+      "sources": [
+        "https://www.zeturf.fr/fr/course-du-jour/2016-06-12/R1C6-auteuil-grande-course-de-haies-d-auteuil",
+        "https://www.zone-turf.fr/rapports/r1-c6-grande-course-de-haies-d-auteuil-388820.html",
+        "https://www.canalturf.com/courses_fiche_cheval.php?idcheval=118629"
+      ],
+      "note": "Zone-Turf : 9 rangs, 2 arrêtés et Ubak codé 0; Canalturf confirme Ubak 10e, donc classé."
+    },
+    {
+      "race_id": "GRANDE_COURSE_HAIES_AUTEUIL-2017",
+      "race_date": "2017-06-11",
+      "discipline": "HAIES",
+      "track": "AUTEUIL",
+      "race_family": "GRANDE_COURSE_HAIES_AUTEUIL",
+      "distance_m": 5100,
+      "starters": 10,
+      "nonclassified": 1,
+      "source_kind": "PUBLIC_RESULT_REVIEW",
+      "sources": [
+        "https://www.zeturf.fr/fr/course-du-jour/2017-06-11/R1C4-auteuil-grande-course-de-haies-d-auteuil",
+        "https://www.zone-turf.fr/rapports/r1-c4-grande-course-de-haies-d-auteuil-449986.html"
+      ],
+      "note": "Zone-Turf : 9 classés et un arrêté; 10 départs selon ZEturf."
+    },
+    {
+      "race_id": "GRANDE_COURSE_HAIES_AUTEUIL-2018",
+      "race_date": "2018-05-20",
+      "discipline": "HAIES",
+      "track": "AUTEUIL",
+      "race_family": "GRANDE_COURSE_HAIES_AUTEUIL",
+      "distance_m": 5100,
+      "starters": 13,
+      "nonclassified": 5,
+      "source_kind": "PUBLIC_RESULT_REVIEW",
+      "sources": [
+        "https://www.canalturf.com/resultats-PMU/2018-05-20/auteuil/170242_grande-course-de-haies-d-auteuil.html",
+        "https://www.racingpost.com/results/205/auteuil/2018-05-20/702965/"
+      ],
+      "note": "Racing Post : 13 départs, 8 classés, 5 non-classés. Distance et identité confirmées par résultat français."
+    },
+    {
+      "race_id": "GRANDE_COURSE_HAIES_AUTEUIL-2019",
+      "race_date": "2019-05-18",
+      "discipline": "HAIES",
+      "track": "AUTEUIL",
+      "race_family": "GRANDE_COURSE_HAIES_AUTEUIL",
+      "distance_m": 5100,
+      "starters": 12,
+      "nonclassified": 0,
+      "source_kind": "PUBLIC_RESULT_REVIEW",
+      "sources": [
+        "https://www.zeturf.fr/fr/course-du-jour/2019-05-18/R1C5-auteuil-grande-course-de-haies-d-auteuil",
+        "https://www.racingpost.com/results/205/auteuil/2019-05-18/731025/"
+      ],
+      "note": "Racing Post : 12 départs, 12 classés, 0 non-classés. Distance et identité confirmées par résultat français."
+    },
+    {
+      "race_id": "GRANDE_COURSE_HAIES_AUTEUIL-2020",
+      "race_date": "2020-10-17",
+      "discipline": "HAIES",
+      "track": "AUTEUIL",
+      "race_family": "GRANDE_COURSE_HAIES_AUTEUIL",
+      "distance_m": 5100,
+      "starters": 11,
+      "nonclassified": 3,
+      "source_kind": "PUBLIC_RESULT_REVIEW",
+      "sources": [
+        "https://www.canalturf.com/resultats-PMU/2020-10-17/auteuil/222984_grande-course-de-haies-d-auteuil.html",
+        "https://www.racingpost.com/results/205/auteuil/2020-10-17/769676/"
+      ],
+      "note": "Racing Post : 11 départs, 8 classés, 3 non-classés. Distance et identité confirmées par résultat français."
+    },
+    {
+      "race_id": "GRANDE_COURSE_HAIES_AUTEUIL-2021",
+      "race_date": "2021-05-22",
+      "discipline": "HAIES",
+      "track": "AUTEUIL",
+      "race_family": "GRANDE_COURSE_HAIES_AUTEUIL",
+      "distance_m": 5100,
+      "starters": 9,
+      "nonclassified": 2,
+      "source_kind": "PUBLIC_RESULT_REVIEW",
+      "sources": [
+        "https://www.canalturf.com/resultats-PMU/2021-05-22/auteuil/242640_grande-course-de-haies-d-auteuil.html",
+        "https://www.racingpost.com/results/205/auteuil/2021-05-22/785599/"
+      ],
+      "note": "Racing Post : 9 départs, 7 classés, 2 non-classés. Distance et identité confirmées par résultat français."
+    },
+    {
+      "race_id": "GRANDE_COURSE_HAIES_AUTEUIL-2022",
+      "race_date": "2022-05-21",
+      "discipline": "HAIES",
+      "track": "AUTEUIL",
+      "race_family": "GRANDE_COURSE_HAIES_AUTEUIL",
+      "distance_m": 5100,
+      "starters": 8,
+      "nonclassified": 0,
+      "source_kind": "PUBLIC_RESULT_REVIEW",
+      "sources": [
+        "https://www.canalturf.com/resultats-PMU/2022-05-21/auteuil/274701_grande-course-de-haies-d-auteuil.html",
+        "https://www.racingpost.com/results/205/auteuil/2022-05-21/813267/"
+      ],
+      "note": "Racing Post : 8 départs, 8 classés, 0 non-classés. Distance et identité confirmées par résultat français."
+    },
+    {
+      "race_id": "GRANDE_COURSE_HAIES_AUTEUIL-2023",
+      "race_date": "2023-05-20",
+      "discipline": "HAIES",
+      "track": "AUTEUIL",
+      "race_family": "GRANDE_COURSE_HAIES_AUTEUIL",
+      "distance_m": 5100,
+      "starters": 15,
+      "nonclassified": 3,
+      "source_kind": "PUBLIC_RESULT_REVIEW",
+      "sources": [
+        "https://www.canalturf.com/resultats-PMU/2023-05-20/auteuil/307094_racing-tv-grande-course-de-haies-d-auteuil.html",
+        "https://www.geny.com/course/1404984-2023-05-20-auteuil-racing-tv-grande-course-de-haies-d-auteuil/arrivee-rapports",
+        "https://www.zeturf.be/fr/course-du-jour/2023-05-20/R1C3-auteuil-racing-tv-grande-course-de-haies-d-auteuil"
+      ],
+      "note": "Geny : 12 classés et 3 non-classés (2 arrêtés, 1 tombé); ZEturf concorde."
+    },
+    {
+      "race_id": "GRANDE_COURSE_HAIES_AUTEUIL-2024",
+      "race_date": "2024-05-18",
+      "discipline": "HAIES",
+      "track": "AUTEUIL",
+      "race_family": "GRANDE_COURSE_HAIES_AUTEUIL",
+      "distance_m": 5100,
+      "starters": 14,
+      "nonclassified": 5,
+      "source_kind": "PUBLIC_RESULT_REVIEW",
+      "sources": [
+        "https://www.canalturf.com/resultats-PMU/2024-05-18/auteuil/339072_racing-tv-grande-course-de-haies-d-auteuil.html",
+        "https://www.racingpost.com/results/205/auteuil/2024-05-18/868725/"
+      ],
+      "note": "Racing Post : 14 départs, 9 classés, 5 non-classés. Distance et identité confirmées par résultat français."
+    },
+    {
+      "race_id": "GRANDE_COURSE_HAIES_AUTEUIL-2025",
+      "race_date": "2025-05-17",
+      "discipline": "HAIES",
+      "track": "AUTEUIL",
+      "race_family": "GRANDE_COURSE_HAIES_AUTEUIL",
+      "distance_m": 5100,
+      "starters": 8,
+      "nonclassified": 0,
+      "source_kind": "PUBLIC_RESULT_REVIEW",
+      "sources": [
+        "https://www.canalturf.com/resultats-PMU/2025-05-17/auteuil/371859_racing-tv-grande-course-de-haies-d-auteuil.html",
+        "https://www.racingpost.com/results/205/auteuil/2025-05-17/895822/"
+      ],
+      "note": "Racing Post : 8 départs, 8 classés, 0 non-classés. Distance et identité confirmées par résultat français. Un non-partant exclu."
+    },
+    {
+      "race_id": "GRANDE_COURSE_HAIES_AUTEUIL-2026",
+      "race_date": "2026-05-16",
+      "discipline": "HAIES",
+      "track": "AUTEUIL",
+      "race_family": "GRANDE_COURSE_HAIES_AUTEUIL",
+      "distance_m": 5100,
+      "starters": 11,
+      "nonclassified": 3,
+      "source_kind": "PUBLIC_RESULT_REVIEW",
+      "sources": [
+        "https://www.canalturf.com/resultats-PMU/2026-05-16/auteuil/406204_racing-tv-grande-course-de-haies-d-auteuil.html",
+        "https://www.racingpost.com/results/205/auteuil/2026-05-16/920744/"
+      ],
+      "note": "Racing Post : 11 départs, 8 classés, 3 non-classés. Distance et identité confirmées par résultat français."
+    }
+  ],
+  "exclusions": [
+    {
+      "race_family": "GRANDE_COURSE_HAIES_AUTEUIL",
+      "year": 2014,
+      "reason": "13 départs; code 0 de Uddy ambigu (rang au-delà du neuvième ou non-classée). Pas de statut sportif suffisamment explicite dans les résultats consultés.",
+      "sources": [
+        "https://www.zone-turf.fr/rapports/r1-c6-grande-course-de-haies-d-auteuil-264666.html",
+        "https://www.irishracing.com/galway-races/raceresults/Sun-8th-Jun-2014/Auteuil/1510"
+      ]
+    }
+  ]
+}

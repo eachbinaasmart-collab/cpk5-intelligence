@@ -12,10 +12,14 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from app.pmu_routes import router as pmu_router
+from app.sporting_v2_routes import router as sporting_v2_router
+from app.ric_routes import router as ric_router
 
 
 app = FastAPI(title="CPK5 Intelligence", version="1.0.0")
 app.include_router(pmu_router)
+app.include_router(sporting_v2_router)
+app.include_router(ric_router)
 
 DB_PATH = os.getenv("CPK5_DB_PATH", "/tmp/cpk5.sqlite3")
 ROOT = Path(__file__).resolve().parent.parent
@@ -39,6 +43,7 @@ class RaceInput(BaseModel):
     race_name: str = "Course sans nom"
     country: str = "FR"
     discipline: str = "plat"
+    seed: int = Field(default=42, ge=0, le=4294967295)
     simulations: int = Field(default=20000, ge=1000, le=200000)
     runners: list[Runner] = Field(min_length=2, max_length=100)
 
@@ -83,7 +88,12 @@ def top5_probabilities(weights, simulations, rng):
         top = order[:, :min(5, len(weights))]
         counts += np.bincount(top.ravel(), minlength=len(weights))
 
-    return counts / simulations * 100
+    # Sous Plackett-Luce, des poids identiques sont échangeables.
+    probabilities = counts / simulations * 100
+    for weight in np.unique(weights):
+        mask = weights == weight
+        probabilities[mask] = probabilities[mask].mean()
+    return probabilities
 
 
 def reading(cpk):
@@ -117,41 +127,45 @@ def health():
 
 @app.post("/api/analyze")
 def analyze(race: RaceInput):
-    numbers = [r.number for r in race.runners]
+    runners = sorted(race.runners, key=lambda runner: runner.number)
+    features = set(Runner.model_fields) - {"number", "name", "odds"}
+    missing = {r.number: sorted(features - r.model_fields_set) for r in runners}
+    complete = not any(missing.values())
+    numbers = [r.number for r in runners]
     if len(numbers) != len(set(numbers)):
         raise HTTPException(422, "Les numéros des partants doivent être uniques.")
 
-    scores = np.array([sport_score(r) for r in race.runners])
+    scores = np.array([sport_score(r) for r in runners])
 
     # Transformation des scores sportifs en poids positifs.
     model_weights = np.exp((scores - scores.max()) / 18.0)
 
-    rng = np.random.default_rng()
+    rng = np.random.default_rng(race.seed)
     p5_model = top5_probabilities(model_weights, race.simulations, rng)
 
-    all_odds = all(r.odds is not None for r in race.runners)
+    all_odds = all(r.odds is not None for r in runners)
     if all_odds:
-        implied = np.array([1.0 / r.odds for r in race.runners])
+        implied = np.array([1.0 / r.odds for r in runners])
         market_weights = implied / implied.sum()
         p5_market = top5_probabilities(
-            market_weights, race.simulations, rng
+            market_weights, race.simulations, np.random.default_rng(race.seed)
         )
         market_method = (
             "Proxy marché calculé à partir des cotes gagnantes "
             "normalisées et d'une simulation Plackett-Luce."
         )
     else:
-        p5_market = [None] * len(race.runners)
+        p5_market = [None] * len(runners)
         market_method = (
             "P5 marché indisponible : renseigner les cotes "
             "gagnantes de tous les partants."
         )
 
     results = []
-    for i, runner in enumerate(race.runners):
+    for i, runner in enumerate(runners):
         market = None if p5_market[i] is None else float(p5_market[i])
         model = float(p5_model[i])
-        cpk = None if market is None or market <= 0 else model / market
+        cpk = None if not complete or market is None or market <= 0 else model / market
 
         results.append({
             "number": runner.number,
@@ -160,7 +174,8 @@ def analyze(race: RaceInput):
             "p5_model": round(model, 2),
             "p5_market": None if market is None else round(market, 2),
             "cpk5": None if cpk is None else round(cpk, 3),
-            "reading": reading(cpk),
+            "missing_features": missing[runner.number],
+            "reading": reading(cpk) if complete else "Notes sportives incomplètes",
         })
 
     results.sort(key=lambda x: x["p5_model"], reverse=True)
@@ -168,19 +183,23 @@ def analyze(race: RaceInput):
     caveats = [
         "Les pondérations sportives sont provisoires et non calibrées.",
         "La P5 marché est un proxy issu des cotes gagnantes, pas une cote officielle de placé.",
-        "Toutes les notes doivent être explicitement renseignées. Elles ne sont pas une preuve sportive PMU.",
-        "API historique expérimentale : ce calcul manuel n’est pas RIC 3.1 ni RIC_FULL validé.",
+        "Toutes les notes doivent être explicitement renseignées.",
+        "API historique expérimentale, pas RIC_FULL validé.",
         "Les simulations ne garantissent aucun résultat de course."
     ]
 
+    if not complete:
+        caveats.append("Simulation indicative. CPK5 suspendu pour la course car certaines notes sont imputées.")
     output = {
         "status": "EXPERIMENTAL_LEGACY_MANUAL",
-        "model_version": "legacy-manual-v1",
         "ric_full_status": "ABSTENTION_UNVALIDATED",
+        "seed": race.seed,
+        "sport_complete": complete,
+        "model_version": "v1-experimental-2",
         "race_name": race.race_name,
         "country": race.country,
         "discipline": race.discipline,
-        "runners_count": len(race.runners),
+        "runners_count": len(runners),
         "simulations": race.simulations,
         "method": "Score sportif pondéré + simulation Monte-Carlo Plackett-Luce.",
         "market_method": market_method,

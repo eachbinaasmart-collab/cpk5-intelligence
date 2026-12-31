@@ -1,0 +1,178 @@
+{
+  "sources": [
+    {
+      "race_id": "2025-12-18/DEAUVILLE/R1C1",
+      "source_ref": "https://www.france-galop.com/sites/default/files/2026-01/25plat26.pdf#page=11",
+      "actual_starters": 16,
+      "observations": [
+        {
+          "number": 5,
+          "status": "RANKED",
+          "rank": 1
+        },
+        {
+          "number": 13,
+          "status": "RANKED",
+          "rank": 2
+        },
+        {
+          "number": 14,
+          "status": "RANKED",
+          "rank": 3
+        },
+        {
+          "number": 7,
+          "status": "RANKED",
+          "rank": 4
+        },
+        {
+          "number": 1,
+          "status": "RANKED",
+          "rank": 5
+        },
+        {
+          "number": 3,
+          "status": "RANKED",
+          "rank": 6
+        },
+        {
+          "number": 11,
+          "status": "RANKED",
+          "rank": 7
+        },
+        {
+          "number": 12,
+          "status": "RANKED",
+          "rank": 8
+        },
+        {
+          "number": 8,
+          "status": "RANKED",
+          "rank": 9
+        },
+        {
+          "number": 10,
+          "status": "RANKED",
+          "rank": 10
+        },
+        {
+          "number": 6,
+          "status": "UNKNOWN",
+          "rank": null
+        },
+        {
+          "number": 16,
+          "status": "UNKNOWN",
+          "rank": null
+        },
+        {
+          "number": 15,
+          "status": "UNKNOWN",
+          "rank": null
+        },
+        {
+          "number": 9,
+          "status": "UNKNOWN",
+          "rank": null
+        },
+        {
+          "number": 2,
+          "status": "UNKNOWN",
+          "rank": null
+        },
+        {
+          "number": 4,
+          "status": "UNKNOWN",
+          "rank": null
+        }
+      ]
+    },
+    {
+      "race_id": "2025-12-18/DEAUVILLE/R1C1",
+      "source_ref": "https://www.geny.com/course/1622530-2025-12-18-deauville-prix-de-la-suisse-normande/arrivee-rapports",
+      "actual_starters": 16,
+      "observations": [
+        {
+          "number": 5,
+          "status": "RANKED",
+          "rank": 1
+        },
+        {
+          "number": 13,
+          "status": "RANKED",
+          "rank": 2
+        },
+        {
+          "number": 14,
+          "status": "RANKED",
+          "rank": 3
+        },
+        {
+          "number": 7,
+          "status": "RANKED",
+          "rank": 4
+        },
+        {
+          "number": 1,
+          "status": "RANKED",
+          "rank": 5
+        },
+        {
+          "number": 3,
+          "status": "RANKED",
+          "rank": 6
+        },
+        {
+          "number": 11,
+          "status": "RANKED",
+          "rank": 7
+        },
+        {
+          "number": 12,
+          "status": "RANKED",
+          "rank": 8
+        },
+        {
+          "number": 8,
+          "status": "RANKED",
+          "rank": 9
+        },
+        {
+          "number": 10,
+          "status": "RANKED",
+          "rank": 10
+        },
+        {
+          "number": 6,
+          "status": "RANKED",
+          "rank": 11
+        },
+        {
+          "number": 16,
+          "status": "RANKED",
+          "rank": 12
+        },
+        {
+          "number": 15,
+          "status": "RANKED",
+          "rank": 13
+        },
+        {
+          "number": 9,
+          "status": "RANKED",
+          "rank": 14
+        },
+        {
+          "number": 2,
+          "status": "RANKED",
+          "rank": 15
+        },
+        {
+          "number": 4,
+          "status": "RANKED",
+          "rank": 16
+        }
+      ]
+    }
+  ]
+}
