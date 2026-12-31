@@ -1,7 +1,7 @@
 import unittest
 from copy import deepcopy
 from datetime import timedelta
-from app.arrival_proximity import arrival_timing,calibrate_proximity
+from app.arrival_proximity import arrival_timing,calibrate_proximity,proximity_profile
 from test_sporting_pipeline import fixtures,snapshot,START
 
 class TimingTests(unittest.TestCase):
@@ -21,6 +21,16 @@ class TimingTests(unittest.TestCase):
         b,_=snapshot('participants',final,b.fetched_at)
         r,_=snapshot('result',raw,r.fetched_at)
         return p,a,b,r
+    def test_identical_mean_but_different_grouping(self):
+        a=proximity_profile([0,100,200,300,400,500,600])
+        b=proximity_profile([0,1,2,3,400,500,600])
+        self.assertEqual(a["pairwise_proximity"]["50"],0)
+        self.assertAlmostEqual(b["pairwise_proximity"]["50"],6/21)
+        self.assertEqual(a["fifth_density"]["50"],0)
+        self.assertEqual(b["fifth_density"]["50"],0)
+        c=proximity_profile([0,100,200,390,400,410,600])
+        self.assertEqual(c["fifth_density"]["50"],2)
+        with self.assertRaises(ValueError):proximity_profile([0,1,2,3,4,5,None])
     def test_gap_and_iag(self):
         out=arrival_timing(*self.sample())
         self.assertEqual(out['gap_6_5_ms'],50)

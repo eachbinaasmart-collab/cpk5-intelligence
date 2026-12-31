@@ -2,18 +2,21 @@
 from collections import defaultdict
 from dataclasses import asdict
 from app.pmu_sporting_bridge import _course, _roster, LOSS_INCIDENTS
-from app.sporting_foundation import course_context
+from app.sporting_foundation import course_context, runner_context
+from app.arrival_proximity import proximity_profile
+from statistics import mean
 from app.sporting_effects import gain_band
 from app.shadow_calibration import vector, MIN_VALIDATION
 
-VERSION = "cpk5-race-process-v1"
+LEGACY_VERSION = "cpk5-race-process-v1"
+VERSION = "cpk5-race-process-v2"
 PHASES = ("departure", "peloton_position", "pace", "incidents", "final_acceleration")
 CAUSES = ("aptitude", "class", "pace", "resistance", "incident", "arrival_proximity")
 # A deliberate research threshold, not a statistical finding.
 MIN_REPEAT_RACES = 3
 
 
-def freeze_reasoning(prepared, programme, modules):
+def freeze_reasoning(prepared, programme, modules, *, version=VERSION):
     """Deterministic record, stored inside the existing immutable forecast."""
     course = _course(programme.payload, prepared.meeting, prepared.race)
     root = programme.payload.get("programme", programme.payload)
@@ -46,7 +49,19 @@ def freeze_reasoning(prepared, programme, modules):
                 "reason": reasons.get(name, "UNSPECIFIED_RESEARCH_MODULE") if scores else
                           module.get("reason", "ABSTENTION"),
             }
-    return {"version": VERSION, "context": context,
+    if version not in (LEGACY_VERSION,VERSION):
+        raise ValueError("Version de mémoire inconnue.")
+    features={}
+    if version==VERSION:
+        raw={p["numPmu"]:p for p in prepared.raw_starters}
+        attrs={n:runner_context(raw[n],start=context["start"]) for n in nums}
+        slots=[a["position"] for a in attrs.values()]
+        unique_slots=None not in slots and len(set(slots))==len(slots)
+        features={"declared_features":{str(n):{
+            "shoeing":attrs[n]["shoeing"],
+            "autostart_slot_declared":attrs[n]["position"] if unique_slots else None,
+        } for n in nums}, "feature_policy":"PMU_PRE_RACE_DECLARATIONS_NOT_CAUSAL"}
+    return {**features,"version": version, "context": context,
             "source_hashes": list(prepared.source_hashes),
             "scenarios": {phase: {"status": "UNMODELLED_NO_VALIDATED_SCENARIO", "probabilities": None}
                           for phase in PHASES},
@@ -56,7 +71,7 @@ def freeze_reasoning(prepared, programme, modules):
 def postrace_review(forecast, official, after, result):
     """Use reconciled final facts; no inference of pace or acceleration from finish."""
     plan = forecast["race_reasoning"]
-    if plan["version"] != VERSION:
+    if plan["version"] not in (LEGACY_VERSION,VERSION):
         raise ValueError("Version de mémoire inconnue.")
     _, raw = _roster(after.payload)
     groups = result.payload["ordreArrivee"]
@@ -125,7 +140,15 @@ def postrace_review(forecast, official, after, result):
                 "hypotheses": {c: "UNTESTED" for c in CAUSES},
                 "observed_incident": incidents.get(n), "elapsed_ms": times.get(n),
                 "gap_6_5_ms": gap})
-    return {"version": VERSION, "race_id": forecast["race_id"], "context": plan["context"],
+    extra={}
+    if plan["version"]==VERSION:
+        # Reject ambiguous seven-runner samples even when the tied times agree.
+        boundaries=set(); count=0
+        for group in groups:
+            count+=len(group); boundaries.add(count)
+        extra={"proximity_profile":proximity_profile([times[n] for n in flat[:7]])
+               if iag is not None and 7 in boundaries else None}
+    return {**extra,"version": plan["version"], "race_id": forecast["race_id"], "context": plan["context"],
             "post_source_hashes": [after.ref.payload_sha256, result.ref.payload_sha256],
             "timing_status": "INCONSISTENT" if not consistent else
                  "COMPLETE_CLASSIFIED" if len(times)==len(positions) else "PARTIAL_OR_MISSING",
@@ -135,39 +158,92 @@ def postrace_review(forecast, official, after, result):
 
 
 def repeated_errors(verified_rows, *, cutoff):
-    """Consume only rows returned by load_pairs with authenticated D1 evidence.
-    Exact complete context; count independent races, not errors or horses.
-    No fitting, and never default missing sporting constraints.
+    """Descriptive feature-stratified residuals with within-race controls.
+
+    Only authenticated V2 records; no retrospective feature backfill. Compare
+    each level with other known levels in the same race, model and basis.
+    Count all scored runners, not only misses; report equal-race-weighted
+    contrasts. Three matched races is exploratory, never a causal finding.
     """
     if cutoff.utcoffset() is None:
         raise ValueError("Cutoff sans fuseau.")
-    seen, buckets, comparable_races = set(), defaultdict(dict), defaultdict(set)
+    seen,buckets=set(),defaultdict(list)
     for row in verified_rows:
-        race = row["f"]["race_id"]
+        f=row["f"]; race=f["race_id"]
         if race in seen:
             raise ValueError("Course dupliquée.")
         seen.add(race)
-        if row.get("d1_verified") is not True or row["available"] >= cutoff:
+        if row.get("d1_verified") is not True or row["available"]>=cutoff:
             continue
-        review = row["s"].get("race_review")
-        if not review or review["version"] != VERSION or review["roster_modified"] or not review["top5_unique"]:
+        review=row["s"].get("race_review"); plan=f.get("race_reasoning")
+        if (not review or not plan or review["version"]!=VERSION or plan["version"]!=VERSION
+                or review["roster_modified"] or not review["top5_unique"]):
             continue
-        ctx = review["context"]
-        if any(v is None or v == "INCONNU" or isinstance(v,list) and None in v for v in ctx.values()):
+        ctx=review["context"]
+        if any(v is None or v=="INCONNU" or isinstance(v,list) and None in v for v in ctx.values()):
             continue
-        key = tuple(sorted((k, tuple(v) if isinstance(v,list) else v) for k,v in ctx.items()))
-        comparable_races[key].add(race)
-        for e in review["errors"]:
-            # Contextual association only. Incident observation never implies fault.
-            signature = (key, e["module"], e["version"], e["direction"],
-                         "INCIDENT_OBSERVED" if e["observed_incident"] else "CAUSE_UNKNOWN")
-            buckets[signature].setdefault(race, {"race_id": race,
-                "forecast_sha256": row["forecast_sha256"], "settlement_sha256": row["settlement_sha256"]})
-    return [{"context": dict(key), "module": module, "version": version, "direction": direction,
-             "pattern": pattern, "independent_races": len(refs), "comparable_reviewed_races": len(comparable_races[key]),
-             "proofs": list(refs.values()),
-             "status": "HYPOTHESIS_FOR_PARALLEL_TEST_ONLY"}
-            for (key,module,version,direction,pattern),refs in buckets.items() if len(refs)>=MIN_REPEAT_RACES]
+        key=tuple(sorted((k,tuple(v) if isinstance(v,list) else v) for k,v in ctx.items()))
+        errors={(str(e["number"]),e["module"]):e["direction"] for e in review["errors"]}
+        # Avoid counting arbitrary ties at the fifth forecast rank as successes.
+        for module in f["modules"]:
+            scores=[a[module]["p5"] for a in plan["runners"].values()]
+            if any(p is None for p in scores):
+                continue
+            p=sorted(scores,reverse=True)
+            boundary=p[4] if len(p)>5 and p[4]==p[5] else None
+            for feature in ("shoeing","autostart_slot_declared"):
+                by_level=defaultdict(list)
+                for n,assessments in plan["runners"].items():
+                    val=plan["declared_features"][n][feature]
+                    a=assessments[module]; o=review["observations"][n]
+                    residual=o["model_residuals"][module]["p5_observed_minus_expected"]
+                    if val is None or residual is None:
+                        continue
+                    kind="AMBIGUOUS_SELECTION_TIE" if a["p5"]==boundary else errors.get((n,module))
+                    by_level[val].append((residual,kind,a["version"],a["basis"],a["p5"]))
+                for value,group in by_level.items():
+                    controls=[x for v,items in by_level.items() if v!=value for x in items]
+                    if not controls:
+                        continue
+                    versions={(x[2],x[3]) for x in group+controls}
+                    if len(versions)!=1:
+                        raise ValueError("Versions ou bases de probabilité divergentes.")
+                    version,basis=next(iter(versions))
+                    buckets[key,module,version,basis,feature,value].append({
+                        "race_id":race,"forecast_sha256":row["forecast_sha256"],
+                        "settlement_sha256":row["settlement_sha256"],
+                        "group":group,"controls":controls})
+    result=[]
+    def describe(items):
+        residual_errors=[x[0] for x in items if x[1] in ("OVERESTIMATED","UNDERESTIMATED")]
+        residual_correct=[x[0] for x in items if x[1] is None]
+        return {"starts":len(items),"expected_top5":sum(x[4] for x in items),
+                "observed_top5":sum(x[0]+x[4] for x in items),
+                "mean_residual":mean(x[0] for x in items),
+                "overestimated":sum(x[1]=="OVERESTIMATED" for x in items),
+                "underestimated":sum(x[1]=="UNDERESTIMATED" for x in items),
+                "without_selection_error":len(residual_correct),
+                "ambiguous_selection_tie":sum(x[1]=="AMBIGUOUS_SELECTION_TIE" for x in items),
+                "mean_residual_selection_errors":mean(residual_errors) if residual_errors else None,
+                "mean_residual_without_selection_error":mean(residual_correct) if residual_correct else None}
+    for (key,module,version,basis,feature,value),races in buckets.items():
+        group=[x for r in races for x in r["group"]]
+        controls=[x for r in races for x in r["controls"]]
+        deltas=[mean(x[0] for x in r["group"])-mean(x[0] for x in r["controls"]) for r in races]
+        case,control=describe(group),describe(controls)
+        positive=sum(d>1e-12 for d in deltas)
+        negative=sum(d< -1e-12 for d in deltas)
+        signal=(max(positive,negative)>=MIN_REPEAT_RACES and min(positive,negative)==0
+                and case["without_selection_error"]>0
+                and case["overestimated"]+case["underestimated"]>0)
+        result.append({"context":dict(key),"module":module,"version":version,"basis":basis,
+            "feature":feature,"level":value,"matched_races":len(races),
+            "group":case,"other_known_levels":control,"equal_race_mean_residual_delta":mean(deltas),
+            "positive_races":positive,"negative_races":negative,"zero_races":len(races)-positive-negative,
+            "cause":"UNKNOWN","proofs":[{k:r[k] for k in ("race_id","forecast_sha256","settlement_sha256")} for r in races],
+            "status":"FEATURE_ASSOCIATION_FOR_PARALLEL_TEST_ONLY" if signal else
+                "INSUFFICIENT_MATCHED_RACES" if len(races)<MIN_REPEAT_RACES else "DESCRIPTIVE_NO_REPEAT_SIGNAL"})
+    return result
 
 
 def candidate_review(report, *, baseline, candidate):

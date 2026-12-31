@@ -47,3 +47,46 @@ Pour déterminer si une erreur est liée à la fin de course, collecter les
 chronos et les positions intermédiaires officiels lorsqu'ils existent, ou
 conserver la cause indéterminée. Une arrivée seule ne donne ni la trajectoire
 ni l'accélération. Aucun changement de coefficient sur une seule course.
+
+## V2 — diagnostic par caractéristique et proximité interne (31/12)
+Le compteur générique V1 n'est plus un signal d'apprentissage. Les anciens
+gels/règlements V1 restent reproductibles ; aucune caractéristique ne leur est
+ajoutée après coup. V2 fige les catégories de ferrure PMU reconnues et la place
+autostart déclarée si toutes les places des partants sont renseignées et
+distinctes. Une place déclarée n'est pas une ligne géométrique ni une position
+réelle dans le peloton. Classe et aptitude individuelles, rythme et résistance
+ne sont pas déduits de ces champs.
+
+Pour chaque contexte strict, version, base de probabilité et niveau de
+caractéristique, le rapport compare P5 observé moins prévu à celui des autres
+niveaux connus de la même course. Il conserve tous les résidus disponibles,
+les erreurs et non-erreurs séparément, et les sélections indéterminées en cas
+d'égalité à la frontière. Les catégories inconnues ne sont pas témoins.
+Les contrastes sont moyennés à poids égal par course ; un signal exploratoire
+demande au moins trois contrastes non nuls dans le même sens, aucun contraste
+contraire, et des occurrences avec et sans erreur dans le groupe. Ce seuil
+n'est pas une preuve de significativité ou de causalité. Le contrôle intra-course
+ne neutralise ni les gains, ni l'aptitude, ni les autres facteurs individuels.
+Aucune correction de score n'en découle automatiquement. Les groupes trop
+petits demeurent descriptifs.
+
+Proximité : conserver T6−T5 et (T7−T1)/6, et ajouter les 21 écarts absolus
+par paires des sept classés. Pour chaque fenêtre descriptive w en ms
+(10, 50, 100, 200, 500), compter la fraction des 21 paires à distance <= w,
+et le nombre (sur six voisins) à distance <= w du cinquième.
+Ces fenêtres sont des choix de diagnostic, pas des seuils prédictifs.
+Les écarts bruts permettent une calibration ultérieure sur l'historique.
+Ex æquo traversant la septième place : profil indisponible (échantillon
+ambigu). Aucun remplacement de temps manquant. Les deux mesures distinguent
+une concentration globale et un risque local à la frontière du Top5.
+
+Exemple synthétique : [0,100,200,300,400,500,600] et
+[0,1,2,3,400,500,600] ont 100 ms d'espacement moyen, 100 ms de T6−T5,
+mais à 50 ms respectivement 0/21 et 6/21 paires proches. La densité du
+cinquième est nulle dans les deux cas : ne pas confondre le groupe de tête
+et les chevaux autour de la frontière.
+
+La recherche de la géométrie SETF reste ouverte : le règlement 2023 confirme
+l'attribution par gains au premier rang, mais ne prouve pas une largeur
+universelle ; le programme officiel du 1er janvier 2027 n'a pas pu être
+consulté par la recherche du 31 décembre. Aucun enregistrement actif ajouté.

@@ -15,6 +15,13 @@ from test_sporting_pipeline import START
 class RaceLearningTests(unittest.TestCase):
     def test_d1_replay_and_missing_dynamics(self):
         pre, after, result = quint_capture()
+        programme,participants=pre["snapshots"]
+        programme["payload"]["programme"]["reunions"][0]["courses"][0]["typeDepart"]="AUTOSTART"
+        for p in participants["payload"]["participants"]:
+            p["placeCorde"]=p["numPmu"]
+            p["deferre"]="FERRE" if p["numPmu"]==1 else "UNKNOWN_TEST"
+        for raw in (programme,participants):
+            raw["provenance"]["payload_sha256"]=sha_json(raw["payload"])
         for p in after["payload"]["participants"]:
             if p["numPmu"] == 1:
                 p["commentaireApresCourse"] = "Commentaire synthétique de test"
@@ -25,6 +32,8 @@ class RaceLearningTests(unittest.TestCase):
         plan=f["race_reasoning"]
         self.assertTrue(all(x["probabilities"] is None for x in plan["scenarios"].values()))
         self.assertEqual(set(plan["runners"]),set(f["modules"]["UNIFORM"]["p5"]))
+        self.assertEqual(plan["declared_features"]["1"],{"shoeing":"FERRE","autostart_slot_declared":1})
+        self.assertIsNone(plan["declared_features"]["2"]["shoeing"])
         with tempfile.TemporaryDirectory() as root:
             path=Path(root)/"f.json"; digest=write_once(path,f)
             s=settle(path,digest,participants_reader=lambda *_:after,result_reader=lambda *_:result,
@@ -48,20 +57,58 @@ class RaceLearningTests(unittest.TestCase):
             altered["race_review"]["observations"]["1"]["final_acceleration"]="INVENTED"
             with self.assertRaises(ValueError):verify(altered,"bad.json")
 
-    def test_recurrence_counts_races_and_blocks_future(self):
+    def test_feature_residuals_with_controls_and_cutoff(self):
         context={"discipline":"ATTELE","start":"AUTOSTART","grade":"A","gain_band":[35000,245000]}
-        err={"module":"MUSIC","version":"v1","direction":"OVERESTIMATED","observed_incident":None}
+        nums=list(map(str,range(1,7)))
+        ps=[.9,.9,.9,.9,.8,.6]
+        y=[1,1,1,1,0,1]
         def row(i,ctx=context,verified=True,at=START-timedelta(days=1)):
-            return {"f":{"race_id":str(i)},"s":{"race_review":{"version":"cpk5-race-process-v1",
-                 "context":ctx,"roster_modified":False,"top5_unique":True,"errors":[err,err]}},
-                 "d1_verified":verified,"available":at,"forecast_sha256":"a"*64,"settlement_sha256":"b"*64}
-        self.assertEqual(repeated_errors([row(1),row(2),row(3,at=START),row(4,verified=False),
-                                           row(5,ctx=dict(context,grade=None))],cutoff=START),[])
-        result=repeated_errors([row(1),row(2),row(3)],cutoff=START)
-        self.assertEqual(result[0]["independent_races"],3)
-        self.assertEqual(result[0]["pattern"],"CAUSE_UNKNOWN")
+            runners={n:{"MUSIC":{"p5":p,"version":"v1","basis":"RAW_CONDITIONAL"}} for n,p in zip(nums,ps)}
+            features={n:{"shoeing":"FERRE" if n in ("1","5") else "DEFERRE_ANTERIEURS",
+                         "autostart_slot_declared":None} for n in nums}
+            obs={n:{"model_residuals":{"MUSIC":{"p5_observed_minus_expected":a-p}}}
+                 for n,p,a in zip(nums,ps,y)}
+            errs=[{"number":5,"module":"MUSIC","direction":"OVERESTIMATED"},
+                  {"number":6,"module":"MUSIC","direction":"UNDERESTIMATED"}]
+            return {"f":{"race_id":str(i),"modules":{"MUSIC":{}},
+                         "race_reasoning":{"version":"cpk5-race-process-v2","runners":runners,
+                                           "declared_features":features}},
+                    "s":{"race_review":{"version":"cpk5-race-process-v2","context":ctx,
+                       "roster_modified":False,"top5_unique":True,"errors":errs,"observations":obs}},
+                    "d1_verified":verified,"available":at,"forecast_sha256":"a"*64,"settlement_sha256":"b"*64}
+        rows=[row(1),row(2),row(3,at=START),row(4,verified=False),row(5,ctx=dict(context,grade=None))]
+        result=repeated_errors(rows,cutoff=START)
+        ferro=next(r for r in result if r["level"]=="FERRE")
+        self.assertEqual(ferro["matched_races"],2)
+        self.assertEqual(ferro["status"],"INSUFFICIENT_MATCHED_RACES")
+        rows.append(row(6))
+        ferro=next(r for r in repeated_errors(rows,cutoff=START) if r["level"]=="FERRE")
+        self.assertEqual(ferro["matched_races"],3)
+        self.assertEqual(ferro["group"]["starts"],6)
+        self.assertEqual(ferro["group"]["without_selection_error"],3)
+        self.assertAlmostEqual(ferro["group"]["mean_residual"],-.35)
+        self.assertAlmostEqual(ferro["other_known_levels"]["mean_residual"],.175)
+        self.assertAlmostEqual(ferro["equal_race_mean_residual_delta"],-.525)
+        self.assertEqual(ferro["cause"],"UNKNOWN")
+        self.assertEqual(ferro["negative_races"],3)
+        self.assertEqual(ferro["status"],"FEATURE_ASSOCIATION_FOR_PARALLEL_TEST_ONLY")
         with self.assertRaises(ValueError):repeated_errors([row(1),row(1)],cutoff=START)
 
+    def test_legacy_frozen_reasoning_stays_readable(self):
+        from app.race_learning import freeze_reasoning, LEGACY_VERSION
+        from scripts.live_pilot import prepare_capture
+        pre,after,result=quint_capture()
+        frozen=START-timedelta(minutes=10)
+        f=freeze_shadow(pre,1,1,clock=lambda:frozen)
+        prepared,programme,_=prepare_capture(pre,1,1,frozen,shadow=True)
+        f["race_reasoning"]=freeze_reasoning(prepared,programme,f["modules"],version=LEGACY_VERSION)
+        self.assertNotIn("declared_features",f["race_reasoning"])
+        with tempfile.TemporaryDirectory() as root:
+            path=Path(root)/"f.json"; digest=write_once(path,f)
+            s=settle(path,digest,participants_reader=lambda *_:after,result_reader=lambda *_:result,
+                    clock=lambda:START+timedelta(minutes=20))
+            self.assertEqual(s["race_review"]["version"],LEGACY_VERSION)
+            self.assertNotIn("proximity_profile",s["race_review"])
     def test_candidate_never_auto_promotes(self):
         a={"common_brier":.2,"common_mean_hits":2,"common_5_of_5":1,"coverage":1}
         b=dict(a,common_brier=.19,common_mean_hits=2.1)

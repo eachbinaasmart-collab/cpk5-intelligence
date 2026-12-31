@@ -156,7 +156,7 @@ def verify_shadow_pair(forecast, settlement, forecast_sha256, *, reader):
         raise ValueError("Mémoire post-course sans raisonnement figé.")
     if "race_reasoning" in f:
         from app.race_learning import freeze_reasoning
-        if canonical_json(f["race_reasoning"]) != canonical_json(freeze_reasoning(prepared, programme, f["modules"])):
+        if canonical_json(f["race_reasoning"]) != canonical_json(freeze_reasoning(prepared, programme, f["modules"], version=f["race_reasoning"]["version"])):
             raise ValueError("Raisonnement figé divergent du programme D1.")
 
     identity = dict(race_date=prepared.race_date, meeting=prepared.meeting, race=prepared.race)

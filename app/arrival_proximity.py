@@ -1,10 +1,29 @@
 """Research-only post-race timing; no model score or pre-race inference."""
 from datetime import datetime
 from math import ceil
+from itertools import combinations
 from app.pmu_sporting_bridge import prepare_pre_race,reconcile_official,_roster
 
-VERSION="cpk5-arrival-proximity-v1"
+VERSION="cpk5-arrival-proximity-v2"
+# Descriptive grid only, not fitted decision thresholds.
+WINDOWS_MS=(10,50,100,200,500)
 MIN_CALIBRATION=30
+
+
+def proximity_profile(times):
+    """Seven classified times in official order. Ties at the sample boundary
+    must be checked by the caller. No missing-time imputation.
+    """
+    if len(times)!=7 or any(type(t) is not int or t<0 for t in times) or sorted(times)!=list(times):
+        raise ValueError("Sept chronos ordonnés requis.")
+    pairs=sorted(b-a for a,b in combinations(times,2))
+    near5=sorted(abs(t-times[4]) for i,t in enumerate(times) if i!=4)
+    return {"sample":"FIRST_SEVEN_CLASSIFIED","pair_count":21,
+            "pair_gaps_ms":pairs,"fifth_neighbor_gaps_ms":near5,
+            "pairwise_proximity":{str(w):sum(d<=w for d in pairs)/21 for w in WINDOWS_MS},
+            "fifth_density":{str(w):sum(d<=w for d in near5) for w in WINDOWS_MS},
+            "fifth_density_denominator":6,
+            "window_policy":"DESCRIPTIVE_FIXED_GRID_NOT_CALIBRATED"}
 
 
 def arrival_timing(programme,pre,after,result):
@@ -25,7 +44,7 @@ def arrival_timing(programme,pre,after,result):
           "tie_groups":sum(len(g)>1 for g in groups),
           "top5_boundary_tie":len(order)>=5 and 5 not in boundaries,
           "top7_boundary_tie":len(order)>=7 and 7 not in boundaries,
-          "gap_6_5_ms":None,"iag7_mean_gap_ms":None}
+          "gap_6_5_ms":None,"iag7_mean_gap_ms":None,"proximity_profile":None}
     if len(order)<6:
         return dict(base,status="INSUFFICIENT_CLASSIFIED")
     times={}
@@ -47,7 +66,9 @@ def arrival_timing(programme,pre,after,result):
     gap=times[order[5]]-times[order[4]]
     iag=(times[order[6]]-times[order[0]])/6 if len(order)>=7 else None
     return dict(base,status="TIMING_DIAGNOSTIC_ONLY" if iag is not None else "PARTIAL_SIX_CLASSIFIED",
-                gap_6_5_ms=gap,iag7_mean_gap_ms=iag)
+                gap_6_5_ms=gap,iag7_mean_gap_ms=iag,
+                proximity_profile=proximity_profile([times[n] for n in order[:7]])
+                if iag is not None and not base["top7_boundary_tie"] else None)
 
 
 def calibrate_proximity(rows,*,cutoff,discipline,quantile=.25):
