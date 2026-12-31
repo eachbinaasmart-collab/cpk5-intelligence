@@ -82,14 +82,18 @@ class Context:
 def course_context(course):
     conditions = course.get("conditions")
     conditions = conditions if isinstance(conditions, str) else ""
-    grades = {x.upper() for x in re.findall(r"\bCourse\s+([A-G])\b", conditions, re.I)}
-    groups = {x.upper() for x in re.findall(r"\bGroupe\s+(I{1,3}|[123])\b", conditions, re.I)}
-    if len(grades) == 1 and not groups:
-        grade = "COURSE_" + next(iter(grades)).upper()
-    elif len(groups) == 1 and not grades:
-        grade = "GROUPE_" + {"I": "1", "II": "2", "III": "3"}.get(next(iter(groups)).upper(), next(iter(groups)))
-    else:
-        grade = None
+    # The leading race designation is distinct from eligibility clauses.
+    # Do not interpret "n'ayant pas été placés de Groupe I" as race grade.
+    label = re.match(r"^\s*(?:(?:Course\s+([A-G]))|(?:Groupe\s+(III|II|I|[123])))\b",
+                     conditions, re.I)
+    grade = None
+    if label:
+        letter, group = label.groups()
+        remainder = conditions[label.end():]
+        # A second leading designation is ambiguous, unlike a condition clause.
+        if not re.match(r"^\s*[,;/ -]*\s*(?:Course\s+[A-G]|Groupe\s+(?:III|II|I|[123]))\b", remainder, re.I):
+            grade = ("COURSE_" + letter.upper() if letter else
+                     "GROUPE_" + {"I":"1","II":"2","III":"3"}.get(group.upper(), group))
     hipp = course.get("hippodrome")
     track = hipp.get("codeHippodrome") if isinstance(hipp, dict) else None
     # Exact source codes, no guess from a label or race number.

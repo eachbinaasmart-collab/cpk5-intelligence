@@ -246,7 +246,7 @@ def music_baseline(prepared: PreparedRace) -> dict:
 
 
 def reconcile_official(prepared: PreparedRace, after: ArchiveSnapshot, result: ArchiveSnapshot,
-                       *, forecast_at: datetime | None = None, require_unique_top5: bool = True):
+                       *, forecast_at: datetime | None = None, require_unique_top5: bool = True, allow_late_nonstarters: bool = False):
     """Valide roster et incidents. Le graphe historique peut accepter un Top5 non unique/incomplet.
 
     Le journal prospectif conserve la valeur stricte par défaut. En mode
@@ -258,8 +258,18 @@ def reconcile_official(prepared: PreparedRace, after: ArchiveSnapshot, result: A
     if min(after.fetched_at, result.fetched_at, after.created_at, result.created_at) <= prepared.scheduled_start:
         raise ValueError("Résultat ou roster final non post-course.")
     post_roster, _ = _roster(after.payload)
+    late_nonstarters = set()
     if post_roster != prepared.roster:
-        raise ValueError("Roster modifié après prévision (non-partant tardif, identité ou statut).")
+        before={n:(name,status) for n,name,status in prepared.roster}
+        after_by_no={n:(name,status) for n,name,status in post_roster}
+        if not allow_late_nonstarters or before.keys()!=after_by_no.keys():
+            raise ValueError("Roster modifié après prévision.")
+        for n,(name,status) in before.items():
+            other_name,other_status=after_by_no[n]
+            if name!=other_name or (status!=other_status and (status,other_status)!=("PARTANT","NON_PARTANT")):
+                raise ValueError("Identité ou transition de roster non autorisée.")
+            if status!=other_status:
+                late_nonstarters.add(n)
     official = result.payload
     flags = [official[k] for k in ("arriveeDefinitive", "isArriveeDefinitive") if k in official]
     if not flags or not all(x is True for x in flags) or official.get("statut") != FINAL_STATUS:
@@ -280,7 +290,7 @@ def reconcile_official(prepared: PreparedRace, after: ArchiveSnapshot, result: A
             raise ValueError("Groupe de rang/incidents invalide.")
         return group
     arrivals = [n for group in groups for n in numbers(group)]
-    not_started = {n for n, _, s in prepared.roster if s == "NON_PARTANT"}
+    not_started = {n for n, _, s in post_roster if s == "NON_PARTANT"}
     losses, nonstarts = [], []
     for incident in incidents:
         if not isinstance(incident, dict):
@@ -293,7 +303,7 @@ def reconcile_official(prepared: PreparedRace, after: ArchiveSnapshot, result: A
         else:
             raise ValueError("Type d'incident PMU non vérifié.")
     coverage = arrivals + losses
-    if (len(set(coverage)) != len(coverage) or set(coverage) != prepared.starter_numbers
+    if (len(set(coverage)) != len(coverage) or set(coverage) != prepared.starter_numbers - late_nonstarters
             or len(set(nonstarts)) != len(nonstarts) or not set(nonstarts) <= not_started):
         raise ValueError("Couverture officielle incohérente ou doublonnée.")
     unique_top5 = len(arrivals) >= 5
@@ -309,7 +319,8 @@ def reconcile_official(prepared: PreparedRace, after: ArchiveSnapshot, result: A
             if require_unique_top5:
                 raise ValueError("Ex æquo à cheval sur la frontière du cinquième rang.")
             break
-    return {"actual_top5": arrivals[:5] if unique_top5 else None,
+    return {**({"late_nonstarters":sorted(late_nonstarters)} if late_nonstarters else {}),
+            "actual_top5": arrivals[:5] if unique_top5 else None,
             "classified_count": len(arrivals), "incident_count": len(losses),
             "unique_top5": unique_top5, "result_reference": f"d1:{result.ref.snapshot_id}",
             "result_sha256": result.ref.payload_sha256,

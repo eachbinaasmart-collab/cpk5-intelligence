@@ -21,7 +21,7 @@ from app.ric_engine import RICRace, RICHorse, RICScenario, simulate_ric, MIN_COM
 from app.sporting_engine import TOKEN, INCIDENTS, RANK_POINTS, FORM_WEIGHTS, TEMPERATURE
 from app.quinte_cohort import freeze_quinte_status, frozen_cohort, programme_status, QUINTE_PLUS, PRE_START
 from app.shadow_calibration import (SHADOW_VERSION, checked_p5, vector, brier, shrink,
-                                    load_pairs, prior_fit, report_shadow)
+                                    load_pairs, prior_fit, fixed_cutoff, report_shadow)
 from app.sporting_foundation import evidence_report, read_history, finish_order_diagnostic
 
 VERSION = "cpk5-live-local-v1" # immutable legacy research / settlement schema
@@ -198,6 +198,10 @@ def freeze_shadow(capture, meeting, race, *, training_manifest=(), calibration_c
                 if simulation["complete_draws"]>=MIN_COMPLETE_DRAWS:
                     r["p5"]={str(x["number"]):x["p5_given_complete"] for x in simulation["runners"]}
                     r.pop("reason",None)
+                    # Existing joint Monte Carlo draws: a separate research candidate,
+                    # never a made-up dependence penalty or a public selection.
+                    if simulation.get("joint_mode") is not None:
+                        r["joint_candidate"]=simulation["joint_mode"]
                 else:
                     r["reason"]="INSUFFICIENT_COMPLETE_DRAWS"
         else:
@@ -212,9 +216,11 @@ def freeze_shadow(capture, meeting, race, *, training_manifest=(), calibration_c
         if m["p5"] is not None:
             probs=vector(m["p5"],nums)
             if key!="UNIFORM":
+                block_cutoff = calibration_cutoff or fixed_cutoff(history,discipline=p.discipline,model=key,
+                                    model_version=m["version"],observed=observed)
                 fit=prior_fit(history,discipline=p.discipline,model=key,model_version=m["version"],
-                              cutoff=cutoff,target_race_id=p.race_id)
-                m["calibration"]={**fit,"protocol":"FIXED_CHRONOLOGICAL_BLOCK" if calibration_cutoff is not None else "WALK_FORWARD"}
+                              cutoff=block_cutoff or cutoff,target_race_id=p.race_id)
+                m["calibration"]={**fit,"protocol":"FIXED_CHRONOLOGICAL_BLOCK" if block_cutoff is not None else "WAITING_FIXED_BLOCK"}
                 if fit["status"]=="EXPERIMENTAL":
                     m["p5_calibrated"]=dict(zip(map(str,nums),shrink(probs,fit["lambda"])))
     frozen=clock()
@@ -253,7 +259,8 @@ def score_shadow(f,official,result,expected_hash,available):
             q=m["q"]
             if set(q)!=set(map(str,nums)) or any(type(v) not in (float,int) or not math.isfinite(v) or not 0<=v<=1 for v in q.values()):
                 raise ValueError("Q figé invalide.")
-            out["brier_q"]=brier([q[str(n)] for n in nums],[int(n in incidents) for n in nums])
+            active=[n for n in nums if n not in official.get("late_nonstarters", [])]
+            out["brier_q"]=brier([q[str(n)] for n in active],[int(n in incidents) for n in active]) if active else None
         metrics[key]=out
     return {"version":SHADOW_VERSION,"status":"SETTLED_SHADOW_RESEARCH","race_id":f["race_id"],
             "forecast_sha256":expected_hash,"quinte_status":frozen_cohort(f),"official":official,
@@ -305,7 +312,7 @@ def settle(forecast_path, expected_hash, *, participants_reader=get_participants
         snapshot_observer("result", date, m, n, result_raw)
     after = post("participants", after_raw)
     result = post("result", result_raw)
-    official = reconcile_official(p, after, result, forecast_at=frozen,require_unique_top5=not shadow)
+    official = reconcile_official(p, after, result, forecast_at=frozen,require_unique_top5=not shadow,allow_late_nonstarters=shadow)
     # reconcile_official is also used by the D1 ledger. Replace the label here.
     official["result_reference"] = result.ref.snapshot_id
     official["result_at"] = official["result_at"].isoformat()
