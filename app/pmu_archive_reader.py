@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from datetime import date, datetime, timezone
 from urllib.parse import urlencode, urlsplit
 from urllib.request import Request, build_opener, HTTPRedirectHandler
-from urllib.error import URLError
+from urllib.error import URLError, HTTPError
 
 from app.pmu_archive import ARCHIVE_USER_AGENT, PMUArchiveError
 
@@ -199,8 +199,9 @@ class ArchiveReader:
         utc_time(row.get("created_at"),db_clock=True)
         return row
 
-    def _get_body(self, params):
-        request = Request(self._url + "?" + urlencode(params), method="GET",
+    def _get_body(self, params, *, ordinary_index=False):
+        url=self._base + "/v1/ordinary-index" if ordinary_index else self._url
+        request = Request(url + "?" + urlencode(params), method="GET",
                           headers={"Accept": "application/json", "Authorization": f"Bearer {self._token}",
                                    "User-Agent": ARCHIVE_USER_AGENT})
         try:
@@ -211,6 +212,10 @@ class ArchiveReader:
             if len(raw) > MAX_READ:
                 raise PMUArchiveError("Réponse archive trop volumineuse.")
             body = json.loads(raw)
+        except HTTPError as exc:
+            if ordinary_index and exc.code==404:
+                raise PMUArchiveError("ORDINARY_INDEX_LEGACY_WORKER") from None
+            raise PMUArchiveError("Lecture archive impossible.") from None
         except (URLError, TimeoutError, json.JSONDecodeError, UnicodeDecodeError) as exc:
             raise PMUArchiveError("Lecture archive impossible.") from exc
         if not isinstance(body, dict) or not isinstance(body.get("results"), list):
@@ -291,3 +296,36 @@ class ArchiveReader:
                 after=next_id
         return sorted(refs,key=lambda r:(r.snapshot_type,r.snapshot_id))
 
+
+
+    def ordinary_index_page(self,race_date,*,after=0):
+        """Persistent sequence cursor, metadata only. Each raw row stays untrusted."""
+        if date.fromisoformat(race_date).isoformat()!=race_date or type(after) is not int or not 0<=after<10**15:
+            raise ValueError("Curseur ordinaire invalide.")
+        body=self._get_body({"date":race_date,"after":after},ordinary_index=True)
+        rows=body["results"]; cursor=body.get("next_after")
+        if body.get("pagination")!="ordinary_seq_v1" or len(rows)>100:
+            raise PMUArchiveError("Index ordinaire incompatible.")
+        out=[]; last=after;fields=tuple(SnapshotRef.__dataclass_fields__)
+        for row in rows:
+            seq=row.get("seq");m=row.get("indexed_meeting");n=row.get("indexed_race")
+            ref=SnapshotRef(**{k:row.get(k) for k in fields})
+            if (type(seq) is not int or not last<seq<10**15 or ref.race_date!=race_date
+                    or ref.snapshot_type!="programme" or any(type(v) is not int or not 1<=v<=99 for v in (m,n))):
+                raise PMUArchiveError("Référence index ordinaire divergente.")
+            out.append((seq,m,n,ref));last=seq
+        if cursor!=(last if len(rows)==100 else None) or cursor is not None and type(cursor) is not int:
+            raise PMUArchiveError("Curseur index ordinaire divergent.")
+        return out,cursor
+
+    def list_ordinary_programmes(self,race_date,*,max_pages=30):
+        """Restart-safe pages; never claim completeness if page budget exhausted."""
+        if type(max_pages) is not int or not 1<=max_pages<=30:
+            raise ValueError("Budget index invalide.")
+        after=0;refs=set()
+        for _ in range(max_pages):
+            rows,after=self.ordinary_index_page(race_date,after=after)
+            refs.update(ref for _,_,_,ref in rows)
+            if after is None:
+                return refs
+        raise PMUArchiveError("DEFERRED_BUDGET : index ordinaire incomplet.")

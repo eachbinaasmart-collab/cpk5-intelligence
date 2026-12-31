@@ -61,6 +61,32 @@ class OrdinaryTests(unittest.TestCase):
             archive=db.write,reader=db,clock=lambda:now)
         self.assertEqual(result['entries'][0]['status'],'NO_VERIFIED_PRE')
         self.assertEqual(db.writes,0)
+    def test_old_preprogramme_not_hidden_by_twelve_final_programmes(self):
+        raw,a,b,r=self.inputs();db=FakeArchive()
+        before=START-timedelta(minutes=10)
+        db.write('programme',DAY,None,None,{'at':before,'payload':raw})
+        db.write('participants',DAY,1,1,{'at':before,'payload':a})
+        final=deepcopy(raw);final['programme']['reunions'][0]['courses'][0]['statut']='ARRIVEE_DEFINITIVE_COMPLETE'
+        for i in range(12):
+            db.write('programme',DAY,None,None,{'at':START+timedelta(minutes=20+i),'payload':final})
+        db.write('participants',DAY,1,1,{'at':START+timedelta(minutes=20),'payload':b})
+        db.write('result',DAY,1,1,{'at':START+timedelta(minutes=20),'payload':r})
+        rows,report=restore_training(DAY,reader=db)
+        self.assertEqual(len(rows),1)
+        self.assertEqual(report['restored'],1)
+        self.assertFalse(report['programme_scan_truncated'])
+        self.assertTrue(report['inventory_complete'])
+        _,limited=restore_training(DAY,reader=db,max_reads=4)
+        self.assertFalse(limited['inventory_complete'])
+        self.assertEqual(limited['status'],'DEFERRED_BUDGET')
+        # On the indexed Worker, the final programme payloads need not be read.
+        db.list_ordinary_programmes=lambda day:{ref for ref in db.rows if ref.snapshot_type=='programme' and ref.fetched_at==before.isoformat()}
+        indexed,report=restore_training(DAY,reader=db,max_reads=4)
+        self.assertEqual(len(indexed),1)
+        self.assertEqual(report['index_mode'],'D1_CANDIDATE_INDEX')
+        self.assertTrue(report['inventory_complete'])
+        self.assertEqual(report['archive_reads'],4)
+
     def test_coverage_counts_missed_without_settlements(self):
         raw,*_=self.inputs();db=FakeArchive()
         raw['programme']['reunions'][0]['courses'][0]['paris']=[{'typePari':'E_QUINTE_PLUS'}]

@@ -53,7 +53,7 @@ def fit_hierarchical_shoeing(races,*,target_context,target_gain_band,as_of,targe
             raise ValueError('Roster incohérent.')
         valid=all(v.get('shoeing') and type(v.get('age')) is int and 1<=v['age']<=20
             and type(v.get('gains_carriere_raw')) is int and v['gains_carriere_raw']>=0
-            and (not auto or type(v.get('position')) is int and 1<=v['position']<=2*r.geometry.front_width)
+            and (not auto or type(v.get('position')) is int and 1<=v['position']<=r.geometry.capacity)
             for v in r.runners.values())
         if not valid or auto and len({v['position'] for v in r.runners.values()})!=len(r.runners):
             rejected['missing_features']+=1;continue

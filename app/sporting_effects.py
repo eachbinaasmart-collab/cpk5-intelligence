@@ -29,10 +29,29 @@ def gain_band(course):
     text=course.get("conditions")
     if not isinstance(text,str) or re.search(r"recul\s+de|majoration|gains\s+majorés",text,re.I):
         return None
+    # Explicit amounts only: a dot/space is a thousands separator, never
+    # silently parse the leading fragment of a malformed amount.
+    amount = r"(\d{1,3}(?:[. \u00a0\u202f]\d{3})+|\d+)(?!\d|[.,]\d)"
+    lower = r"ayant\s+gagné\s+au\s+moins\s+"
+    upper = r"n['’]ayant\s+pas\s+gagné\s+"
+    ellipse = lower + amount + r"\s*(?:€|euros?)?\s*,?\s*mais\s+pas\s+" + amount
+    def parse(value):
+        return int(re.sub(r"[.\s\u202f]", "", value))
     def values(pattern):
-        return {int(re.sub(r"[.\s\u202f]", "", s)) for s in re.findall(pattern,text,re.I)}
-    low=values(r"ayant\s+gagné\s+au\s+moins\s+(\d+(?:[.\s\u202f]\d{3})*)")
-    high=values(r"n['’]ayant\s+pas\s+gagné\s+(\d+(?:[.\s\u202f]\d{3})*)")
+        return {parse(m.group(1)) for m in re.finditer(pattern+amount,text,re.I)}
+    low=values(lower)
+    high=values(upper)
+    paired=list(re.finditer(ellipse,text,re.I))
+    for m in paired:
+        low.add(parse(m.group(1)));high.add(parse(m.group(2)))
+    # Do not mistake a broken/alternative upper limit for an open band.
+    if (re.search(lower,text,re.I) and not low
+            or re.search(upper,text,re.I) and not values(upper)
+            or re.search(r"\bmais\s+pas\s+\d",text,re.I) and not paired):
+        return None
+    for m in paired:
+        if re.match(r"\s*(?:€|euros?)?\s*(?:ou|et)\s+\d",text[m.end():],re.I):
+            return None
     if len(low)>1 or len(high)>1 or not (low or high):
         return None
     lo=next(iter(low),None);hi=next(iter(high),None)
@@ -47,6 +66,14 @@ class Geometry:
     front_width: int
     reference: str
     available_at: datetime
+    rear_width: int | None = None
+
+    @property
+    def capacity(self):
+        rear=self.front_width if self.rear_width is None else self.rear_width
+        if type(rear) is not int or not 0<=rear<=self.front_width:
+            raise ValueError("Largeur seconde ligne invalide.")
+        return self.front_width+rear
 
 
 @dataclass(frozen=True)
@@ -60,15 +87,20 @@ class DeclaredRace:
     runners: dict
     final_attributes: dict
     quinte_status: str = UNKNOWN
+    timing: dict | None = None
 
 
-def declared_from_archives(programme,pre,after,result,*,geometry=None):
+def declared_from_archives(programme,pre,after,result,*,geometry=None,geometry_registry=None):
     p=prepare_pre_race(programme,pre)
     hist=history_from_archives(programme,pre,after,result)
     c=_course(programme.payload,p.meeting,p.race)
     meetings=programme.payload.get("programme",programme.payload)["reunions"]
     meeting=next(r for r in meetings if r["numOfficiel"]==p.meeting)
     context=course_context(c,meeting=meeting)
+    if geometry_registry is not None:
+        if geometry is not None:
+            raise ValueError("Deux géométries concurrentes.")
+        geometry=geometry_registry.resolve(context,p.race_id,max(p.captured_at,p.archived_at))
     # Read declarations only; final cards are stored separately, never covariates.
     declaration_ref=f"d1:{pre.ref.snapshot_id}:{pre.ref.payload_sha256}"
     raw={r["numPmu"]:r for r in p.raw_starters}
@@ -86,9 +118,11 @@ def declared_from_archives(programme,pre,after,result,*,geometry=None):
                   "driver":row.get("driver") if isinstance(row.get("driver"),str) and row["driver"].strip() else None,
                   "trainer":row.get("entraineur") if isinstance(row.get("entraineur"),str) and row["entraineur"].strip() else None}
         final_attrs[h]=runner_context(final[n], start=context.start)
+    from app.arrival_proximity import arrival_timing
+    timing=arrival_timing(programme,pre,after,result)
     return DeclaredRace(hist,context,gain_band(c),max(p.captured_at,p.archived_at),
                         declaration_ref,geometry,attrs,final_attrs,
-                        freeze_quinte_status(programme,p,max(p.archived_at,p.captured_at))["status"])
+                        freeze_quinte_status(programme,p,max(p.archived_at,p.captured_at))["status"],timing)
 
 
 def as_reviewed(race):
@@ -161,7 +195,7 @@ def fit_effects(races,*,target_context,target_gain_band,as_of,target_race_id=Non
         if set(race.runners)!=horses:
             raise ValueError("Roster des déclarations divergent.")
         feat=race.runners
-        if any(v.get("shoeing") is None or (autostart and (type(v.get("position")) is not int or not 1<=v["position"]<=2*g.front_width))
+        if any(v.get("shoeing") is None or (autostart and (type(v.get("position")) is not int or not 1<=v["position"]<=g.capacity))
                or type(v.get("gains_carriere_raw")) is not int or v["gains_carriere_raw"]<0
                or type(v.get("age")) is not int or not 1<=v["age"]<=20 for v in feat.values()):
             excluded["missing_declarations"]+=1;continue

@@ -32,6 +32,15 @@ class EffectsTests(unittest.TestCase):
         self.assertIsNone(gain_band({"conditions":"Recul de 25 m à 49.000. ayant gagné au moins 30.000."}))
         self.assertIsNone(gain_band({"conditions":"Course E"}))
 
+    def test_gain_range_with_elliptical_upper_limit(self):
+        from test_pmu_context_dominik import DOMINIK
+        self.assertEqual(gain_band({"conditions":DOMINIK}),(35000,245000))
+        self.assertEqual(gain_band({"conditions":"Pour 5 et 6 ans, ayant gagné au moins 35 000 €, mais pas 245 000 €."}),(35000,245000))
+        self.assertEqual(gain_band({"conditions":"ayant gagné au moins 35.000"}),(35000,None))
+        self.assertIsNone(gain_band({"conditions":"ayant gagné au moins 35.000, mais pas 30.000"}))
+        self.assertIsNone(gain_band({"conditions":"ayant gagné au moins 35.000, mais pas 245.000 ou 300.000"}))
+        self.assertIsNone(gain_band({"conditions":"ayant gagné au moins 35.000, mais pas 245.000. n'ayant pas gagné 250.000"}))
+
     def test_pooled_fit_and_temporal_gates(self):
         ctx=Context("VIN","GRANDE PISTE","AUTOSTART",2100,"COURSE_E","MIXTE","4")
         horses=[str(n) for n in range(6)]
