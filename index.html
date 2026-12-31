@@ -12,11 +12,11 @@ table{border-collapse:collapse;width:100%;font-size:14px}th,td{text-align:left;p
 .err{color:#b42318;white-space:pre-wrap}.notice{background:#fff8e6;padding:12px;border-radius:8px;margin:10px 0}
 @media(max-width:700px){.wrap{padding:12px}table{font-size:12px}th,td{padding:7px}}
 </style></head><body><div class="wrap">
-<header><h1>CPK5 Intelligence</h1><div>Analyse P5 · Comparaison marché · Maroc + France</div></header>
+<header><h1>CPK5 Intelligence</h1><div>Simulateur manuel historique · RIC_FULL non validé</div></header>
 <section class="panel"><h2>1. Importer une course</h2>
 <p class="muted">Saisis ou colle les données JSON. Notes sportives de 0 à 100. Pour le calcul marché, renseigne les cotes gagnantes décimales de tous les partants.</p>
-<textarea id="payload"></textarea><p><button id="run">Calculer l'analyse CPK5</button> <span id="status" class="muted"></span></p>
-<div class="muted">Phase 2 initiale : endpoints PMU en lecture seule disponibles via /docs. L'import des partants dans l'analyse reste manuel à ce stade. Source prévue : PMU uniquement.</div></section>
+<textarea id="payload"></textarea><p><button id="run">Calculer la simulation expérimentale</button> <span id="status" class="muted"></span></p>
+<div class="muted">Mode historique expérimental — pas le moteur sportif RIC 3.1. Toutes les notes sont obligatoires. endpoints PMU en lecture seule disponibles via /docs. L'import des partants dans l'analyse reste manuel à ce stade. Source prévue : PMU uniquement.</div></section>
 <section class="panel" id="output" hidden><h2>2. Résultats</h2><div id="meta" class="stats"></div><p id="notice" class="muted"></p>
 <div style="overflow-x:auto"><table><thead><tr><th>Rang</th><th>N°</th><th>Cheval</th><th>P5 modèle</th><th>P5 marché</th><th>CPK5</th><th>Lecture</th></tr></thead><tbody id="rows"></tbody></table></div>
 <div id="caveats" class="notice"></div></section>
@@ -36,7 +36,8 @@ const sample={race_name:"Course test — 8 partants",country:"FR",discipline:"pl
 document.getElementById('payload').value=JSON.stringify(sample,null,2);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 document.getElementById('run').onclick=async()=>{const b=document.getElementById('run'),s=document.getElementById('status');b.disabled=true;s.textContent='Calcul…';
-try{const data=JSON.parse(document.getElementById('payload').value);const res=await fetch('/api/analyze',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});const out=await res.json();if(!res.ok)throw Error(out.detail||'Erreur API');
+document.getElementById('output').hidden=true;
+try{const data=JSON.parse(document.getElementById('payload').value);const res=await fetch('/api/analyze',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});const out=await res.json();if(!res.ok)throw Error(Array.isArray(out.detail)?'Données invalides ou notes manquantes : aucune simulation.':(out.detail||'Erreur API'));
 document.getElementById('output').hidden=false;
 document.getElementById('meta').innerHTML=`<div class="stat"><b>${out.runners_count}</b><br>Partants</div><div class="stat"><b>${out.simulations.toLocaleString('fr-FR')}</b><br>Simulations</div><div class="stat"><b>${esc(out.country)}</b><br>Origine</div>`;
 document.getElementById('notice').textContent=out.method+' — '+out.market_method;
