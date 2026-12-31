@@ -168,7 +168,7 @@ def verify_shadow_pair(forecast, settlement, forecast_sha256, *, reader):
         return local_snapshot(raw, max(actual, utc_time(raw["provenance"]["fetched_at"])))
     after, result = restored_post("participants"), restored_post("result")
     official = reconcile_official(prepared, after, result, forecast_at=committed,
-                                  require_unique_top5=False)
+                                  require_unique_top5=False, allow_late_nonstarters=True)
     # Legacy local settlement time denotes completion of local validation,
     # not a server timestamp. Check against the independent D1 lower bound.
     result_at = utc_time(s["official"]["result_at"])

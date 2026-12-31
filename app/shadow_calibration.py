@@ -1,4 +1,5 @@
 """Conditional P5 shrinkage and prospective research reporting, never deployment."""
+from datetime import timedelta
 from math import fsum, isfinite
 from statistics import mean
 import hashlib
@@ -119,7 +120,7 @@ def load_pairs(manifest, *, archive_reader=None, allow_local=False):
         rows.append({"f":f,"s":s,"nums":nums,"y":y,"available":available,
                      "event":start,"forecast_sha256":item["forecast_sha256"],
                      "settlement_sha256":item["settlement_sha256"],
-                     "d1_verified":d1_verified,
+                     "d1_verified":d1_verified, "roster_modified":bool(s["official"].get("late_nonstarters")),
                      "verification_status":"D1_AUTHENTICATED" if d1_verified else
                         "D1_NOT_CHECKED" if has_archive else "LOCAL_ONLY"})
     return sorted(rows,key=lambda r:(r["event"],r["f"]["race_id"]))
@@ -130,7 +131,7 @@ def prior_fit(rows, *, discipline, model, model_version, cutoff, target_race_id)
     included=[];examples=[]
     for r in rows:
         f=r["f"]; m=f["modules"].get(model,{})
-        if (r.get("d1_verified") is not True or r["available"]>=cutoff or r["event"]>=cutoff or f["race_id"]==target_race_id
+        if (r.get("d1_verified") is not True or r.get("roster_modified") or r["available"]>=cutoff or r["event"]>=cutoff or f["race_id"]==target_race_id
                 or f["discipline"]!=discipline or r["y"] is None
                 or m.get("version")!=model_version or m.get("p5") is None):
             continue
@@ -143,6 +144,36 @@ def prior_fit(rows, *, discipline, model, model_version, cutoff, target_race_id)
         return dict(out,reason="INSUFFICIENT_PRIOR_RACES")
     stats=fit_lambda(examples)
     return {**out,**stats,"status":"EXPERIMENTAL" if stats["lambda"] is not None else "ABSTENTION"}
+
+
+def fixed_cutoff(rows, *, discipline, model, model_version, observed):
+    """Prospective block starts just after the 30th independently available race.
+
+    D1 server availability (not event time) makes later discoveries unable to
+    retroactively enter the initial block. Include all ties at its boundary.
+    """
+    eligible = []
+    for r in rows:
+        m = r["f"]["modules"].get(model, {})
+        if (r.get("d1_verified") is True and not r.get("roster_modified")
+                and r["available"] < observed and r["event"] < r["available"]
+                and r["f"]["discipline"] == discipline and r["y"] is not None
+                and m.get("version") == model_version and m.get("p5") is not None):
+            eligible.append(r["available"])
+    if len(eligible) < MIN_TRAIN:
+        return None
+    cutoff = sorted(eligible)[MIN_TRAIN - 1] + timedelta(microseconds=1)
+    return cutoff if cutoff <= observed else None
+
+def ticket_metrics(p, nums, y, groups=None):
+    """Deterministic comparison; order is scored only for an unambiguous arrival."""
+    order = sorted(zip(nums, p), key=lambda item: (-item[1], item[0]))[:5]
+    ticket = [n for n, _ in order]
+    actual = {n for n, label in zip(nums, y) if label}
+    exact = None
+    if groups and len(groups) >= 5 and all(len(g) == 1 for g in groups[:5]):
+        exact = ticket == [g[0] for g in groups[:5]]
+    return len(actual.intersection(ticket)), exact
 
 
 def paired_ci(deltas):
@@ -188,6 +219,7 @@ def _report_population(rows, *, verified_rows, authenticated):
             versions=sorted({r["f"]["modules"][key]["version"] for r in group if key in r["f"]["modules"]})
             for version in versions:
                 entries=[];cal=[];abst=0;qs=[];blocks={};unverified_training=0
+                hits=[]; exact=[]; paired_music=[]; joint_hits=[]
                 for r in group:
                     m=r["f"]["modules"].get(key)
                     if not m or m["version"]!=version:
@@ -200,6 +232,21 @@ def _report_population(rows, *, verified_rows, authenticated):
                         continue
                     p=vector(m["p5"],r["nums"]); y=r["y"]; u=[5/len(p)]*len(p)
                     entries.append((brier(p,y),brier(u,y)))
+                    groups=r["s"].get("official",{}).get("finish_groups")
+                    hit, ordered=ticket_metrics(p,r["nums"],y,groups)
+                    hits.append(hit)
+                    if ordered is not None: exact.append(ordered)
+                    music=r["f"]["modules"].get("MUSIC",{}).get("p5")
+                    if music is not None:
+                        mp=vector(music,r["nums"])
+                        mh,_=ticket_metrics(mp,r["nums"],y,groups)
+                        paired_music.append((hit-mh,brier(p,y)-brier(mp,y)))
+                    joint=m.get("joint_candidate")
+                    if joint is not None:
+                        selection=joint["numbers"]
+                        if len(selection)!=5 or len(set(selection))!=5 or not set(selection)<=set(r["nums"]):
+                            raise ValueError("Groupe conjoint figé invalide.")
+                        joint_hits.append(len(set(selection)&{n for n,label in zip(r["nums"],y) if label}))
                     if m.get("p5_calibrated") is not None:
                         c=vector(m["p5_calibrated"],r["nums"])
                         fit=m["calibration"]
@@ -243,6 +290,14 @@ def _report_population(rows, *, verified_rows, authenticated):
                     "calibration_provenance_unverified":unverified_training,
                     "validation_milestone_met":any(b["milestone_met"] for b in holdouts),
                     "descriptive_gain_vs_uniform":any(b["descriptive_gain"] for b in holdouts),
+                    "top5_hits_distribution":{str(i):hits.count(i) for i in range(6)},
+                    "mean_top5_hits":mean(hits) if hits else None,
+                    "exact_order_scored":len(exact),"exact_order_hits":sum(exact),
+                    "paired_music_n":len(paired_music),
+                    "paired_music_mean_hits_delta":mean(x[0] for x in paired_music) if paired_music else None,
+                    "paired_music_mean_brier_delta":mean(x[1] for x in paired_music) if paired_music else None,
+                    "joint_candidate_scored":len(joint_hits),
+                    "joint_candidate_mean_hits":mean(joint_hits) if joint_hits else None,
                     "promotion":"NOT_AUTHORIZED"}
         result[discipline]={"settled_quinte_races":len(group),"unique_top5":sum(r["y"] is not None for r in group),
                             "d1_verified_races":sum(r.get("d1_verified") is True for r in group),
@@ -258,14 +313,16 @@ def report_shadow(rows):
         raise ValueError("Course dupliquée dans le rapport SHADOW.")
     authenticated=[r for r in rows if r.get("d1_verified") is True]
     local=[r for r in rows if r.get("d1_verified") is not True]
-    verified_rows={r["f"]["race_id"]:r for r in authenticated}
+    verified_rows={r["f"]["race_id"]:r for r in authenticated if not r.get("roster_modified")}
     def population(group, *, trusted):
         return {"settled_quinte_races":len(group),
                 "prospective_validation_eligible":trusted,
                 "verification_status_counts":{status:sum(r.get("verification_status", "D1_AUTHENTICATED" if trusted else "LOCAL_ONLY")==status for r in group)
                                              for status in ("D1_AUTHENTICATED","LOCAL_ONLY","D1_NOT_CHECKED")},
                 "coverage_denominator":"AUTHENTICATED_SETTLED_PAIRS_ONLY" if trusted else "UNAUTHENTICATED_SETTLED_PAIRS_ONLY",
-                "by_discipline":_report_population(group,verified_rows=verified_rows,authenticated=trusted)}
+                "by_discipline":_report_population([r for r in group if not r.get("roster_modified")],verified_rows=verified_rows,authenticated=trusted),
+                "roster_modified_races":sum(bool(r.get("roster_modified")) for r in group),
+                "by_discipline_roster_modified":_report_population([r for r in group if r.get("roster_modified")],verified_rows={},authenticated=False)}
     return {"mode":"SHADOW_RESEARCH_ONLY","report_schema":"cpk5-shadow-report-v2",
             "populations":{"D1_AUTHENTICATED":population(authenticated,trusted=True),
                            "LOCAL_UNAUTHENTICATED":population(local,trusted=False)},
