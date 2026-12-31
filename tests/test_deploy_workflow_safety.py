@@ -29,6 +29,26 @@ class CloudflareDeploymentSafetyTests(unittest.TestCase):
         self.assertGreater(first_secret, 1)
         self.assertTrue(any("npm test" in step.get("run", "") for step in steps[:first_secret]))
 
+    def test_encrypted_secrets_fail_closed_and_no_config_diff(self):
+        root = Path(__file__).resolve().parents[1]
+        data = yaml.load((root / ".github/workflows/deploy-cloudflare.yml").read_text(),
+                         Loader=yaml.BaseLoader)
+        steps = data["jobs"]["deploy"]["steps"]
+        names = [step.get("name") for step in steps]
+        preflight = names.index("Require encrypted Worker secrets before deployment")
+        self.assertLess(preflight, names.index("Apply D1 migrations"))
+        self.assertLess(preflight, names.index("Deploy Worker"))
+        pre = steps[preflight]["run"]
+        for guard in ("secret list --format json", "secret_text", "READ_TOKEN", "INGEST_TOKEN",
+                      "set -euo pipefail", "exit 1", "2>/dev/null"):
+            self.assertIn(guard, pre)
+        self.assertIn("deploy >/dev/null 2>&1", steps[names.index("Deploy Worker")]["run"])
+        import tomllib
+        config = tomllib.loads((root / "cloudflare/d1/wrangler.toml").read_text())
+        self.assertEqual(set(config["secrets"]["required"]), {"READ_TOKEN", "INGEST_TOKEN"})
+        self.assertNotIn("INGEST_TOKEN", config.get("vars", {}))
+        self.assertNotIn("READ_TOKEN", config.get("vars", {}))
+
 
 if __name__ == "__main__":
     unittest.main()
