@@ -22,7 +22,7 @@ from app.ric_history import HistoricalRace, fit_confrontations, graph_coverage, 
 from app.ric_postrace import _identity, _reconcile
 from app.pmu_sporting_bridge import _roster
 
-VERSION = "cpk5-sporting-foundation-v3"
+VERSION = "cpk5-sporting-foundation-v4"
 # Initial research policy, not coefficients learned from any pilot arrival.
 MIN_CLASSIFIED = 3
 MIN_FERRURE = 2
@@ -79,21 +79,69 @@ class Context:
     condition_age: str | None
 
 
+# A PMU field often starts with the prize title and even "Course 3", which
+# is a race number, not a grade. Only lettered Course or numbered Groupe
+# labels in the designation header count, never an eligibility restriction.
+_ELIGIBILITY = re.compile(
+    r"\b(?:pour|ayant|n['’]ayant|réservé(?:e|s|es)?|sont\s+seuls|"
+    r"non\s+(?:classé|placé)|classé|placé|exclu)", re.I)
+_GRADE = re.compile(r"\b(?:Course\s+([A-G])|Groupe\s+(III|II|I|[123]))\b", re.I)
+_GRADE_RELATION = re.compile(r"(?:\b(?:de|du|des|en|au|aux|sans|hors|non)\s+|\bd['’]\s*)$", re.I)
+
+
+def _course_grade(conditions):
+    header = _ELIGIBILITY.split(conditions, maxsplit=1)[0]
+    labels = []
+    for match in _GRADE.finditer(header):
+        # "Prix du Groupe I", or "sans Groupe I", is not a class label.
+        if _GRADE_RELATION.search(header[:match.start()]):
+            continue
+        letter, group = match.groups()
+        labels.append("COURSE_" + letter.upper() if letter else
+                      "GROUPE_" + {"I":"1","II":"2","III":"3"}.get(group.upper(), group))
+    return labels[0] if len(labels) == 1 else None
+
+
+_AGE = re.compile(
+    r"\b(?:de|pour)\s+(\d{1,2}(?:\s*(?:ans\s*)?(?:,|et\b|ou\b|à)\s*\d{1,2})*)\s+ans\b",
+    re.I)
+_AGE_LATER_CLAUSE = re.compile(r"\b(?:ayant|n['’]ayant|sont\s+seuls|non\s+(?:classé|placé))", re.I)
+_AGE_OPEN_END = re.compile(
+    r"^\s*(?:,?\s*(?:et|ou)\s+(?:plus|moins|au[- ]dessus|au[- ]delà|\d)|"
+    r"(?:minimum|maximum|au\s+moins|au\s+plus|et\s+\w+))\b", re.I)
+
+
+def _condition_age(conditions):
+    # Ignore past-age statements in the subsequent performance restrictions.
+    eligibility = _AGE_LATER_CLAUSE.split(conditions, maxsplit=1)[0]
+    domains = set()
+    for match in _AGE.finditer(eligibility):
+        if _AGE_OPEN_END.match(eligibility[match.end():]):
+            return None
+        label = re.sub(r"\bans\b", "", match.group(1), flags=re.I)
+        values = [int(n) for n in re.findall(r"\d+", label)]
+        if not values or not all(1 <= n <= 30 for n in values):
+            return None
+        if "à" in label.lower():
+            # Mixed lists/ranges remain unknown rather than broadening the cohort.
+            if len(values) != 2 or values[0] > values[1]:
+                return None
+            values = list(range(values[0], values[1]+1))
+        domains.add(tuple(sorted(set(values))))
+    if len(domains) != 1:
+        return None
+    ages = next(iter(domains))
+    if len(ages) == 1:
+        return str(ages[0])
+    if ages == tuple(range(ages[0], ages[-1]+1)):
+        return f"{ages[0]} à {ages[-1]}"
+    return ",".join(map(str, ages))
+
+
 def course_context(course, *, meeting=None):
     conditions = course.get("conditions")
     conditions = conditions if isinstance(conditions, str) else ""
-    # The leading race designation is distinct from eligibility clauses.
-    # Do not interpret "n'ayant pas été placés de Groupe I" as race grade.
-    label = re.match(r"^\s*(?:(?:Course\s+([A-G]))|(?:Groupe\s+(III|II|I|[123])))\b",
-                     conditions, re.I)
-    grade = None
-    if label:
-        letter, group = label.groups()
-        remainder = conditions[label.end():]
-        # A second leading designation is ambiguous, unlike a condition clause.
-        if not re.match(r"^\s*[,;/ -]*\s*(?:Course\s+[A-G]|Groupe\s+(?:III|II|I|[123]))\b", remainder, re.I):
-            grade = ("COURSE_" + letter.upper() if letter else
-                     "GROUPE_" + {"I":"1","II":"2","III":"3"}.get(group.upper(), group))
+    grade = _course_grade(conditions)
     hipp = course.get("hippodrome")
     track = hipp.get("codeHippodrome") if isinstance(hipp, dict) else None
     # PMU programme identifies the track at meeting level. Accept its explicit
@@ -106,8 +154,7 @@ def course_context(course, *, meeting=None):
     layout = course.get("parcours")
     sex = course.get("conditionSexe")
     # Only explicit ages; no unrestricted-age inference.
-    ages = {x.strip() for x in re.findall(r"\b(?:de|pour)\s+(\d+(?:\s+à\s+\d+)?)\s+ans\b", conditions, re.I)}
-    age = next(iter(ages)) if len(ages) == 1 else None
+    age = _condition_age(conditions)
     d = course.get("distance")
     return Context(
         track if isinstance(track, str) and track.strip() else None,
