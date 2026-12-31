@@ -7,3 +7,7 @@
 - Aucun changement du Worker, du contrôle d'accès ou des migrations. Aucune publication de prévisions, de jetons ou de captures. Aucun moteur complet promu.
 
 La collecte ordinaire a été vérifiée sur des fixtures synthétiques; elle devra être activée sur un workflow privé épinglé après CI et vérifiée en production. La mutualisation hiérarchique inter-strates, les scénarios de rythme mesurés, l'IAG chronométrique et la calibration riche restent des chantiers non validés.
+
+## Complément recherche ferrure et moteur sportif
+
+Le module `app.sporting_hierarchical` estime des associations ferrure globales et des déviations par strate d'éligibilité par ridge différencié. Mutualisation uniquement dans le même hippodrome, parcours, distance et mode de départ; 30 courses compatibles au total, minimum 5 dans la strate cible, support par configuration et par cheval. Autostart exige géométrie documentée; rang conditionnel aux classés et incident étudiés séparément. Les seuils et la pénalité sont expérimentaux, pas validés sportivement. `app.sporting_research` expose les diagnostics classe/aptitude, ferrure/position et mutualisation dans des modules séparés, sans API publique ni P5; les scénarios de rythme et IAG abstiennent faute de preuves chronométriques calibrées. Ce complément n'est pas le SHA épinglé dans les workflows de collecte.
