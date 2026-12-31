@@ -1,0 +1,41 @@
+name: Ordinary attelé private archive
+
+on:
+  schedule:
+    # Off the five-minute Quinté cadence, bounded ordinary collection.
+    - cron: '7,22,37,52 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cpk5-ordinary-private-cycle
+  cancel-in-progress: false
+
+jobs:
+  collect:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - name: Checkout exact CI-validated research revision
+        uses: actions/checkout@v4
+        with:
+          ref: a309b99153aec76bd9dd88c131232d0857ee527f
+          persist-credentials: false
+      - name: Verify pinned research revision
+        run: test "$(git rev-parse HEAD)" = "a309b99153aec76bd9dd88c131232d0857ee527f"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install dependencies without archive credentials
+        run: pip install -r requirements.txt
+      - name: Collect and restore ordinary declarations privately
+        env:
+          PYTHONPATH: ${{ github.workspace }}
+          CPK5_ARCHIVE_URL: ${{ secrets.CPK5_ARCHIVE_URL }}
+          CPK5_ARCHIVE_TOKEN: ${{ secrets.CPK5_ARCHIVE_TOKEN }}
+          CPK5_ARCHIVE_READ_TOKEN: ${{ secrets.CPK5_ARCHIVE_READ_TOKEN }}
+        run: python -m scripts.ordinary_scheduled
+      # No raw payload, training data, credentials or research forecasts published.
