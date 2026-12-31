@@ -152,6 +152,13 @@ def verify_shadow_pair(forecast, settlement, forecast_sha256, *, reader):
             or expected["quinte_evidence"]["status"] != QUINTE_PLUS):
         raise ValueError("Prévision divergente du programme ou roster D1 restauré.")
 
+    if "race_review" in s and "race_reasoning" not in f:
+        raise ValueError("Mémoire post-course sans raisonnement figé.")
+    if "race_reasoning" in f:
+        from app.race_learning import freeze_reasoning
+        if canonical_json(f["race_reasoning"]) != canonical_json(freeze_reasoning(prepared, programme, f["modules"])):
+            raise ValueError("Raisonnement figé divergent du programme D1.")
+
     identity = dict(race_date=prepared.race_date, meeting=prepared.meeting, race=prepared.race)
     proof = reader.read_forecast_commitment(**identity)
     if (not isinstance(proof, dict) or any(proof.get(k) != v for k,v in identity.items())
@@ -176,7 +183,7 @@ def verify_shadow_pair(forecast, settlement, forecast_sha256, *, reader):
         raise ValueError("Disponibilité de l'arrivée divergente des archives D1.")
     official["result_reference"] = result.ref.snapshot_id
     official["result_at"] = s["official"]["result_at"]
-    expected_settlement = score_shadow(f, official, result, forecast_sha256, available)
+    expected_settlement = score_shadow(f, official, result, forecast_sha256, available, after=after)
     for key, value in expected_settlement.items():
         if canonical_json(s.get(key)) != canonical_json(value):
             raise ValueError("Règlement SHADOW divergent des archives D1 : " + key)

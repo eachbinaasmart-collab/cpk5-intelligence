@@ -2,7 +2,7 @@
 from collections import Counter
 from statistics import mean
 import hashlib,json
-from app.shadow_calibration import _verified_training,vector,brier,ticket_metrics,MIN_VALIDATION,MIN_TRAIN
+from app.shadow_calibration import _verified_training,vector,brier,ticket_metrics,MIN_VALIDATION,MIN_TRAIN,paired_ci
 from app.pmu_archive_reader import utc_time
 
 
@@ -70,7 +70,10 @@ def compare_frozen_modules(rows,*,scheduled_ids,discipline,cutoff,versions):
                       "common_hits_distribution":{str(i):sum(x[1]==i for x in values) for i in range(6)},
                       "common_mean_hits":mean(x[1] for x in values) if n else None,
                       "common_5_of_5":sum(x[1]==5 for x in values)}
-    return {"status":"RESEARCH_ONLY_NO_PROMOTION","discipline":discipline,
+    paired={a:{b:{"brier_delta_ci95":paired_ci([r[a][0]-r[b][0] for r in common]),
+                   "hits_delta_ci95":paired_ci([r[a][1]-r[b][1] for r in common])}
+               for b in versions if b!=a} for a in versions}
+    return {"paired_deltas":paired,"status":"RESEARCH_ONLY_NO_PROMOTION","discipline":discipline,
             "scheduled_count":len(scheduled),"common_verified_scored":len(common),
             "minimum_common_scored":MIN_VALIDATION,"sample_milestone":len(common)>=MIN_VALIDATION,
             "modules":result}

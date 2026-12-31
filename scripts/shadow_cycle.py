@@ -224,6 +224,12 @@ def main():
         _,pairs,issues=_receipts(Path(a.root).resolve(), archive_reader=reader, allow_local=True,verify_pairs=False)
         rows=load_pairs(pairs, archive_reader=reader, allow_local=True)
         report=report_shadow(rows)
+        from app.race_learning import repeated_errors
+        report["race_learning"]={
+            "status":"RESEARCH_ONLY_NO_PROMOTION",
+            "verified_reviews":sum(r.get("d1_verified") is True and "race_review" in r["s"] for r in rows),
+            "patterns":repeated_errors(rows,cutoff=now()),
+        }
         if a.coverage_from:
             from app.shadow_coverage import coverage_report
             report["coverage"]=coverage_report(reader,journal,a.coverage_from,a.coverage_to,verified_rows=rows)

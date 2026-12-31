@@ -252,6 +252,8 @@ def freeze_shadow(capture, meeting, race, *, training_manifest=(), calibration_c
                 m["calibration"]={**fit,"protocol":"FIXED_CHRONOLOGICAL_BLOCK" if block_cutoff is not None else "WAITING_FIXED_BLOCK"}
                 if fit["status"]=="EXPERIMENTAL":
                     m["p5_calibrated"]=dict(zip(map(str,nums),shrink(probs,fit["lambda"])))
+    from app.race_learning import freeze_reasoning
+    reasoning=freeze_reasoning(p,programme,modules)
     frozen=clock()
     if frozen<observed or frozen>=p.scheduled_start-GUARD:
         raise ValueError("Calcul shadow terminé trop tard.")
@@ -264,11 +266,12 @@ def freeze_shadow(capture, meeting, race, *, training_manifest=(), calibration_c
             "source_refs":[vars(programme.ref),vars(participants.ref)],"archive_refs":list(archive_refs),"roster":p.roster,
             "quinte_evidence":freeze_quinte_status(programme,p,frozen),
             "probability_basis":"CONDITIONAL_ON_FIVE_FINISHERS","modules":modules,
+            "race_reasoning":reasoning,
             "history_integrity_state":integrity_state,
             "selection":None,"public_status":"ABSTENTION"}
 
 
-def score_shadow(f,official,result,expected_hash,available):
+def score_shadow(f,official,result,expected_hash,available,*,after=None):
     # Preserve the full official arrival and incident labels for reconciliation.
     official = dict(official, finish_groups=result.payload["ordreArrivee"],
                     incidents=result.payload["incidents"])
@@ -292,7 +295,13 @@ def score_shadow(f,official,result,expected_hash,available):
             active=[n for n in nums if n not in official.get("late_nonstarters", [])]
             out["brier_q"]=brier([q[str(n)] for n in active],[int(n in incidents) for n in active]) if active else None
         metrics[key]=out
-    return {"version":SHADOW_VERSION,"status":"SETTLED_SHADOW_RESEARCH","race_id":f["race_id"],
+    review={}
+    if "race_reasoning" in f:
+        from app.race_learning import postrace_review
+        if after is None:
+            raise ValueError("Participants finaux nécessaires à la mémoire de course.")
+        review={"race_review":postrace_review(f,official,after,result)}
+    return {**review,"version":SHADOW_VERSION,"status":"SETTLED_SHADOW_RESEARCH","race_id":f["race_id"],
             "forecast_sha256":expected_hash,"quinte_status":frozen_cohort(f),"official":official,
             "available_at":available.isoformat(),"metrics":metrics,"public_status":"ABSTENTION"}
 
@@ -350,7 +359,7 @@ def settle(forecast_path, expected_hash, *, participants_reader=get_participants
         available=clock()
         if available<utc_time(official["result_at"]):
             raise ValueError("Horloge de règlement invalide.")
-        return score_shadow(f,official,result,expected_hash,available)
+        return score_shadow(f,official,result,expected_hash,available,after=after)
     if guarded:
         return {"version": GUARDED_VERSION, "status": "SETTLED_ABSTENTION_LOCAL", "race_id": p.race_id,
                 "forecast_sha256": expected_hash, "official": official, "quinte_status": frozen_cohort(f), "scoring": "NOT_APPLICABLE_ABSTENTION",
