@@ -22,17 +22,17 @@ ROOT = Path(__file__).resolve().parent.parent
 
 
 class Runner(BaseModel):
-    number: int
-    name: str
-    odds: float | None = Field(default=None, gt=1)
-    class_fit: float = Field(default=50, ge=0, le=100)
-    form: float = Field(default=50, ge=0, le=100)
-    consistency: float = Field(default=50, ge=0, le=100)
-    distance_fit: float = Field(default=50, ge=0, le=100)
-    jockey_top5: float = Field(default=50, ge=0, le=100)
-    trainer_top5: float = Field(default=50, ge=0, le=100)
-    reliability: float = Field(default=50, ge=0, le=100)
-    group1: float = Field(default=50, ge=0, le=100)
+    number: int = Field(gt=0, strict=True)
+    name: str = Field(min_length=1, pattern=r"\S")
+    odds: float | None = Field(default=None, gt=1, allow_inf_nan=False)
+    class_fit: float = Field(ge=0, le=100, allow_inf_nan=False)
+    form: float = Field(ge=0, le=100, allow_inf_nan=False)
+    consistency: float = Field(ge=0, le=100, allow_inf_nan=False)
+    distance_fit: float = Field(ge=0, le=100, allow_inf_nan=False)
+    jockey_top5: float = Field(ge=0, le=100, allow_inf_nan=False)
+    trainer_top5: float = Field(ge=0, le=100, allow_inf_nan=False)
+    reliability: float = Field(ge=0, le=100, allow_inf_nan=False)
+    group1: float = Field(ge=0, le=100, allow_inf_nan=False)
 
 
 class RaceInput(BaseModel):
@@ -168,11 +168,15 @@ def analyze(race: RaceInput):
     caveats = [
         "Les pondérations sportives sont provisoires et non calibrées.",
         "La P5 marché est un proxy issu des cotes gagnantes, pas une cote officielle de placé.",
-        "Les champs sportifs non renseignés prennent la valeur neutre 50.",
+        "Toutes les notes doivent être explicitement renseignées. Elles ne sont pas une preuve sportive PMU.",
+        "API historique expérimentale : ce calcul manuel n’est pas RIC 3.1 ni RIC_FULL validé.",
         "Les simulations ne garantissent aucun résultat de course."
     ]
 
     output = {
+        "status": "EXPERIMENTAL_LEGACY_MANUAL",
+        "model_version": "legacy-manual-v1",
+        "ric_full_status": "ABSTENTION_UNVALIDATED",
         "race_name": race.race_name,
         "country": race.country,
         "discipline": race.discipline,
