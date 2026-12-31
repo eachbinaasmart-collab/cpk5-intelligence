@@ -126,6 +126,53 @@ def load_pairs(manifest, *, archive_reader=None, allow_local=False):
     return sorted(rows,key=lambda r:(r["event"],r["f"]["race_id"]))
 
 
+def initial_training_manifest(manifest, index, *, discipline, modules, observed):
+    """Choose the first complete training block from authenticated journal index.
+
+    Local documents must match both independently indexed hashes. Only the
+    selected candidates undergo full raw reconciliation; ties at the 30th
+    server availability boundary are included. If any indexed settled document
+    is absent, stop rather than form a misleadingly shifted training block.
+    """
+    expected={}
+    for row in index:
+        if row.get("settlement_sha256") is None: continue
+        availability=utc_time(row["settlement_created_at"],db_clock=True)
+        ident=f"{row['race_date']}/R{row['meeting']}/C{row['race']}"
+        if ident in expected: raise ValueError("Index durable dupliqué.")
+        if availability<observed: expected[ident]=(row,availability)
+    found=set(); eligible=[]
+    for item in manifest:
+        f=load_verified(item["forecast"],item["forecast_sha256"])
+        ident=f["race_id"]
+        if ident not in expected: continue
+        row,available=expected[ident]
+        if (ident in found or row["forecast_sha256"]!=item["forecast_sha256"]
+                or row["settlement_sha256"]!=item["settlement_sha256"]):
+            raise ValueError("Index durable et manifest divergents.")
+        found.add(ident)
+        if f["discipline"]!=discipline: continue
+        s=load_verified(item["settlement"],item["settlement_sha256"])
+        if (s["official"].get("actual_top5") is None or s["official"].get("late_nonstarters")
+                or utc_time(f["scheduled_start"])>=available): continue
+        keys={key for key,m in modules.items() if key!="UNIFORM" and m.get("p5") is not None
+              and f["modules"].get(key,{}).get("version")==m["version"]
+              and f["modules"][key].get("p5") is not None}
+        if keys: eligible.append((available,ident,item,keys))
+    if found!=set(expected):
+        raise ValueError("Historique durable incomplet.")
+    eligible.sort(key=lambda x:(x[0],x[1]))
+    selected=set()
+    for key,m in modules.items():
+        candidates=[r for r in eligible if key in r[3]]
+        if len(candidates)<MIN_TRAIN:
+            selected.update(r[1] for r in candidates)
+        else:
+            boundary=candidates[MIN_TRAIN-1][0]
+            selected.update(r[1] for r in candidates if r[0]<=boundary)
+    return [r[2] for r in eligible if r[1] in selected]
+
+
 def prior_fit(rows, *, discipline, model, model_version, cutoff, target_race_id):
     """Use only earlier available outcomes of the same discipline/version."""
     included=[];examples=[]

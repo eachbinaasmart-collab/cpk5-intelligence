@@ -13,6 +13,8 @@ import os
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+from app.pmu_archive import PMUArchiveError
+from app.integrity_scope import IntegrityScope
 from app.pmu_archive_reader import SnapshotRef, verify_archive_row, canonical_json, utc_time
 from app.pmu_client import get_participants_snapshot, get_course_result_snapshot
 from app.pmu_sporting_bridge import (PreparedRace, prepare_pre_race, music_baseline,
@@ -21,7 +23,7 @@ from app.ric_engine import RICRace, RICHorse, RICScenario, simulate_ric, MIN_COM
 from app.sporting_engine import TOKEN, INCIDENTS, RANK_POINTS, FORM_WEIGHTS, TEMPERATURE
 from app.quinte_cohort import freeze_quinte_status, frozen_cohort, programme_status, QUINTE_PLUS, PRE_START
 from app.shadow_calibration import (SHADOW_VERSION, checked_p5, vector, brier, shrink,
-                                    load_pairs, prior_fit, fixed_cutoff, report_shadow)
+                                    load_pairs, prior_fit, fixed_cutoff, initial_training_manifest, report_shadow)
 from app.sporting_foundation import evidence_report, read_history, finish_order_diagnostic
 
 VERSION = "cpk5-live-local-v1" # immutable legacy research / settlement schema
@@ -128,8 +130,10 @@ def freeze_guarded(capture, meeting, race, *, history_paths=(), clock=now):
     observed = clock()
     p, programme, participants = prepare_capture(capture, meeting, race, observed)
     history, rejected = read_history(history_paths)
+    meetings=programme.payload.get("programme",programme.payload)["reunions"]
+    meeting_row=next(r for r in meetings if r["numOfficiel"]==meeting)
     gate = evidence_report(p, _course(programme.payload, meeting, race), history,
-                           as_of=observed, rejected=rejected)
+                           as_of=observed, rejected=rejected,meeting=meeting_row)
     frozen = clock()
     if frozen < observed or frozen >= p.scheduled_start - GUARD:
         raise ValueError("Audit terminé trop tard : gel refusé.")
@@ -170,7 +174,7 @@ def shadow_inventory(capture, *, clock=now):
             "note":"Inventory is not a forecast; absent participant snapshot requires a separate attempt."}
 
 
-def freeze_shadow(capture, meeting, race, *, training_manifest=(), calibration_cutoff=None, archive_refs=(), archive_reader=None, clock=now, simulate=simulate_ric):
+def freeze_shadow(capture, meeting, race, *, training_manifest=(), calibration_cutoff=None, archive_refs=(), archive_reader=None, clock=now, simulate=simulate_ric, defer_training=False, training_index=None, training_unavailable=False):
     """Private reference forecasts. Does not change the public coverage gate."""
     observed=clock()
     p,programme,participants=prepare_capture(capture,meeting,race,observed,shadow=True)
@@ -207,7 +211,32 @@ def freeze_shadow(capture, meeting, race, *, training_manifest=(), calibration_c
         else:
             m["reason"]="MISSING_MUSIC"
             modules["RIC_REDUCED"]["reason"]="MISSING_MUSIC"
-    history=load_pairs(training_manifest, archive_reader=archive_reader)
+    integrity_state="VERIFIED_OR_NO_HISTORY"
+    if training_unavailable:
+        history=[]
+        integrity_state="DEFERRED_OR_REJECTED_NO_CALIBRATION"
+    elif defer_training and archive_reader is not None:
+        # Reserve the irreversible commitment window. A rejected or incomplete
+        # history must not rewrite the fixed calibration cohort or block raw
+        # benchmark capture. No partial history enters calibration.
+        scope=IntegrityScope(archive_reader,max_reads=240,
+                             deadline=p.scheduled_start-GUARD-timedelta(seconds=90),clock=clock)
+        try:
+            manifest=training_manifest
+            if training_index is not None and calibration_cutoff is None:
+                manifest=initial_training_manifest(manifest,training_index,discipline=p.discipline,
+                                                   modules=modules,observed=observed)
+            history=load_pairs(manifest,archive_reader=scope)
+            if training_index is not None:
+                availability={f"{r['race_date']}/R{r['meeting']}/C{r['race']}":utc_time(r["settlement_created_at"],db_clock=True)
+                              for r in training_index if r.get("settlement_sha256") is not None}
+                if any(availability.get(r["f"]["race_id"])!=r["available"] for r in history):
+                    raise ValueError("Index de disponibilité divergent.")
+        except (ValueError,KeyError,TypeError,OSError,RuntimeError):
+            history=[]
+            integrity_state="DEFERRED_OR_REJECTED_NO_CALIBRATION"
+    else:
+        history=load_pairs(training_manifest, archive_reader=archive_reader)
     cutoff=calibration_cutoff or observed
     if cutoff.utcoffset() is None or cutoff>observed:
         raise ValueError("Coupure d’apprentissage future ou sans fuseau.")
@@ -235,6 +264,7 @@ def freeze_shadow(capture, meeting, race, *, training_manifest=(), calibration_c
             "source_refs":[vars(programme.ref),vars(participants.ref)],"archive_refs":list(archive_refs),"roster":p.roster,
             "quinte_evidence":freeze_quinte_status(programme,p,frozen),
             "probability_basis":"CONDITIONAL_ON_FIVE_FINISHERS","modules":modules,
+            "history_integrity_state":integrity_state,
             "selection":None,"public_status":"ABSTENTION"}
 
 

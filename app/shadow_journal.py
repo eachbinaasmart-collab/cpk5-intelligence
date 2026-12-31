@@ -159,13 +159,15 @@ class ShadowJournal:
             raise ValueError("Règlement D1 incomplet.")
         return result
 
-    def restore(self, root, *, active_day=None):
+    def restore(self, root, *, active_day=None, deadline=None, clock=None):
         """Rebuild exact bytes and receipts from D1; never overwrite divergent files."""
         root = Path(root).resolve()
         rows = self.listing()
         for row in rows:
             if active_day is not None and row["race_date"] != active_day and row.get("settlement_sha256") is not None:
                 continue
+            if deadline is not None and (clock is None or clock()>=deadline):
+                raise PMUArchiveError("INTEGRITY_BUDGET_DEFERRED")
             result = self.read_race(row)
             day, meeting, race = identity(result)
             folder = root / day / f"R{meeting}" / f"C{race}"

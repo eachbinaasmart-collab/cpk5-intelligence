@@ -84,6 +84,8 @@ def cycle(day,root,*,clock=now,programme_reader=get_programme_snapshot,
     inventory=None;programme_error=None
     observed_inventory=None;inventory_signature=None;inventory_archive_ref=None
     history_restored=durable_journal is None
+    training_index=None
+    training_unavailable=False
     try:
         programme_raw=programme_reader(day)
         programme=_pack(programme_raw,"programme",day)
@@ -131,9 +133,15 @@ def cycle(day,root,*,clock=now,programme_reader=get_programme_snapshot,
         folder.mkdir(parents=True,exist_ok=True,mode=0o700)
         try:
             if not history_restored:
-                durable_journal.restore(root)
-                _,pairs,history_issues=_receipts(root,archive_reader=archive_reader)
-                entries.extend(history_issues)
+                try:
+                    durable_journal.restore(root,deadline=start-GUARD-timedelta(seconds=90),clock=clock)
+                    training_index=durable_journal.listing()
+                    _,pairs,history_issues=_receipts(root,archive_reader=archive_reader,verify_pairs=False)
+                    entries.extend(history_issues)
+                except (ValueError,OSError,RuntimeError,KeyError,TypeError):
+                    pairs=[]
+                    training_unavailable=True
+                    entries.append(dict(state,status="HISTORY_DEFERRED_OR_REJECTED"))
                 history_restored=True
             participants_raw=participants_reader(day,m,n)
             pre_ref=archive("participants",day,m,n,participants_raw)
@@ -141,7 +149,7 @@ def cycle(day,root,*,clock=now,programme_reader=get_programme_snapshot,
             pre_refs=[x for x in archive_refs if x["snapshot_type"]=="programme"]
             if pre_ref is not None: pre_refs.append(pre_ref)
             f=freeze_shadow({"snapshots":[programme,snapshot]},m,n,training_manifest=pairs,archive_refs=pre_refs,archive_reader=archive_reader,
-                            calibration_cutoff=calibration_cutoff,clock=clock)
+                            calibration_cutoff=calibration_cutoff,clock=clock,defer_training=durable_journal is not None,training_index=training_index,training_unavailable=training_unavailable)
             sha=write_once(folder/"forecast.json",f,deadline=start,clock=clock)
             commitment = (durable_journal.save_forecast(f, sha, guard=GUARD) if durable_journal is not None else
                           archive_reader.commit_forecast(f, sha, guard=GUARD) if archive_required else None)
@@ -193,11 +201,15 @@ def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("--date")
     p.add_argument("--report-only",action="store_true")
+    p.add_argument("--coverage-from")
+    p.add_argument("--coverage-to")
     p.add_argument("--root",default="artifacts/shadow-private")
     p.add_argument("--calibration-cutoff")
     p.add_argument("--max-attempts",type=int,default=4)
     p.add_argument("--local-only",action="store_true",help="Mode de test local explicite, sans archivage D1.")
     a=p.parse_args()
+    if bool(a.coverage_from)!=bool(a.coverage_to) or (a.coverage_from and (not a.report_only or a.local_only)):
+        p.error("Couverture: --report-only authentifié avec deux dates requises.")
     if a.report_only:
         if a.local_only:
             reader=None
@@ -207,9 +219,14 @@ def main():
             if not url or not token:
                 p.error("Rapport authentifié : CPK5_ARCHIVE_URL et CPK5_ARCHIVE_READ_TOKEN requis (ou --local-only explicite).")
             reader=ArchiveReader(url,token)
-            ShadowJournal(url,token).restore(Path(a.root).resolve())
-        _,pairs,issues=_receipts(Path(a.root).resolve(), archive_reader=reader, allow_local=True)
-        report=report_shadow(load_pairs(pairs, archive_reader=reader, allow_local=True))
+            journal=ShadowJournal(url,token)
+            journal.restore(Path(a.root).resolve())
+        _,pairs,issues=_receipts(Path(a.root).resolve(), archive_reader=reader, allow_local=True,verify_pairs=False)
+        rows=load_pairs(pairs, archive_reader=reader, allow_local=True)
+        report=report_shadow(rows)
+        if a.coverage_from:
+            from app.shadow_coverage import coverage_report
+            report["coverage"]=coverage_report(reader,journal,a.coverage_from,a.coverage_to,verified_rows=rows)
         report["receipt_issues"]=issues
         report["rejected_receipt_count"]=len(issues)
         report["verification_mode"]="AUTHENTICATED_READ_ONLY" if reader else "LOCAL_ONLY_EXPLICIT"

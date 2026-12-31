@@ -79,7 +79,7 @@ class Context:
     condition_age: str | None
 
 
-def course_context(course):
+def course_context(course, *, meeting=None):
     conditions = course.get("conditions")
     conditions = conditions if isinstance(conditions, str) else ""
     # The leading race designation is distinct from eligibility clauses.
@@ -96,6 +96,12 @@ def course_context(course):
                      "GROUPE_" + {"I":"1","II":"2","III":"3"}.get(group.upper(), group))
     hipp = course.get("hippodrome")
     track = hipp.get("codeHippodrome") if isinstance(hipp, dict) else None
+    # PMU programme identifies the track at meeting level. Accept its explicit
+    # code only, and reject contradictions rather than guessing from a label.
+    meeting_hipp=meeting.get("hippodrome") if isinstance(meeting,dict) else None
+    meeting_code=meeting_hipp.get("code") if isinstance(meeting_hipp,dict) else None
+    if isinstance(meeting_code,str) and meeting_code.strip():
+        track=meeting_code if track in (None,meeting_code) else None
     # Exact source codes, no guess from a label or race number.
     layout = course.get("parcours")
     sex = course.get("conditionSexe")
@@ -176,12 +182,12 @@ def read_history(paths):
     return accepted, rejected
 
 
-def evidence_report(prepared, course, history, *, as_of: datetime, rejected=()):
+def evidence_report(prepared, course, history, *, as_of: datetime, rejected=(), meeting=None):
     if as_of.utcoffset() is None or as_of < prepared.archived_at or as_of >= prepared.scheduled_start:
         raise ValueError("Coupure pré-course invalide.")
     if prepared.discipline != "ATTELE":
         raise ValueError("Périmètre de recherche: trot attelé.")
-    target = course_context(course)
+    target = course_context(course,meeting=meeting)
     eligible, late, old, different = [], [], [], []
     seen = set()
     for item in history:

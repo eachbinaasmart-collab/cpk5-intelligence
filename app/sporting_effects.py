@@ -66,7 +66,9 @@ def declared_from_archives(programme,pre,after,result,*,geometry=None):
     p=prepare_pre_race(programme,pre)
     hist=history_from_archives(programme,pre,after,result)
     c=_course(programme.payload,p.meeting,p.race)
-    context=course_context(c)
+    meetings=programme.payload.get("programme",programme.payload)["reunions"]
+    meeting=next(r for r in meetings if r["numOfficiel"]==p.meeting)
+    context=course_context(c,meeting=meeting)
     # Read declarations only; final cards are stored separately, never covariates.
     declaration_ref=f"d1:{pre.ref.snapshot_id}:{pre.ref.payload_sha256}"
     raw={r["numPmu"]:r for r in p.raw_starters}
