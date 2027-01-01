@@ -4,7 +4,7 @@ Input is an independently labelled corpus when available. Do not infer labels
 from the extractor. Do not include raw text in the aggregate report.
 """
 from app.qualitative_chronology import extract_chronology, VERSION
-from app.annotation_schema import validate_gold_event
+from app.annotation_schema import validate_gold_event, validate_taxonomy_binding
 from collections import Counter
 import hashlib
 import json
@@ -164,6 +164,7 @@ def _verify_validation_reference(plan, rows, reference):
             or reference.get("plan_sha256")!=_canonical_sha256(plan)
             or _canonical_sha256(reference)!=digest):
         raise ValueError("Manifeste indépendant absent ou empreinte non approuvée.")
+    validate_taxonomy_binding(reference)
     reserved={r["race_id"]:r for r in plan["validation"]}
     labels=reference.get("labels")
     if not isinstance(labels,list):

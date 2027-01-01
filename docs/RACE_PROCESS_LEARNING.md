@@ -293,3 +293,19 @@ race. Its partial report includes a bounded rejection journal (attempt, race
 identity when verified from references, failed stage, safe reason code), never
 the exception text or archive IDs. Later races are still processed; budget
 truncation and incomplete coverage are explicit, with no music substitution.
+
+### Independent business vocabulary (follow-up)
+
+`app.annotation_schema` now defines the fixed business taxonomy
+`cpk5-chronology-business-taxonomy-v1` (61 kind/value pairs), with a
+canonical SHA-256, entirely independent from extractor rules. Both
+`POSITION_CHANGE / OVERTAKEN` and `POSITION / STARTED_BEHIND` appear in the
+historical annotation file and stay eligible even when V5 fails to extract
+them. The strict reference scorer counts them as false negatives rather
+than deleting them from the recall denominator. Worksheet, double review,
+arbitrated reference and approved-reference evaluation bind this taxonomy
+version and digest. Older worksheets without this binding must be reissued,
+not silently treated as finished independent annotations. No reserved
+comment was used to tune the taxonomy; the existing V5 extractor and trust
+root remain unchanged. Future semantic expansions require a reviewed new
+version, then a new held-out validation, not retrospective score changes.

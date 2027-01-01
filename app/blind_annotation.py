@@ -1,7 +1,8 @@
 """Independent double annotation, no invocation of the chronology extractor."""
 from collections import Counter
 from app.chronology_evaluation import _canonical_sha256, _signature, validate_race_partitions
-from app.annotation_schema import validate_gold_event
+from app.annotation_schema import (validate_gold_event, validate_taxonomy_binding,
+                                   taxonomy_manifest, TAXONOMY_VERSION, TAXONOMY_SHA256)
 import hashlib
 
 IDENTITY=("id","race_id","horse_number","horse_name","source","text_sha256","is_comment")
@@ -31,6 +32,8 @@ def worksheet(plan, identities, texts, reviewer_id):
     if not isinstance(reviewer_id,str) or not reviewer_id.strip():raise ValueError("Annotateur absent")
     return {"schema":"cpk5-blind-annotation-v1","model_commit":FROZEN_MODEL,
             "corpus_sha256":_canonical_sha256(list(rows.values())),"reviewer_id":reviewer_id,
+            "taxonomy_version":TAXONOMY_VERSION,"taxonomy_sha256":TAXONOMY_SHA256,
+            "taxonomy":taxonomy_manifest(),
             "labels":[{**r,"review_status":"PENDING","gold":None} for r in rows.values()]}
 
 def _checked_gold(gold, key, rows, texts):
@@ -47,6 +50,7 @@ def _checked_gold(gold, key, rows, texts):
     return signatures
 
 def _checked_review(review, rows, texts):
+    validate_taxonomy_binding(review,full=True)
     if (review.get("schema")!="cpk5-blind-annotation-v1" or review.get("model_commit")!=FROZEN_MODEL
             or review.get("corpus_sha256")!=_canonical_sha256(list(rows.values()))
             or not isinstance(review.get("reviewer_id"),str) or not review["reviewer_id"].strip()):
@@ -96,6 +100,7 @@ def arbitrate(plan,identities,texts,first,second,resolution):
         decisions[key]=r["gold"]
     if set(decisions)!=disputed:raise ValueError("Tous les désaccords doivent être arbitrés")
     return {"schema":"cpk5-chronology-validation-reference-v1","plan_sha256":_canonical_sha256(plan),
-            "model_commit":FROZEN_MODEL,"review_sha256":[_canonical_sha256(x) for x in (first,second,resolution)],
+            "model_commit":FROZEN_MODEL,"taxonomy_version":TAXONOMY_VERSION,"taxonomy_sha256":TAXONOMY_SHA256,
+            "review_sha256":[_canonical_sha256(x) for x in (first,second,resolution)],
             "labels":[{**row,"annotation_status":"INDEPENDENT_REVIEWED","gold":decisions.get(key,a[key][1])}
                       for key,row in rows.items()]}

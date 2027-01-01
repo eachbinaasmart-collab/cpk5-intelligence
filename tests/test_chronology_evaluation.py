@@ -1,6 +1,7 @@
 import unittest
 from app.chronology_evaluation import evaluate_annotations
 from app.qualitative_chronology import extract_chronology, LEGACY_VERSION
+from app.annotation_schema import TAXONOMY_VERSION, TAXONOMY_SHA256
 
 class EvaluationTests(unittest.TestCase):
     def test_strict_and_coverage_are_distinct(self):
@@ -96,7 +97,8 @@ class PartitionTests(unittest.TestCase):
                 for i in (1,2)]
         rows=[dict(label,text=text) for label in labels]
         reference={"schema":"cpk5-chronology-validation-reference-v1",
-                   "plan_sha256":_canonical_sha256(plan),"labels":labels}
+                   "plan_sha256":_canonical_sha256(plan),"labels":labels,
+                   "taxonomy_version":TAXONOMY_VERSION,"taxonomy_sha256":TAXONOMY_SHA256}
         with tempfile.TemporaryDirectory() as d:
             root=Path(d)/"trust.json"
             root.write_text(json.dumps({"schema":"cpk5-chronology-validation-trust-v1",
@@ -143,7 +145,8 @@ class PartitionTests(unittest.TestCase):
                      is_comment=True,annotation_status="INDEPENDENT_REVIEWED",gold=gold)
                 for r in plan["validation"] for i in range(1,16)]
         forged={"schema":"cpk5-chronology-validation-reference-v1",
-                "plan_sha256":_canonical_sha256(plan),"labels":labels}
+                "plan_sha256":_canonical_sha256(plan),"labels":labels,
+                   "taxonomy_version":TAXONOMY_VERSION,"taxonomy_sha256":TAXONOMY_SHA256}
         rows=[dict(label,text=text) for label in labels]
         with patch("app.chronology_evaluation.evaluate_annotations") as scorer:
             with self.assertRaises(ValueError):
@@ -178,7 +181,8 @@ class PartitionTests(unittest.TestCase):
         label=dict(id="1",race_id=race,horse_number=1,horse_name="TEST",source="PMU",
                    text_sha256=hashlib.sha256(text.encode()).hexdigest(),is_comment=True,
                    annotation_status="INDEPENDENT_REVIEWED",gold=gold)
-        ref={"schema":"cpk5-chronology-validation-reference-v1","plan_sha256":_canonical_sha256(plan),"labels":[label]}
+        ref={"schema":"cpk5-chronology-validation-reference-v1","plan_sha256":_canonical_sha256(plan),"labels":[label],
+             "taxonomy_version":TAXONOMY_VERSION,"taxonomy_sha256":TAXONOMY_SHA256}
         with tempfile.TemporaryDirectory() as d:
             trust=Path(d)/"trust.json"
             trust.write_text(json.dumps({"schema":"cpk5-chronology-validation-trust-v1",
