@@ -341,3 +341,21 @@ review metadata. Approval remains null; neither two AI reviews nor an
 agreement score can substitute for this gate. Do not use any reserved
 comments to tune V5. Nozay can run private prospective research regardless
 of this separate reader certification; no retrospective changes.
+
+### Three-reviewer AI diagnostic (2027-01-01)
+
+`app.ai_consensus_diagnostic.compare_three_ai` compares three complete
+A/B/C worksheets on the exact same hash-bound roster and taxonomy, with
+declared AI-only provenance. It never calls the extractor or scores V5.
+It separates Quinté+ from ordinary diagnostics, reports pairwise strict
+and semantic agreement and per-signature multiplicity, majority and
+unanimous counts. A majority is not ground truth: no final gold list is
+produced and every row still requires qualified human review. Minority
+events are retained. Different semantic attributes are not merged.
+Any offset disagreement remains visible even when two reviewers share
+a span; offsets are not copied into an automatically chosen span. No
+comment text is emitted by the diagnostic (only offsets and labels);
+its reports are private and must never be published in the repository.
+Review provenance metadata is a declaration, not certification of
+independence or expertise. The trusted reference digest remains null.
+The prospective SHADOW cycle can proceed independently.
