@@ -100,6 +100,7 @@ class DeclaredRace:
     final_attributes: dict
     quinte_status: str = UNKNOWN
     timing: dict | None = None
+    source_hashes: tuple[str, ...] | None = None
 
 
 def declared_from_archives(programme,pre,after,result,*,geometry=None,geometry_registry=None):
@@ -134,7 +135,8 @@ def declared_from_archives(programme,pre,after,result,*,geometry=None,geometry_r
     timing=arrival_timing(programme,pre,after,result)
     return DeclaredRace(hist,context,gain_band(c),max(p.captured_at,p.archived_at),
                         declaration_ref,geometry,attrs,final_attrs,
-                        freeze_quinte_status(programme,p,max(p.archived_at,p.captured_at))["status"],timing)
+                        freeze_quinte_status(programme,p,max(p.archived_at,p.captured_at))["status"],timing,
+                        tuple(s.ref.payload_sha256 for s in (programme,pre,after,result)))
 
 
 def as_reviewed(race):
