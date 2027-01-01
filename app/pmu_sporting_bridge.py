@@ -13,7 +13,7 @@ from pydantic import BaseModel, ConfigDict
 
 from app.pmu_archive_reader import ArchiveSnapshot
 from app.sporting_engine import (
-    Assessment, Evidence, SportingRace, SportingRunner, music_features,
+    Assessment, Evidence, SportingRace, SportingRunner, music_features, music_diagnostic,
     TEMPERATURE,
 )
 from app.sporting_math import Runner, pl_distribution
@@ -232,7 +232,7 @@ def music_baseline(prepared: PreparedRace) -> dict:
         music = p.get("musique")
         m = music_features(music) if isinstance(music, str) else None
         score = .60*m["form"] + 25*m["top5_rate"] + 15*m["reliability"] if m else None
-        rows.append({"number": p["numPmu"], "name": p["nom"], "features": m, "score": score})
+        rows.append({"number": p["numPmu"], "name": p["nom"], "features": m, "score": score, "music_diagnostic": music_diagnostic(music)})
         if score is not None:
             weights.append(Runner(p["numPmu"], score, 0, False, False))
     out = {"model_version": BASELINE_VERSION, "race_id": prepared.race_id,

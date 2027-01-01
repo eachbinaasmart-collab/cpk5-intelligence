@@ -269,3 +269,11 @@ Chaque bilan individuel et global doit reproduire exactement les valeurs
 figées, sinon le contrôle échoue. Le fichier PMU récupéré de nouveau le
 1er janvier a présenté exactement la même empreinte que la première
 capture : les 16 statuts PARTANT ont ainsi pu être vérifiés.
+
+### Blind validation and MUSIC coverage (2027-01-01)
+
+- Freeze the V5 extractor at commit d2ec768196d50aacb7d1e35c9858421a11c39021. No V5 outputs go to reviewers. The development course of 01/01 is excluded.
+- Use `app.blind_annotation.worksheet` with independently verified identities and exact private texts. Each reviewer receives the same source comments separately, plus the worksheet. PENDING / null means unreviewed; REVIEWED / [] means reviewed with no event. Reviewers must annotate exact Unicode offsets and the taxonomy, including polarity, phase, line and verified rival. No inferred speed or time. Keep all files private.
+- `agree` checks both complete corpora and reports exact row agreement and positive agreement F1 per kind (not model performance). A distinct arbitrator resolves every discrepancy with a reason; `arbitrate` creates a candidate reference only. Independent identities and review provenance still require human verification; distinct strings are not proof of independent humans. The trust registry stays blocked until reviewed approval. Then run the existing strict scorer on the frozen V5, never tune and reuse scores. Reserve another entire-race corpus for external confirmation.
+- Run `python -m scripts.music_preflight --date YYYY-MM-DD` before the freeze on an authorized environment. It distinguishes missing, invalid and insufficient attelé histories without imputation, shows per-runner counts, and refuses post-start data. No change to the five-run threshold. Incomplete history keeps the full race abstention.
+- `app.music_history.reconstruct_history` accepts four verified D1 references per historic race, matches exact PMU horse ID and enforces event and availability cutoff. Its findings are explicitly partial evidence, not a replacement music or proof of full coverage. Country-specific official archives must be individually verified and linked by stable IDs before any new adapter; no automatic foreign name matching.

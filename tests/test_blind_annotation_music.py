@@ -1,0 +1,69 @@
+import copy
+import hashlib
+import unittest
+from app.blind_annotation import worksheet,agree,arbitrate
+from app.sporting_engine import music_diagnostic,music_features
+class Tests(unittest.TestCase):
+    def test_music(self):
+        for value,status,count in [(None,"ABSENT",None),(" ","ABSENT",None),({}, "INVALID_FORMAT",None),
+                                   ("1a?","INVALID_FORMAT",None),("1a2m3a","INSUFFICIENT_ATTELE",2),
+                                   ("1a2a3a4a5a","SUFFICIENT",5)]:
+            r=music_diagnostic(value)
+            self.assertEqual((r["status"],r["attele_runs"]),(status,count))
+            self.assertEqual(music_features(value) is not None,status=="SUFFICIENT")
+    def test_blind(self):
+        race="2026-12-31/R1/C6";plan={"schema":"cpk5-chronology-split-v1","training":[{"race_id":"2026-12-19/R1/C8"}],"validation":[{"race_id":race,"expected_comments":1}]}
+        texts={"1":"A bien terminé"}
+        ids=[dict(id="1",race_id=race,horse_number=1,horse_name="TEST",source="PMU",is_comment=True,text_sha256=hashlib.sha256(texts["1"].encode()).hexdigest())]
+        a,b=[worksheet(plan,ids,texts,n) for n in ("A","B")]
+        with self.assertRaises(ValueError):agree(plan,ids,texts,a,b)
+        for r in (a,b):r["labels"][0].update(review_status="REVIEWED",gold=[])
+        self.assertEqual(agree(plan,ids,texts,a,b)["exact_row_agreement"],1)
+        with self.assertRaises(ValueError):agree(plan,ids,texts,a,a)
+        b["labels"][0]["gold"]=[dict(start=0,end=len(texts["1"]),kind="FINISH_BEHAVIOR",value="FINISHED_WELL",polarity="AFFIRMED",phase="FINISH",line=None)]
+        self.assertEqual(agree(plan,ids,texts,a,b)["disagreement_ids"],["1"])
+        resolution={"reviewer_id":"C","labels":[]}
+        with self.assertRaises(ValueError):arbitrate(plan,ids,texts,a,b,resolution)
+        resolution["labels"]=[dict(id="1",review_status="REVIEWED",gold=[],reason="Reviewed")]
+        self.assertEqual(arbitrate(plan,ids,texts,a,b,resolution)["labels"][0]["gold"],[])
+
+    def test_history_cutoff_identity_and_no_retroactive_imputation(self):
+        from datetime import datetime,timedelta,timezone
+        from types import SimpleNamespace as S
+        from unittest.mock import patch
+        from app.music_history import reconstruct_history
+        start=datetime(2027,1,2,14,15,tzinfo=timezone.utc)
+        cutoff=start-timedelta(minutes=20)
+        past=start-timedelta(days=10)
+        target=S(scheduled_start=start,captured_at=cutoff,roster=((1,"stable-1","PARTANT"),(2,"stable-2","PARTANT")))
+        hist=S(race_id="historical",scheduled_start=past,roster=((3,"stable-1","PARTANT"),(1,"unrelated","PARTANT")))
+        def snap(i,when):
+            return S(created_at=when,fetched_at=when,ref=S(payload_sha256=str(i)*64),payload={"ordreArrivee":[[3],[1]],"incidents":[]})
+        snapshots={n:snap(n,past) for n in range(1,5)}
+        reader=S(read=lambda ref:snapshots[ref])
+        with patch("app.music_history.prepare_pre_race",return_value=hist),patch("app.music_history.reconcile_official",return_value={"result_at":past}):
+            res=reconstruct_history(target,[(1,2,3,4),(1,2,3,4)],reader=reader,cutoff=cutoff)
+            self.assertEqual(res["verified_races"],1)
+            self.assertEqual(res["rejected"],1)
+            self.assertEqual([r["verified_starts"] for r in res["runners"]],[1,0])
+            self.assertFalse(res["runners"][0]["complete_history"])
+            snapshots[3]=snap(3,cutoff+timedelta(seconds=1))
+            self.assertEqual(reconstruct_history(target,[(1,2,3,4)],reader=reader,cutoff=cutoff)["verified_races"],0)
+
+    def test_preflight_rejects_post_start_and_classifies_all(self):
+        from datetime import datetime,timedelta,timezone
+        from scripts.music_preflight import inspect_day
+        start=datetime(2027,1,2,14,15,tzinfo=timezone.utc);now=start-timedelta(minutes=30)
+        c={"numOrdre":4,"discipline":"ATTELE","statut":"PROGRAMMEE","heureDepart":int(start.timestamp()*1000),
+           "nombreDeclaresPartants":2,"paris":[{"typePari":"E_QUINTE_PLUS"}]}
+        p={"payload":{"programme":{"reunions":[{"numOfficiel":1,"courses":[c]}]}},
+           "provenance":{"fetched_at":now.isoformat(),"payload_sha256":"a"*64}}
+        horses={"payload":{"participants":[{"numPmu":1,"nom":"A","idCheval":"a","statut":"PARTANT","musique":"1a2a3a4a5a"},
+                    {"numPmu":2,"nom":"B","idCheval":"b","statut":"PARTANT","musique":None}]},
+                "provenance":{"fetched_at":now.isoformat(),"payload_sha256":"b"*64}}
+        kwargs={"programme_reader":lambda _:p,"participants_reader":lambda *_:horses}
+        r=inspect_day("2027-01-02",clock=lambda:now,**kwargs)
+        self.assertEqual(r["counts"],{"SUFFICIENT":1,"ABSENT":1})
+        with self.assertRaises(ValueError):inspect_day("2027-01-02",clock=lambda:start,**kwargs)
+        horses["payload"]["participants"][1]["ordreArrivee"]=1
+        with self.assertRaises(ValueError):inspect_day("2027-01-02",clock=lambda:now,**kwargs)

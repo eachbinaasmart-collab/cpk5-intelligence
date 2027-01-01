@@ -100,17 +100,27 @@ class SportingRace(StrictInput):
         return self
 
 
-def music_features(music: str | None) -> dict | None:
-    """Musique attestée: les courses montées n'entrent pas dans l'échantillon attelé."""
-    if not music:
-        return None
+def music_diagnostic(music: object) -> dict:
+    """Explain abstention without changing the threshold or inferring results."""
+    if music is None or (isinstance(music, str) and not music.strip()):
+        return {"status": "ABSENT", "attele_runs": None, "required": MIN_RUNS}
+    if not isinstance(music, str):
+        return {"status": "INVALID_FORMAT", "attele_runs": None, "required": MIN_RUNS}
     compact = re.sub(r"\s+", "", music)
     tokens = TOKEN.findall(compact)
     if "".join(tokens).lower() != compact.lower():
-        return None
+        return {"status": "INVALID_FORMAT", "attele_runs": None, "required": MIN_RUNS}
     runs = [t[:-1].upper() for t in tokens if t[-1].lower() == "a"]
-    if len(runs) < MIN_RUNS:
+    return {"status": "SUFFICIENT" if len(runs) >= MIN_RUNS else "INSUFFICIENT_ATTELE",
+            "attele_runs": len(runs), "required": MIN_RUNS}
+
+
+def music_features(music: str | None) -> dict | None:
+    """Musique attestée: les courses montées n'entrent pas dans l'échantillon attelé."""
+    if music_diagnostic(music)["status"] != "SUFFICIENT":
         return None
+    tokens = TOKEN.findall(re.sub(r"\s+", "", music))
+    runs = [t[:-1].upper() for t in tokens if t[-1].lower() == "a"]
     def points(t):
         return RANK_POINTS.get(int(t), 0) if t.isdigit() else 0
     recent = runs[:5]
