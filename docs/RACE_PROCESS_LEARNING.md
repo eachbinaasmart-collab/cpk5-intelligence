@@ -90,3 +90,18 @@ La recherche de la géométrie SETF reste ouverte : le règlement 2023 confirme
 l'attribution par gains au premier rang, mais ne prouve pas une largeur
 universelle ; le programme officiel du 1er janvier 2027 n'a pas pu être
 consulté par la recherche du 31 décembre. Aucun enregistrement actif ajouté.
+
+## V3 — commentaires PMU (01/01/2027)
+Le format PMU signalé pour le Prix Oscar Collard du 19/12 contient un objet
+`commentaireApresCourse: {"texte": "...", "source": "DATAHIPPIQUE"}`.
+Le format chaîne demeure accepté. V3 conserve le texte non vide tel quel
+(`official_comment_raw`) et la source explicitement fournie
+(`official_comment_source`), sans attribuer de source au format chaîne.
+Les champs malformés restent inconnus. La mention
+`QUALITATIVE_UNINTERPRETED` distingue le commentaire des mesures
+chronométriques ou des positions officielles. Aucun fait sportif, cause,
+rythme ou accélération n'en est inféré. Le test emploie la structure réelle
+signalée avec un texte synthétique, pas une citation inventée de la course.
+Les règlements V1/V2 sont reproduits selon leur schéma d'origine, sans
+réécriture des archives ; les résidus sportifs V2/V3 sont comparables car
+le changement ne touche pas les probabilités et caractéristiques.

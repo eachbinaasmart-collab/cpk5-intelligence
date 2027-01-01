@@ -24,7 +24,11 @@ class RaceLearningTests(unittest.TestCase):
             raw["provenance"]["payload_sha256"]=sha_json(raw["payload"])
         for p in after["payload"]["participants"]:
             if p["numPmu"] == 1:
-                p["commentaireApresCourse"] = "Commentaire synthétique de test"
+                p["commentaireApresCourse"] = {"texte":"Commentaire synthétique de test", "source":"DATAHIPPIQUE"}
+            elif p["numPmu"] == 2:
+                p["commentaireApresCourse"] = "Commentaire ancien format"
+            elif p["numPmu"] == 3:
+                p["commentaireApresCourse"] = {"texte":42,"source":[]}
         after["provenance"]["payload_sha256"] = sha_json(after["payload"])
         db=MemoryD1(pre["snapshots"]+[after,result])
         frozen=START-timedelta(minutes=10)
@@ -41,7 +45,15 @@ class RaceLearningTests(unittest.TestCase):
             s["archive_refs"]=db.refs[2:]
             review=s["race_review"]
             self.assertEqual(review["observations"]["1"]["official_comment_raw"],"Commentaire synthétique de test")
+            self.assertEqual(review["observations"]["1"]["official_comment_source"],"DATAHIPPIQUE")
+            self.assertEqual(review["observations"]["1"]["comment_evidence_kind"],"QUALITATIVE_UNINTERPRETED")
+            self.assertEqual(review["observations"]["2"]["official_comment_raw"],"Commentaire ancien format")
+            self.assertIsNone(review["observations"]["2"]["official_comment_source"])
+            self.assertIsNone(review["observations"]["3"]["official_comment_raw"])
+            self.assertIsNone(review["observations"]["3"]["official_comment_source"])
             self.assertIsNone(review["observations"]["1"]["final_acceleration"])
+            self.assertIsNone(review["observations"]["1"]["pace"])
+            self.assertIsNone(review["observations"]["1"]["elapsed_ms"])
             self.assertTrue(all(e["cause"] is None for e in review["errors"]))
             self.assertFalse(any(e["module"]=="UNIFORM" for e in review["errors"]))
             db.commitment=dict(race_date=f["race_date"],meeting=1,race=1,forecast_sha256=digest,
@@ -56,6 +68,9 @@ class RaceLearningTests(unittest.TestCase):
             altered=copy.deepcopy(s)
             altered["race_review"]["observations"]["1"]["final_acceleration"]="INVENTED"
             with self.assertRaises(ValueError):verify(altered,"bad.json")
+            altered=copy.deepcopy(s)
+            altered["race_review"]["observations"]["1"]["official_comment_source"]="INVENTED"
+            with self.assertRaises(ValueError):verify(altered,"bad-source.json")
 
     def test_feature_residuals_with_controls_and_cutoff(self):
         context={"discipline":"ATTELE","start":"AUTOSTART","grade":"A","gain_band":[35000,245000]}
@@ -109,6 +124,33 @@ class RaceLearningTests(unittest.TestCase):
                     clock=lambda:START+timedelta(minutes=20))
             self.assertEqual(s["race_review"]["version"],LEGACY_VERSION)
             self.assertNotIn("proximity_profile",s["race_review"])
+    def test_comment_normalization_fails_closed(self):
+        from app.race_learning import normalize_pmu_comment
+        for value in (None, 42, [], {"texte":[],"source":42}, " "):
+            self.assertEqual(normalize_pmu_comment(value),(None,None))
+        self.assertEqual(normalize_pmu_comment({"texte":"  texte  ","source":"DATAHIPPIQUE"}),
+                         ("  texte  ","DATAHIPPIQUE"))
+        self.assertEqual(normalize_pmu_comment({"texte":"texte"}),("texte",None))
+
+    def test_v2_object_comment_not_retroactively_inserted(self):
+        from app.race_learning import freeze_reasoning, FEATURE_VERSION
+        from scripts.live_pilot import prepare_capture
+        pre,after,result=quint_capture()
+        after["payload"]["participants"][0]["commentaireApresCourse"]={"texte":"test","source":"DATAHIPPIQUE"}
+        after["provenance"]["payload_sha256"]=sha_json(after["payload"])
+        frozen=START-timedelta(minutes=10)
+        f=freeze_shadow(pre,1,1,clock=lambda:frozen)
+        prepared,programme,_=prepare_capture(pre,1,1,frozen,shadow=True)
+        f["race_reasoning"]=freeze_reasoning(prepared,programme,f["modules"],version=FEATURE_VERSION)
+        with tempfile.TemporaryDirectory() as root:
+            path=Path(root)/"f.json"; digest=write_once(path,f)
+            s=settle(path,digest,participants_reader=lambda *_:after,result_reader=lambda *_:result,
+                    clock=lambda:START+timedelta(minutes=20))
+            obs=s["race_review"]["observations"]["1"]
+            self.assertIsNone(obs["official_comment_raw"])
+            self.assertNotIn("official_comment_source",obs)
+            self.assertIn("proximity_profile",s["race_review"])
+
     def test_candidate_never_auto_promotes(self):
         a={"common_brier":.2,"common_mean_hits":2,"common_5_of_5":1,"coverage":1}
         b=dict(a,common_brier=.19,common_mean_hits=2.1)

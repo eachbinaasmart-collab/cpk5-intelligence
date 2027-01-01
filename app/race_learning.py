@@ -9,7 +9,9 @@ from app.sporting_effects import gain_band
 from app.shadow_calibration import vector, MIN_VALIDATION
 
 LEGACY_VERSION = "cpk5-race-process-v1"
-VERSION = "cpk5-race-process-v2"
+FEATURE_VERSION = "cpk5-race-process-v2"
+VERSION = "cpk5-race-process-v3"
+SUPPORTED_VERSIONS = (LEGACY_VERSION, FEATURE_VERSION, VERSION)
 PHASES = ("departure", "peloton_position", "pace", "incidents", "final_acceleration")
 CAUSES = ("aptitude", "class", "pace", "resistance", "incident", "arrival_proximity")
 # A deliberate research threshold, not a statistical finding.
@@ -49,10 +51,10 @@ def freeze_reasoning(prepared, programme, modules, *, version=VERSION):
                 "reason": reasons.get(name, "UNSPECIFIED_RESEARCH_MODULE") if scores else
                           module.get("reason", "ABSTENTION"),
             }
-    if version not in (LEGACY_VERSION,VERSION):
+    if version not in SUPPORTED_VERSIONS:
         raise ValueError("Version de mémoire inconnue.")
     features={}
-    if version==VERSION:
+    if version in (FEATURE_VERSION,VERSION):
         raw={p["numPmu"]:p for p in prepared.raw_starters}
         attrs={n:runner_context(raw[n],start=context["start"]) for n in nums}
         slots=[a["position"] for a in attrs.values()]
@@ -68,10 +70,21 @@ def freeze_reasoning(prepared, programme, modules, *, version=VERSION):
             "runners": runners, "public_selection": None}
 
 
+def normalize_pmu_comment(value):
+    """Retain verbatim non-empty text and explicit source; never infer source.
+    PMU transports both strings and objects with texte/source.
+    """
+    def nonempty(v):
+        return v if isinstance(v,str) and v.strip() else None
+    if isinstance(value,dict):
+        return nonempty(value.get("texte")),nonempty(value.get("source"))
+    return nonempty(value),None
+
+
 def postrace_review(forecast, official, after, result):
     """Use reconciled final facts; no inference of pace or acceleration from finish."""
     plan = forecast["race_reasoning"]
-    if plan["version"] not in (LEGACY_VERSION,VERSION):
+    if plan["version"] not in SUPPORTED_VERSIONS:
         raise ValueError("Version de mémoire inconnue.")
     _, raw = _roster(after.payload)
     groups = result.payload["ordreArrivee"]
@@ -103,9 +116,17 @@ def postrace_review(forecast, official, after, result):
     observations, errors = {}, []
     for num, assessments in plan["runners"].items():
         n = int(num)
-        comment = raw[n].get("commentaireApresCourse")
-        comment = comment if isinstance(comment, str) and comment.strip() else None
+        comment_value = raw[n].get("commentaireApresCourse")
+        extra_comment={}
+        if plan["version"]==VERSION:
+            comment,source=normalize_pmu_comment(comment_value)
+            extra_comment={"official_comment_source":source,
+                           "comment_evidence_kind":"QUALITATIVE_UNINTERPRETED" if comment else None}
+        else:
+            # Reproduce the original V1/V2 settlement byte-for-byte.
+            comment=comment_value if isinstance(comment_value,str) and comment_value.strip() else None
         observations[num] = {
+            **extra_comment,
             "finish_rank": positions.get(n), "tie_group_size": finish_group.get(n),
             "elapsed_ms": times.get(n), "incident": incidents.get(n),
             "late_nonstarter": n in late,
@@ -141,7 +162,7 @@ def postrace_review(forecast, official, after, result):
                 "observed_incident": incidents.get(n), "elapsed_ms": times.get(n),
                 "gap_6_5_ms": gap})
     extra={}
-    if plan["version"]==VERSION:
+    if plan["version"] in (FEATURE_VERSION,VERSION):
         # Reject ambiguous seven-runner samples even when the tied times agree.
         boundaries=set(); count=0
         for group in groups:
@@ -176,7 +197,8 @@ def repeated_errors(verified_rows, *, cutoff):
         if row.get("d1_verified") is not True or row["available"]>=cutoff:
             continue
         review=row["s"].get("race_review"); plan=f.get("race_reasoning")
-        if (not review or not plan or review["version"]!=VERSION or plan["version"]!=VERSION
+        if (not review or not plan or review["version"] not in (FEATURE_VERSION,VERSION)
+                or plan["version"]!=review["version"]
                 or review["roster_modified"] or not review["top5_unique"]):
             continue
         ctx=review["context"]
