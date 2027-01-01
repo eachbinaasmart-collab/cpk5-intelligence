@@ -67,3 +67,67 @@ class Tests(unittest.TestCase):
         with self.assertRaises(ValueError):inspect_day("2027-01-02",clock=lambda:start,**kwargs)
         horses["payload"]["participants"][1]["ordreArrivee"]=1
         with self.assertRaises(ValueError):inspect_day("2027-01-02",clock=lambda:now,**kwargs)
+
+    def test_impossible_gold_rejected_before_agreement_and_arbitration(self):
+        from unittest.mock import patch
+        race="2026-12-31/R1/C6";other="2026-12-12/R1/C8"
+        plan={"schema":"cpk5-chronology-split-v1","training":[{"race_id":"2026-12-19/R1/C8"}],
+              "validation":[{"race_id":race,"expected_comments":2},{"race_id":other,"expected_comments":1}]}
+        texts={"1":"A suivi RIVAL","2":"A bien terminé","3":"A bien terminé"}
+        ids=[dict(id=key,race_id=rid,horse_number=n,horse_name=name,source="PMU",is_comment=True,
+                  text_sha256=hashlib.sha256(texts[key].encode()).hexdigest())
+             for key,rid,n,name in (("1",race,1,"SUJET"),("2",race,2,"RIVAL"),("3",other,1,"AUTRE"))]
+        a,b=[worksheet(plan,ids,texts,n) for n in ("A","B")]
+        for review in (a,b):
+            for row in review["labels"]:row.update(review_status="REVIEWED",gold=[])
+        good=dict(start=0,end=len(texts["1"]),kind="POSITION_CHANGE",value="FOLLOWED_RIVAL",
+                  polarity="AFFIRMED",phase=None,line=None,rival_name="RIVAL")
+        a["labels"][0]["gold"]=[good]
+        b["labels"][0]["gold"]=[good]
+        with patch("app.chronology_evaluation.extract_chronology",side_effect=AssertionError("Blind review must not predict")):
+            self.assertEqual(agree(plan,ids,texts,a,b)["exact_row_agreement"],3)
+            # Even two identical forged labels must fail before any agreement.
+            for k,v in (("kind","INVENTED"),("value","FINISHED_WELL"),("phase","INVENTED"),
+                        ("polarity","MAYBE"),("line",True),("line",9),("rival_name","GHOST"),
+                        ("rival_name","AUTRE"),("rival_name","SUJET"),("rival_name","rival")):
+                forged=dict(good,**{k:v})
+                left,right=copy.deepcopy(a),copy.deepcopy(b)
+                for r in (left,right):r["labels"][0]["gold"]=[forged]
+                with self.subTest(k=k,v=v),self.assertRaises(ValueError):agree(plan,ids,texts,left,right)
+                # Valid differing reviews cannot launder invalid labels via arbitration.
+                right=copy.deepcopy(b);right["labels"][0]["gold"]=[]
+                resolution={"reviewer_id":"C","labels":[dict(id="1",review_status="REVIEWED",gold=[forged],reason="review")]}
+                with self.subTest(arbitration=k,v=v),self.assertRaises(ValueError):arbitrate(plan,ids,texts,a,right,resolution)
+            # A valid semantic label can have a polarity not covered by grammar.
+            for r in (a,b):r["labels"][0]["gold"]=[dict(good,polarity="NEGATED")]
+            self.assertEqual(agree(plan,ids,texts,a,b)["exact_row_agreement"],3)
+
+    def test_missing_d1_snapshot_isolated_with_sanitized_rejection(self):
+        from datetime import datetime,timedelta,timezone
+        from types import SimpleNamespace as S
+        from unittest.mock import patch
+        from app.music_history import reconstruct_history
+        from app.pmu_archive import PMUArchiveError
+        from app.pmu_archive_reader import SnapshotRef
+        start=datetime(2027,1,2,14,15,tzinfo=timezone.utc);cutoff=start-timedelta(minutes=20)
+        past=start-timedelta(days=10)
+        target=S(scheduled_start=start,captured_at=cutoff,roster=((1,"stable-1","PARTANT"),))
+        def refs(day):
+            return tuple(SnapshotRef(f"PRIVATE-{day}-{i}",day,kind,None if i==0 else 1,None if i==0 else 2,
+                                     past.isoformat(),"a"*64)
+                         for i,kind in enumerate(("programme","participants","participants","result")))
+        first,second=refs("2026-12-22"),refs("2026-12-23")
+        def read(ref):
+            if ref==first[2]:raise PMUArchiveError("Private diagnostic not publishable")
+            return S(created_at=past,fetched_at=past,ref=ref,payload={"ordreArrivee":[[3]],"incidents":[]})
+        hist=S(race_id="2026-12-23/R1/C2",scheduled_start=past,roster=((3,"stable-1","PARTANT"),))
+        with patch("app.music_history.prepare_pre_race",return_value=hist),patch("app.music_history.reconcile_official",return_value={"result_at":past}):
+            res=reconstruct_history(target,[first,second],reader=S(read=read),cutoff=cutoff)
+            self.assertEqual((res["attempted"],res["rejected"],res["verified_races"]),(2,1,1))
+            self.assertEqual(res["rejections"],[{"attempt":1,"race_id":"2026-12-22/R1/C2","stage":"POST_PARTICIPANTS","reason":"D1_ARCHIVE_UNAVAILABLE"}])
+            self.assertEqual(res["runners"][0]["verified_starts"],1)
+            self.assertFalse(res["complete_history"])
+            self.assertNotIn("PRIVATE-",str(res));self.assertNotIn("Private diagnostic",str(res))
+            limited=reconstruct_history(target,[first,second],reader=S(read=read),cutoff=cutoff,max_races=1)
+            self.assertTrue(limited["budget_truncated"])
+            self.assertEqual(limited["verified_races"],0)

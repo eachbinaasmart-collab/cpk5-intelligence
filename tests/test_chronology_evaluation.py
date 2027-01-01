@@ -163,3 +163,27 @@ class PartitionTests(unittest.TestCase):
         altered=dict(row,gold=[dict(gold,rival_name="GAMMA")])
         r=evaluate_annotations([altered,peer])
         self.assertEqual((r["strict_tp"],r["strict_fp"],r["strict_fn"]),(0,1,1))
+
+    def test_approved_digest_cannot_bypass_label_schema(self):
+        import hashlib,json,tempfile
+        from pathlib import Path
+        from unittest.mock import patch
+        from app.chronology_evaluation import evaluate_partition,_canonical_sha256
+        race="2026-12-31/R1/C6"
+        plan={"schema":"cpk5-chronology-split-v1","training":[{"race_id":"2026-12-19/R1/C8"}],
+              "validation":[{"race_id":race,"expected_comments":1}]}
+        text="A bien terminé"
+        gold=[dict(start=0,end=len(text),kind="FINISH_BEHAVIOR",value="FINISHED_WELL",
+                   polarity="AFFIRMED",phase="IMAGINARY",line=None)]
+        label=dict(id="1",race_id=race,horse_number=1,horse_name="TEST",source="PMU",
+                   text_sha256=hashlib.sha256(text.encode()).hexdigest(),is_comment=True,
+                   annotation_status="INDEPENDENT_REVIEWED",gold=gold)
+        ref={"schema":"cpk5-chronology-validation-reference-v1","plan_sha256":_canonical_sha256(plan),"labels":[label]}
+        with tempfile.TemporaryDirectory() as d:
+            trust=Path(d)/"trust.json"
+            trust.write_text(json.dumps({"schema":"cpk5-chronology-validation-trust-v1",
+                "plan_sha256":_canonical_sha256(plan),"approved_reference_sha256":_canonical_sha256(ref)}))
+            with patch("app.chronology_evaluation._TRUST_FILE",trust),patch("app.chronology_evaluation.evaluate_annotations") as scorer:
+                with self.assertRaises(ValueError):
+                    evaluate_partition(plan,[dict(label,text=text)],split="validation",reference_manifest=ref)
+                scorer.assert_not_called()

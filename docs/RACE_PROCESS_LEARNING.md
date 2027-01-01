@@ -277,3 +277,19 @@ capture : les 16 statuts PARTANT ont ainsi pu être vérifiés.
 - `agree` checks both complete corpora and reports exact row agreement and positive agreement F1 per kind (not model performance). A distinct arbitrator resolves every discrepancy with a reason; `arbitrate` creates a candidate reference only. Independent identities and review provenance still require human verification; distinct strings are not proof of independent humans. The trust registry stays blocked until reviewed approval. Then run the existing strict scorer on the frozen V5, never tune and reuse scores. Reserve another entire-race corpus for external confirmation.
 - Run `python -m scripts.music_preflight --date YYYY-MM-DD` before the freeze on an authorized environment. It distinguishes missing, invalid and insufficient attelé histories without imputation, shows per-runner counts, and refuses post-start data. No change to the five-run threshold. Incomplete history keeps the full race abstention.
 - `app.music_history.reconstruct_history` accepts four verified D1 references per historic race, matches exact PMU horse ID and enforces event and availability cutoff. Its findings are explicitly partial evidence, not a replacement music or proof of full coverage. Country-specific official archives must be individually verified and linked by stable IDs before any new adapter; no automatic foreign name matching.
+
+### Rejection controls (2027-01-01, follow-up audit)
+
+Blind agreement, arbitration and approved-reference evaluation reject invalid
+kind/value pairs, polarity, phase, line and non-canonical, ambiguous, self or
+out-of-race rival identities before computing any validation metric. This
+validates the annotation schema, not the truth of a plausible label. It never
+invokes the extractor during blind review, and a valid semantic polarity can
+remain a false negative even if no current grammar rule produces it.
+The V5 extractor and the unapproved validation trust registry are unchanged.
+
+History reconstruction isolates each `PMUArchiveError` in its own candidate
+race. Its partial report includes a bounded rejection journal (attempt, race
+identity when verified from references, failed stage, safe reason code), never
+the exception text or archive IDs. Later races are still processed; budget
+truncation and incomplete coverage are explicit, with no music substitution.

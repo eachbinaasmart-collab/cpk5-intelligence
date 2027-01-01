@@ -4,6 +4,7 @@ Input is an independently labelled corpus when available. Do not infer labels
 from the extractor. Do not include raw text in the aggregate report.
 """
 from app.qualitative_chronology import extract_chronology, VERSION
+from app.annotation_schema import validate_gold_event
 from collections import Counter
 import hashlib
 import json
@@ -189,6 +190,11 @@ def _verify_validation_reference(plan, rows, reference):
         verified.append({**expected[key],"text":text})
     if received!=set(expected):
         raise ValueError("Ensemble de chevaux incomplet.")
+    for row in verified:
+        roster=[r["horse_name"] for r in verified if r["race_id"]==row["race_id"]]
+        for event in row["gold"]:
+            validate_gold_event(event,horse_name=row["horse_name"],roster_names=roster)
+            _signature(event,row["text"])
     return verified,digest
 
 

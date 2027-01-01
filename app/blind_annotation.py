@@ -1,6 +1,7 @@
 """Independent double annotation, no invocation of the chronology extractor."""
 from collections import Counter
 from app.chronology_evaluation import _canonical_sha256, _signature, validate_race_partitions
+from app.annotation_schema import validate_gold_event
 import hashlib
 
 IDENTITY=("id","race_id","horse_number","horse_name","source","text_sha256","is_comment")
@@ -32,6 +33,19 @@ def worksheet(plan, identities, texts, reviewer_id):
             "corpus_sha256":_canonical_sha256(list(rows.values())),"reviewer_id":reviewer_id,
             "labels":[{**r,"review_status":"PENDING","gold":None} for r in rows.values()]}
 
+def _checked_gold(gold, key, rows, texts):
+    row=rows[key]
+    roster=[r["horse_name"] for r in rows.values() if r["race_id"]==row["race_id"]]
+    signatures=[]
+    for event in gold:
+        validate_gold_event(event,horse_name=row["horse_name"],roster_names=roster)
+        try:
+            signatures.append(_signature(event,texts[key]))
+        except (KeyError,TypeError) as exc:
+            raise ValueError("Preuve annotée incomplète.") from exc
+    if len(set(signatures))!=len(signatures):raise ValueError("Événement dupliqué")
+    return signatures
+
 def _checked_review(review, rows, texts):
     if (review.get("schema")!="cpk5-blind-annotation-v1" or review.get("model_commit")!=FROZEN_MODEL
             or review.get("corpus_sha256")!=_canonical_sha256(list(rows.values()))
@@ -43,8 +57,7 @@ def _checked_review(review, rows, texts):
         if (key in checked or key not in rows or any(r.get(k)!=v for k,v in rows[key].items())
                 or r.get("review_status")!="REVIEWED" or not isinstance(r.get("gold"),list)):
             raise ValueError("Annotation incomplète ou divergente")
-        signatures=[_signature(e,texts[key]) for e in r["gold"]]
-        if len(set(signatures))!=len(signatures):raise ValueError("Événement dupliqué")
+        signatures=_checked_gold(r["gold"],key,rows,texts)
         checked[key]=(set(signatures),r["gold"])
     if set(checked)!=set(rows):raise ValueError("Revue incomplète")
     return checked
@@ -79,8 +92,7 @@ def arbitrate(plan,identities,texts,first,second,resolution):
         if (key not in disputed or key in decisions or r.get("review_status")!="REVIEWED"
                 or not isinstance(r.get("gold"),list) or not isinstance(r.get("reason"),str) or not r["reason"].strip()):
             raise ValueError("Arbitrage incomplet")
-        sig=[_signature(e,texts[key]) for e in r["gold"]]
-        if len(set(sig))!=len(sig):raise ValueError("Événement dupliqué")
+        _checked_gold(r["gold"],key,rows,texts)
         decisions[key]=r["gold"]
     if set(decisions)!=disputed:raise ValueError("Tous les désaccords doivent être arbitrés")
     return {"schema":"cpk5-chronology-validation-reference-v1","plan_sha256":_canonical_sha256(plan),
