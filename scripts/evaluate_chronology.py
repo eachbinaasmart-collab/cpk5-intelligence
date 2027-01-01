@@ -17,18 +17,22 @@ def main():
     p.add_argument("--version",choices=(LEGACY_VERSION,V2_VERSION,VERSION),default=VERSION)
     p.add_argument("--split-plan",type=Path)
     p.add_argument("--partition",choices=("training","validation"))
+    p.add_argument("--reference-manifest",type=Path,help="Private independently approved reference; digest must match the repository trust registry.")
     args=p.parse_args()
     if bool(args.split_plan)!=bool(args.partition):
         p.error("Le plan et la population doivent être fournis ensemble.")
+    if bool(args.reference_manifest)!=(args.partition=="validation"):
+        p.error("Une référence indépendante est obligatoire et réservée à la validation.")
     manifest=json.loads(args.manifest.read_text())
     texts=json.loads(args.texts.read_text())
     rows=bind_manifest(manifest,texts)
     if args.partition:
         plan=json.loads(args.split_plan.read_text())
-        result=evaluate_partition(plan,rows,split=args.partition,version=args.version)
+        reference=json.loads(args.reference_manifest.read_text()) if args.reference_manifest else None
+        result=evaluate_partition(plan,rows,split=args.partition,version=args.version,reference_manifest=reference)
     else:
-        result=evaluate_annotations(rows,version=args.version)
-    print(json.dumps({"annotation_status":manifest.get("status","UNSPECIFIED"),**result},sort_keys=True))
+        result={"validation_status":"PROVISIONAL_UNVERIFIED",**evaluate_annotations(rows,version=args.version)}
+    print(json.dumps({"declared_annotation_status":manifest.get("status","UNSPECIFIED"),**result},sort_keys=True))
 
 if __name__=="__main__":
     main()

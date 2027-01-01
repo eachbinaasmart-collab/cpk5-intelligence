@@ -191,3 +191,30 @@ des textes de développement et les références aux annotations, aucun
 commentaire intégral. Les métriques R1C7 restent celles d'une annotation
 provisoire, non indépendante. Les futurs résultats de validation
 ne doivent pas être utilisés pour retoucher les règles de la même version.
+
+### Verrou d'intégrité de la validation qualitative
+
+Le statut `INDEPENDENT_REVIEWED` et le nombre de commentaires ne
+suffisent plus. Le plan doit correspondre à l'empreinte enregistrée dans
+`data/research/chronology_validation_trust_v1.json`, qui ne reçoit
+aucune approbation via les arguments CLI ou les fichiers des annotateurs.
+La référence privée, de schéma
+`cpk5-chronology-validation-reference-v1`, contient `plan_sha256` et
+`labels` (une ligne par identité réelle course + numéro officiel du cheval).
+Chaque label fixe aussi l'identifiant unique, le nom exact, la source,
+l'empreinte SHA-256 du texte UTF-8 exact, `is_comment`, le statut de revue
+et toutes les annotations `gold`. L'empreinte du JSON canonique entier
+doit être approuvée par une modification revue du registre de confiance
+après capture PMU indépendante et contrôle des annotations.
+Le texte brut demeure privé. Le comparateur refuse les chevaux absents,
+substitués, dupliqués, les sources, textes et labels modifiés, le mélange de
+courses et tout manifeste auto-approuvé. Il n'exécute pas le score en cas
+de divergence. Le registre est actuellement sans empreinte approuvée :
+aucune validation indépendante ne peut donc être produite. Ce statut
+n'est ni une mesure de qualité ni une preuve de disponibilité D1.
+Pour une validation future, utiliser le CLI avec `--split-plan`,
+`--partition validation` et `--reference-manifest` pointant vers la
+référence privée approuvée ; sans partition, la métrique est explicitement
+provisoire. Une empreinte ne prouve pas à elle seule l'origine PMU ni
+l'indépendance humaine : ces contrôles incombent à la revue de la
+référence avant l'approbation du registre.

@@ -5,6 +5,9 @@ from the extractor. Do not include raw text in the aggregate report.
 """
 from app.qualitative_chronology import extract_chronology, VERSION
 from collections import Counter
+import hashlib
+import json
+from pathlib import Path
 
 FIELDS=("kind","value","polarity","phase","line")
 
@@ -104,10 +107,91 @@ def validate_race_partitions(plan):
     return seen
 
 
-def evaluate_partition(plan, annotated_rows, *, split, version=VERSION):
-    """All rows must belong to one predeclared partition, not a mixture.
-    Validation requires independent explicit annotation and complete
-    reserved race coverage, with no unannotated rows represented as negatives.
+# Trust roots are part of the reviewed code checkout, not CLI inputs. Only
+# approve a reference after independent PMU capture and annotation review.
+_TRUST_FILE = Path(__file__).resolve().parents[1] / "data/research/chronology_validation_trust_v1.json"
+_REFERENCE_FIELDS = ("id","race_id","horse_number","horse_name","source",
+                     "text_sha256","is_comment","annotation_status","gold")
+
+
+def _canonical_sha256(value):
+    return hashlib.sha256(json.dumps(value,sort_keys=True,separators=(",",":"),
+                                     ensure_ascii=False,allow_nan=False).encode("utf-8")).hexdigest()
+
+
+def _trusted_reference_digest(plan):
+    trust=json.loads(_TRUST_FILE.read_text(encoding="utf-8"))
+    if trust.get("schema")!="cpk5-chronology-validation-trust-v1":
+        raise ValueError("Registre de confiance inconnu.")
+    if trust.get("plan_sha256")!=_canonical_sha256(plan):
+        raise ValueError("Plan de validation non approuvé.")
+    digest=trust.get("approved_reference_sha256")
+    if not isinstance(digest,str) or len(digest)!=64 or any(c not in "0123456789abcdef" for c in digest):
+        raise ValueError("Référence indépendante non approuvée : validation bloquée.")
+    return digest
+
+
+def _reference_identity(row):
+    import re
+    try:
+        pinned={k:row[k] for k in _REFERENCE_FIELDS}
+    except KeyError as exc:
+        raise ValueError("Identité ou annotation de référence incomplète.") from exc
+    if (not isinstance(pinned["id"],str) or not pinned["id"].strip()
+            or type(pinned["horse_number"]) is not int or pinned["horse_number"]<=0
+            or not isinstance(pinned["horse_name"],str) or not pinned["horse_name"].strip()
+            or not isinstance(pinned["source"],str) or not pinned["source"].strip()
+            or not isinstance(pinned["text_sha256"],str)
+            or not re.fullmatch(r"[0-9a-f]{64}",pinned["text_sha256"])
+            or type(pinned["is_comment"]) is not bool
+            or pinned["annotation_status"]!="INDEPENDENT_REVIEWED"
+            or not isinstance(pinned["gold"],list)):
+        raise ValueError("Identité ou annotation de référence invalide.")
+    return (pinned["race_id"],pinned["horse_number"]),pinned
+
+
+def _verify_validation_reference(plan, rows, reference):
+    digest=_trusted_reference_digest(plan)
+    if (not isinstance(reference,dict)
+            or reference.get("schema")!="cpk5-chronology-validation-reference-v1"
+            or reference.get("plan_sha256")!=_canonical_sha256(plan)
+            or _canonical_sha256(reference)!=digest):
+        raise ValueError("Manifeste indépendant absent ou empreinte non approuvée.")
+    reserved={r["race_id"]:r for r in plan["validation"]}
+    labels=reference.get("labels")
+    if not isinstance(labels,list):
+        raise ValueError("Manifeste indépendant incomplet.")
+    expected={};ids=set()
+    for line in labels:
+        key,pinned=_reference_identity(line)
+        if key in expected or pinned["id"] in ids or key[0] not in reserved:
+            raise ValueError("Doublon ou cheval hors corpus dans la référence.")
+        expected[key]=pinned;ids.add(pinned["id"])
+    for race,spec in reserved.items():
+        if type(spec.get("expected_comments")) is not int or sum(k[0]==race for k in expected)!=spec["expected_comments"]:
+            raise ValueError("Référence de course incomplète.")
+    received=set();verified=[]
+    for row in rows:
+        key,pinned=_reference_identity(row)
+        if key in received or key not in expected or _canonical_sha256(pinned)!=_canonical_sha256(expected[key]):
+            raise ValueError("Cheval, source ou annotation divergente de la référence.")
+        text=row.get("text")
+        if not isinstance(text,str) or hashlib.sha256(text.encode("utf-8")).hexdigest()!=expected[key]["text_sha256"]:
+            raise ValueError("Commentaire PMU divergent de la référence.")
+        received.add(key)
+        # Only the trusted metadata/labels and verified text reach the scorer.
+        verified.append({**expected[key],"text":text})
+    if received!=set(expected):
+        raise ValueError("Ensemble de chevaux incomplet.")
+    return verified,digest
+
+
+def evaluate_partition(plan, annotated_rows, *, split, version=VERSION, reference_manifest=None):
+    """Score development or a complete, independently frozen PMU reference.
+
+    A declared review status alone never authorizes validation. The trust
+    root is checked before any metrics; caller-supplied plans or manifests
+    cannot create their own approval.
     """
     allowed=validate_race_partitions(plan)
     if split not in ("training","validation"):
@@ -115,15 +199,13 @@ def evaluate_partition(plan, annotated_rows, *, split, version=VERSION):
     rows=list(annotated_rows)
     if not rows or any(allowed.get(r.get("race_id"))!=split for r in rows):
         raise ValueError("Mélange de corpus ou course non réservée.")
+    status={"validation_status":"DEVELOPMENT_ONLY"}
     if split=="validation":
-        reserved={r["race_id"]:r for r in plan["validation"]}
-        if any(r.get("annotation_status")!="INDEPENDENT_REVIEWED" for r in rows):
-            raise ValueError("Validation indépendante non attestée.")
-        for race,spec in reserved.items():
-            cohort=[r for r in rows if r["race_id"]==race]
-            if type(spec.get("expected_comments")) is not int or len(cohort)!=spec["expected_comments"]:
-                raise ValueError("Validation de course incomplète.")
-    # Unique event IDs across courses, even if each uses horse number 1.
+        rows,digest=_verify_validation_reference(plan,rows,reference_manifest)
+        status={"validation_status":"APPROVED_REFERENCE_MATCHED",
+                "validation_reference_sha256":digest}
+    elif reference_manifest is not None:
+        raise ValueError("Référence indépendante réservée à la validation.")
     bound=[{**r,"id":r["race_id"]+"|"+str(r["id"])} for r in rows]
-    return {"partition":split,"race_count":len({r["race_id"] for r in rows}),
+    return {"partition":split,"race_count":len({r["race_id"] for r in rows}),**status,
             **evaluate_annotations(bound,version=version)}

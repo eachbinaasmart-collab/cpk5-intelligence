@@ -59,5 +59,93 @@ class PartitionTests(unittest.TestCase):
         with self.assertRaises(ValueError):evaluate_partition(plan,[val],split="validation")
         val["annotation_status"]="INDEPENDENT_REVIEWED"
         with self.assertRaises(ValueError):evaluate_partition(plan,[val],split="validation")
-        result=evaluate_partition(plan,[val,dict(val,id="2")],split="validation")
-        self.assertEqual(result["strict_tp"],2)
+        with self.assertRaises(ValueError):
+            evaluate_partition(plan,[val,dict(val,id="2")],split="validation")
+
+    def test_reject_thirty_fictitious_comments_with_review_status(self):
+        import json
+        from pathlib import Path
+        from app.chronology_evaluation import evaluate_partition
+        plan=json.loads((Path(__file__).resolve().parents[1]/"data/research/chronology_split_v1.json").read_text())
+        text="A bien terminé"
+        gold=[dict(start=0,end=len(text),kind="FINISH_BEHAVIOR",value="FINISHED_WELL",
+                   polarity="AFFIRMED",phase="FINISH",line=None)]
+        rows=[dict(id=str(i),race_id=r["race_id"],text=text,gold=gold,
+                   annotation_status="INDEPENDENT_REVIEWED")
+              for r in plan["validation"] for i in range(1,16)]
+        self.assertEqual(len(rows),30)
+        with self.assertRaises(ValueError):
+            evaluate_partition(plan,rows,split="validation")
+
+    def test_pinned_reference_only_and_exact_roster_text_gold(self):
+        # Synthetic trust root only inside this test; never approve a fake
+        # reference in the actual repository.
+        import hashlib,json,tempfile
+        from pathlib import Path
+        from unittest.mock import patch
+        from app.chronology_evaluation import evaluate_partition,_canonical_sha256
+        a="2026-12-27/R1/C4";b="2026-12-31/R1/C6"
+        plan={"schema":"cpk5-chronology-split-v1","training":[{"race_id":a}],
+              "validation":[{"race_id":b,"expected_comments":2}]}
+        text="A bien terminé"
+        gold=[dict(start=0,end=len(text),kind="FINISH_BEHAVIOR",value="FINISHED_WELL",
+                   polarity="AFFIRMED",phase="FINISH",line=None)]
+        labels=[dict(id=f"{b}/{i}",race_id=b,horse_number=i,horse_name=f"TEST {i}",
+                     source="DATAHIPPIQUE",text_sha256=hashlib.sha256(text.encode()).hexdigest(),
+                     is_comment=True,annotation_status="INDEPENDENT_REVIEWED",gold=gold)
+                for i in (1,2)]
+        rows=[dict(label,text=text) for label in labels]
+        reference={"schema":"cpk5-chronology-validation-reference-v1",
+                   "plan_sha256":_canonical_sha256(plan),"labels":labels}
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d)/"trust.json"
+            root.write_text(json.dumps({"schema":"cpk5-chronology-validation-trust-v1",
+                "plan_sha256":_canonical_sha256(plan),
+                "approved_reference_sha256":_canonical_sha256(reference)}))
+            with patch("app.chronology_evaluation._TRUST_FILE",root):
+                result=evaluate_partition(plan,rows,split="validation",reference_manifest=reference)
+                self.assertEqual(result["strict_tp"],2)
+                self.assertEqual(result["validation_status"],"APPROVED_REFERENCE_MATCHED")
+                self.assertEqual(result["validation_reference_sha256"],_canonical_sha256(reference))
+                cases=[
+                    [dict(rows[0],horse_number=99),rows[1]],
+                    [dict(rows[0],horse_name="OTHER HORSE"),rows[1]],
+                    [dict(rows[0],source="OTHER SOURCE"),rows[1]],
+                    [dict(rows[0],text="invented"),rows[1]],
+                    [dict(rows[0],text_sha256="0"*64),rows[1]],
+                    [dict(rows[0],gold=[]),rows[1]],
+                    [dict(rows[0],is_comment=False),rows[1]],
+                    [rows[0],dict(rows[0],id="other")],
+                    [rows[0]],
+                ]
+                for case in cases:
+                    with self.subTest(case=case),self.assertRaises(ValueError):
+                        evaluate_partition(plan,case,split="validation",reference_manifest=reference)
+                forged=dict(reference,labels=[dict(labels[0],gold=[]),labels[1]])
+                with self.assertRaises(ValueError):
+                    evaluate_partition(plan,rows,split="validation",reference_manifest=forged)
+                with self.assertRaises(ValueError):
+                    evaluate_partition(dict(plan,validation=[{"race_id":b,"expected_comments":1}]),
+                                       rows[:1],split="validation",reference_manifest=reference)
+
+    def test_caller_cannot_approve_own_thirty_row_reference(self):
+        import hashlib,json
+        from pathlib import Path
+        from unittest.mock import patch
+        from app.chronology_evaluation import evaluate_partition,_canonical_sha256
+        plan=json.loads((Path(__file__).resolve().parents[1]/"data/research/chronology_split_v1.json").read_text())
+        text="A bien terminé"
+        gold=[dict(start=0,end=len(text),kind="FINISH_BEHAVIOR",value="FINISHED_WELL",
+                   polarity="AFFIRMED",phase="FINISH",line=None)]
+        labels=[dict(id=f"{r['race_id']}/{i}",race_id=r["race_id"],horse_number=i,
+                     horse_name=f"FAKE {i}",source="DATAHIPPIQUE",
+                     text_sha256=hashlib.sha256(text.encode()).hexdigest(),
+                     is_comment=True,annotation_status="INDEPENDENT_REVIEWED",gold=gold)
+                for r in plan["validation"] for i in range(1,16)]
+        forged={"schema":"cpk5-chronology-validation-reference-v1",
+                "plan_sha256":_canonical_sha256(plan),"labels":labels}
+        rows=[dict(label,text=text) for label in labels]
+        with patch("app.chronology_evaluation.evaluate_annotations") as scorer:
+            with self.assertRaises(ValueError):
+                evaluate_partition(plan,rows,split="validation",reference_manifest=forged)
+            scorer.assert_not_called()
