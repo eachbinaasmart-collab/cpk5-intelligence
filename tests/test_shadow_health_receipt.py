@@ -13,11 +13,12 @@ class HealthReceiptTests(unittest.TestCase):
         self.f={"race_id":"2027-01-01/R1/C6","status":"FROZEN_SHADOW_RESEARCH",
                 "scheduled_start":"2027-01-01T14:15:00+00:00","frozen_at":"2027-01-01T13:53:00+00:00",
                 "private_research_only":True,"market_policy":"EXCLUDED","selection":None,"public_status":"ABSTENTION",
-                "modules":{k:{"version":"test","p5":None if k=="RIC_FULL" else {"1":.4},"p5_calibrated":None}
+                "modules":{k:{"version":"test","p5":None if k=="RIC_FULL" else {str(i):5/6 for i in range(1,7)},"p5_calibrated":None}
                            for k in ("UNIFORM","MUSIC","RIC_REDUCED","RIC_FULL")}}
+        self.f["roster"]=[[i,"SYNTHETIC "+str(i),"PARTANT"] for i in range(1,7)]
         self.f["modules"]["RIC_FULL"]["reason"]="SPORTING_MODEL_UNVALIDATED"
         self.s={"race_id":self.f["race_id"],"status":"SETTLED_SHADOW_RESEARCH","public_status":"ABSTENTION",
-                "available_at":"2027-01-01T15:34:00+00:00","official":{"late_nonstarters":[]}}
+                "available_at":"2027-01-01T15:34:00+00:00","quinte_status":"QUINTE_PLUS","official":{"late_nonstarters":[],"actual_top5":[1,2,3,4,6]}}
         self.row={**self.identity,"scheduled_start":self.f["scheduled_start"],"created_at":"2027-01-01 13:53:01",
                   "settlement_created_at":"2027-01-01 15:34:01"}
         self._encode()
@@ -54,6 +55,13 @@ class HealthReceiptTests(unittest.TestCase):
         self.assertEqual(r["server_forecast_created_at_utc"],"2027-01-01T13:53:01+00:00")
         self.assertNotIn("PRIVATE-",json.dumps(r));self.assertNotIn('"p5"',json.dumps(r))
         self.assertEqual(r["sporting_validation"],"NOT_ESTABLISHED")
+        aggregate=r["sporting_aggregate"]
+        self.assertEqual(aggregate["status"],"DESCRIPTIVE_SCORED")
+        self.assertAlmostEqual(aggregate["uniform_reference"]["expected_hits"],25/6)
+        self.assertIsNone(aggregate["modules"]["UNIFORM"]["raw"])
+        self.assertIsNone(aggregate["modules"]["RIC_FULL"]["raw"])
+        self.assertNotIn("SYNTHETIC ",json.dumps(aggregate))
+        self.assertNotIn('"p5"',json.dumps(aggregate))
     def test_missing_or_duplicate_snapshot_must_fail(self):
         def incomplete(f,s,digest,reader):return s
         with self.assertRaises(ValueError):self.invoke(incomplete)
@@ -71,6 +79,19 @@ class HealthReceiptTests(unittest.TestCase):
         self.fp["created_at"]=self.row["created_at"]
         self.sp["settlement_sha256"]="0"*64
         with self.assertRaises(ValueError):self.invoke()
+    def test_aggregate_is_not_called_when_commitment_invalid(self):
+        from unittest.mock import patch
+        self.fp["created_at"]="2027-01-01 13:53:02"
+        with patch("scripts.quinte_aggregate.aggregate_verified_pair") as scoring:
+            with self.assertRaises(ValueError): self.invoke()
+            scoring.assert_not_called()
+    def test_aggregate_error_is_explicit_and_sanitized(self):
+        from unittest.mock import patch
+        with patch("scripts.quinte_aggregate.aggregate_verified_pair",side_effect=ValueError("PRIVATE DETAILS")):
+            r=self.invoke()
+        self.assertEqual(r["status"],"PASS")
+        self.assertEqual(r["sporting_aggregate"]["status"],"ERROR_INVALID_AGGREGATE")
+        self.assertNotIn("PRIVATE DETAILS",json.dumps(r))
     def test_workflow_only_trusted_main_and_reader_token(self):
         workflow=(Path(__file__).resolve().parents[1]/".github/workflows/shadow-health-receipt.yml").read_text()
         self.assertIn("github.ref == 'refs/heads/main'",workflow)
