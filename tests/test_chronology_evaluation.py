@@ -39,3 +39,25 @@ class EvaluationTests(unittest.TestCase):
                      "n'a pas été relégué sur une troisième ligne"):
             self.assertEqual(extract_chronology(text)["events"],[])
         self.assertEqual(extract_chronology("n'a pu s'exprimer dans la ligne droite")["events"][0]["polarity"],"NEGATED")
+
+class PartitionTests(unittest.TestCase):
+    def test_no_race_leakage_and_per_type_metrics(self):
+        from app.chronology_evaluation import validate_race_partitions,evaluate_partition
+        a="2026-12-27/R1/C4";b="2026-12-31/R1/C6"
+        plan={"schema":"cpk5-chronology-split-v1","training":[{"race_id":a}],
+              "validation":[{"race_id":b,"expected_comments":2}]}
+        self.assertEqual(validate_race_partitions(plan)[b],"validation")
+        with self.assertRaises(ValueError):validate_race_partitions(dict(plan,validation=[{"race_id":a}]))
+        text="A bien terminé"
+        row={"id":"1","race_id":a,"text":text,"gold":[dict(start=0,end=len(text),
+                    kind="FINISH_BEHAVIOR",value="FINISHED_WELL",polarity="AFFIRMED",phase="FINISH",line=None)]}
+        report=evaluate_partition(plan,[row],split="training")
+        self.assertEqual(report["by_event_kind"]["FINISH_BEHAVIOR"]["precision"],1)
+        self.assertEqual(report["by_event_value"]["FINISHED_WELL"]["recall"],1)
+        with self.assertRaises(ValueError):evaluate_partition(plan,[row],split="validation")
+        val=dict(row,race_id=b)
+        with self.assertRaises(ValueError):evaluate_partition(plan,[val],split="validation")
+        val["annotation_status"]="INDEPENDENT_REVIEWED"
+        with self.assertRaises(ValueError):evaluate_partition(plan,[val],split="validation")
+        result=evaluate_partition(plan,[val,dict(val,id="2")],split="validation")
+        self.assertEqual(result["strict_tp"],2)

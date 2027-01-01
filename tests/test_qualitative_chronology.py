@@ -40,3 +40,14 @@ class QualitativeTimeline(unittest.TestCase):
         out=extract_chronology("Un autre cheval a accéléré; Test a bien terminé",horse_name="Test")
         self.assertEqual([e["value"] for e in out["events"]],["FINISHED_WELL"])
         self.assertEqual(out["status"],"PARTIAL")
+
+    def test_backspace_regression_and_immutable_v2(self):
+        from pathlib import Path
+        from app.qualitative_chronology import V2_VERSION
+        text="A progressé mais bloqué dans le dernier tournant"
+        self.assertEqual(extract_chronology(text,version=V2_VERSION)["events"],[])
+        current=extract_chronology(text)["events"]
+        self.assertEqual([e["value"] for e in current],["MOVED_FORWARD","BLOCKED"])
+        self.assertEqual(current[1]["phase"],"LAST_TURN")
+        self.assertNotIn(bytes([8]),(Path(__file__).resolve().parents[1]/"app/qualitative_chronology.py").read_bytes())
+        self.assertEqual(extract_chronology("Un rival a progressé mais bloqué dans le dernier tournant")["events"],[])

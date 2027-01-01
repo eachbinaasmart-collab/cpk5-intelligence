@@ -6,15 +6,16 @@ from app.sporting_foundation import course_context, runner_context
 from app.arrival_proximity import proximity_profile
 from statistics import mean
 from app.sporting_effects import gain_band, valid_gain_band
-from app.qualitative_chronology import extract_chronology, LEGACY_VERSION as CHRONOLOGY_V1, VERSION as CHRONOLOGY_V2
+from app.qualitative_chronology import extract_chronology, LEGACY_VERSION as CHRONOLOGY_V1, V2_VERSION as CHRONOLOGY_V2, VERSION as CHRONOLOGY_V3
 from app.shadow_calibration import vector, MIN_VALIDATION
 
 LEGACY_VERSION = "cpk5-race-process-v1"
 FEATURE_VERSION = "cpk5-race-process-v2"
 COMMENT_VERSION = "cpk5-race-process-v3"
 CHRONOLOGY_VERSION = "cpk5-race-process-v4"
-VERSION = "cpk5-race-process-v5"
-FEATURE_VERSIONS = (FEATURE_VERSION, COMMENT_VERSION, CHRONOLOGY_VERSION, VERSION)
+CHRONOLOGY_V5 = "cpk5-race-process-v5"
+VERSION = "cpk5-race-process-v6"
+FEATURE_VERSIONS = (FEATURE_VERSION, COMMENT_VERSION, CHRONOLOGY_VERSION, CHRONOLOGY_V5, VERSION)
 SUPPORTED_VERSIONS = (LEGACY_VERSION, *FEATURE_VERSIONS)
 PHASES = ("departure", "peloton_position", "pace", "incidents", "final_acceleration")
 CAUSES = ("aptitude", "class", "pace", "resistance", "incident", "arrival_proximity")
@@ -122,13 +123,13 @@ def postrace_review(forecast, official, after, result):
         n = int(num)
         comment_value = raw[n].get("commentaireApresCourse")
         extra_comment={}
-        if plan["version"] in (COMMENT_VERSION,CHRONOLOGY_VERSION,VERSION):
+        if plan["version"] in (COMMENT_VERSION,CHRONOLOGY_VERSION,CHRONOLOGY_V5,VERSION):
             comment,source=normalize_pmu_comment(comment_value)
             extra_comment={"official_comment_source":source,
                            "comment_evidence_kind":"QUALITATIVE_UNINTERPRETED" if comment else None}
-            if plan["version"] in (CHRONOLOGY_VERSION,VERSION):
+            if plan["version"] in (CHRONOLOGY_VERSION,CHRONOLOGY_V5,VERSION):
                 extra_comment["comment_chronology"]=extract_chronology(comment,source=source,horse_name=raw[n]["nom"],
-                    version=CHRONOLOGY_V1 if plan["version"]==CHRONOLOGY_VERSION else CHRONOLOGY_V2)
+                    version=CHRONOLOGY_V1 if plan["version"]==CHRONOLOGY_VERSION else CHRONOLOGY_V2 if plan["version"]==CHRONOLOGY_V5 else CHRONOLOGY_V3)
                 extra_comment["comment_evidence_kind"]="QUALITATIVE_COMMENT" if comment else None
         else:
             # Reproduce the original V1/V2 settlement byte-for-byte.
@@ -141,7 +142,7 @@ def postrace_review(forecast, official, after, result):
             "official_comment_raw": comment,
             "intermediate_positions": None, "pace": None, "final_acceleration": None,
             "comment_interpretation": extra_comment["comment_chronology"]["status"]
-                if plan["version"] in (CHRONOLOGY_VERSION,VERSION) else "NOT_PARSED" if comment else "MISSING",
+                if plan["version"] in (CHRONOLOGY_VERSION,CHRONOLOGY_V5,VERSION) else "NOT_PARSED" if comment else "MISSING",
             "model_residuals": {},
         }
         for module, assessment in assessments.items():

@@ -164,3 +164,30 @@ les annotations et les métriques, aucun commentaire intégral.
 avant de mesurer les scores et ne publie que des agrégats. Un corpus
 d'annotation humaine indépendante, figé avant réglage, est toujours requis.
 Sources gratuites, aucun pari ; aucun changement du gel SHADOW épinglé.
+
+## V6 — séparation par course et correction regex (01/01/2027)
+Le caractère U+0008 de l'ancienne séparation est reproduit uniquement
+par `chr(8)` dans le chemin de restauration V5 (sémantique historique).
+La grammaire V3 active utilise une frontière de mot `\b`, sans
+caractère de contrôle dans le fichier source. Le test « A progressé
+mais bloqué dans le dernier tournant » produit deux événements distincts ;
+l'ancienne version doit continuer à rendre zéro événement sur ce texte.
+
+Plan figé `data/research/chronology_split_v1.json` : R1C8 et R1C7 du
+19 décembre, et R1C4 du 27 décembre sont réservés au développement.
+La R1C7, précédemment utilisée en contrôle provisoire, n'est plus une
+validation aveugle. Les 18 textes de R1C4 ont été consultés uniquement
+pour le développement ; V2 7/18 (9 événements), V3 15/18 (28 événements).
+Les deux courses signalées par l'utilisateur (Salvanhac, 31/12 R1C6 ;
+Ariste Hémard, 12/12 R1C8) sont réservées à la validation, pas de texte
+utilisé pour ajuster la grammaire V3. Baseline utilisateur 1/30 non
+reproduite ; aucune précision ni rappel indépendant disponible. La
+mesure par type et par valeur (TP/FP/FN, précision, rappel, F1) est
+implémentée, avec null pour un dénominateur nul. Le comparateur refuse
+le mélange des courses et une validation sans annotation indépendante
+attestée et completude par course. L'attestation est une métadonnée
+fournie, non une preuve d'identité externe. Le plan contient les hashes
+des textes de développement et les références aux annotations, aucun
+commentaire intégral. Les métriques R1C7 restent celles d'une annotation
+provisoire, non indépendante. Les futurs résultats de validation
+ne doivent pas être utilisés pour retoucher les règles de la même version.

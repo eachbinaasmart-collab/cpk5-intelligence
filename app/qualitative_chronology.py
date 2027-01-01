@@ -2,7 +2,8 @@
 import re
 
 LEGACY_VERSION = "cpk5-comment-chronology-v1"
-VERSION = "cpk5-comment-chronology-v2"
+V2_VERSION = "cpk5-comment-chronology-v2"
+VERSION = "cpk5-comment-chronology-v3"
 # Whitelisted verb + complement, full clause match, never keyword lookup.
 STAGES = {
     "au départ": "DEPARTURE",
@@ -134,17 +135,50 @@ for pat,kind,value in (
 # The following modifiers are not events and do not change the subject.
 # Their evidence is not labelled as pace, incident or causation.
 NEUTRAL=re.compile(r"(?:à deux|à la corde|en dedans|au centre|par le jeu des relais|non sans jouer des coudes|à l['’]abri d['’]"+OPPONENT+r")",re.I)
-SPLIT_V2=re.compile(r"[,;.!?]+|\s+(?=(?:puis\s+|(?:et|mais)\s+(?:a\s+|s['’]est\s+|est\s+|n['’]a\s+|bloqué[e]?)))",re.I)
+SPLIT_V2=re.compile(r"[,;.!?]+|\s+(?=(?:puis\s+|(?:et|mais)\s+(?:a\s+|s['’]est\s+|est\s+|n['’]a\s+|bloqué[e]?" + chr(8) + r")))",re.I)
+SPLIT_V3=re.compile(r"[,;.!?]+|\s+(?=(?:puis\s+|(?:et|mais)\s+(?:a\s+|s['’]est\s+|est\s+|n['’]a\s+|bloqué[e]?\b)))",re.I)
 
 
-def _extract_v2(text,*,source=None,horse_name=None):
-    out={"version":VERSION,"source":source,"order_basis":"COMMENT_TEXT_ORDER_ONLY",
+# V3 development vocabulary, based only on the designated training races.
+V3_STAGES={**V2_STAGES,"au début de la montée":"EARLY_ASCENT"}
+V3_STAGE=r"(?P<stage>"+"|".join(re.escape(s) for s in V3_STAGES)+r")"
+V3_RULES=(
+    (r"s['’]est rabattu[e]? en tête","POSITION","TOOK_LEAD","AFFIRMED"),
+    (r"vite à proximité du groupe de tête","POSITION","NEAR_LEADERS","AFFIRMED"),
+    (r"vite au sein du peloton","POSITION","IN_PACK","AFFIRMED"),
+    (r"vite dans la seconde moitié du peloton","POSITION","REAR_HALF","AFFIRMED"),
+    (r"vite dans le dernier tiers du peloton","POSITION","REAR_THIRD","AFFIRMED"),
+    (r"(?:a figuré|(?:progressivement )?relégué[e]?) en queue de peloton","POSITION","REAR_GROUP","AFFIRMED"),
+    (r"(?:s['’]est retrouvé[e]? |a figuré )?sur (?:une|la) "+V2_L+r" ligne","POSITION","ON_LINE","AFFIRMED"),
+    (r"a progressé en dehors(?: un peu plus loin)?","POSITION_CHANGE","MOVED_FORWARD_OUTSIDE","AFFIRMED"),
+    (r"a (?:rapidement )?gagné un rang","POSITION_CHANGE","MOVED_FORWARD","AFFIRMED"),
+    (r"a parfaitement (?:soutenu|prolongé) son effort","EFFORT","SUSTAINED_EFFORT","AFFIRMED"),
+    (r"a terminé convenablement","FINISH_BEHAVIOR","FINISHED_RESPECTABLY","AFFIRMED"),
+    (r"a fourni un bon effort final","FINISH_BEHAVIOR","FINAL_EFFORT_GOOD","AFFIRMED"),
+    (r"n['’]a pu passer la vitesse supérieure","ACCELERATION","ACCELERATED","NEGATED"),
+    (r"(?:n['’]a pu|sans pouvoir) suivre le rythme","EFFORT","FOLLOWED_PACE","NEGATED"),
+    (r"s['’]est rapidement montré[e]? fautif|s['’]est rapidement montrée fautive","TRIP_OBSERVATION","FAULT_REPORTED","AFFIRMED"),
+    (r"a été disqualifié[e]? en différé","TRIP_OBSERVATION","DISQUALIFICATION_REPORTED","AFFIRMED"),
+)
+V3_COMPILED=[(re.compile(r"(?:"+pat+r")(?: "+V3_STAGE+r")?",re.I),kind,value,polarity)
+             for pat,kind,value,polarity in V2_RULES+V3_RULES]
+for pat,kind,value in (
+    (r"(?:a été )?relayé[e]? "+V3_STAGE+r" par "+OPPONENT,"POSITION_CHANGE","RELAYED"),
+    (r"couvert[e]? aux avant-postes "+V3_STAGE+r" par "+OPPONENT,"POSITION","FRONT_GROUP_COVERED"),
+    (r"a été contré[e]? "+V3_STAGE+r" par "+OPPONENT,"TRIP_OBSERVATION","COUNTERED"),
+    (r"a emboîté le pas à "+OPPONENT+r" "+V3_STAGE,"POSITION_CHANGE","FOLLOWED_RIVAL"),
+):
+    V3_COMPILED.append((re.compile(pat,re.I),kind,value,"AFFIRMED"))
+
+def _extract_v2(text,*,source=None,horse_name=None,version=V2_VERSION):
+    compiled,split,stages=(V2_COMPILED,SPLIT_V2,V2_STAGES) if version==V2_VERSION else (V3_COMPILED,SPLIT_V3,V3_STAGES)
+    out={"version":version,"source":source,"order_basis":"COMMENT_TEXT_ORDER_ONLY",
          "evidence_kind":"QUALITATIVE_COMMENT_NOT_MEASURED","events":[],
          "unmatched_clause_count":0,"status":"MISSING"}
     if not isinstance(text,str) or not text.strip():
         return out
     spans=[];start=0
-    for sep in SPLIT_V2.finditer(text):
+    for sep in split.finditer(text):
         spans.append((start,sep.start()));start=sep.end()
     spans.append((start,len(text)))
     implicit_allowed=True
@@ -159,19 +193,19 @@ def _extract_v2(text,*,source=None,horse_name=None):
             m=re.match(re.escape(horse_name.strip())+r"\s+",body,re.I)
             if m:
                 named=True;body=body[m.end():]
-        if implicit_allowed and (NEUTRAL.fullmatch(body) or body.lower() in V2_STAGES):
+        if implicit_allowed and (NEUTRAL.fullmatch(body) or body.lower() in stages):
             # A standalone phase is retained only in the source, not attached
             # to an arbitrary preceding event.
             out["unmatched_clause_count"]+=1
             continue
         event=None
         if named or implicit_allowed:
-            for rule,kind,value,polarity in V2_COMPILED:
+            for rule,kind,value,polarity in compiled:
                 m=rule.fullmatch(body)
                 if m:
                     stage=m.groupdict().get("stage");line=m.groupdict().get("line")
                     event={"kind":kind,"value":value,"polarity":polarity,
-                           "phase":V2_STAGES[stage.lower()] if stage else "FINISH" if kind=="FINISH_BEHAVIOR" else None,
+                           "phase":stages[stage.lower()] if stage else "FINISH" if kind=="FINISH_BEHAVIOR" else None,
                            "line":V2_LINE[line.lower()] if line else None,
                            "evidence":{"text":fragment,"start":a,"end":b},
                            "attribution":"NAMED_HORSE" if named else "HORSE_COMMENT_IMPLICIT_SUBJECT"}
@@ -187,5 +221,5 @@ def _extract_v2(text,*,source=None,horse_name=None):
 
 def extract_chronology(text,*,source=None,horse_name=None,version=VERSION):
     if version==LEGACY_VERSION:return _extract_v1(text,source=source,horse_name=horse_name)
-    if version==VERSION:return _extract_v2(text,source=source,horse_name=horse_name)
+    if version in (V2_VERSION,VERSION):return _extract_v2(text,source=source,horse_name=horse_name,version=version)
     raise ValueError("Version de chronologie inconnue.")
