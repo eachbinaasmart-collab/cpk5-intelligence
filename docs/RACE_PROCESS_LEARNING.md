@@ -261,3 +261,11 @@ sont pas des attaques lancées ; le dégagement tardif n'est pas une
 mesure de vitesse. Le score strict vérifie également le nom du rival.
 La grammaire V4 et les prévisions V7 restent immuables. Le plan et le
 registre de confiance du corpus indépendant restent inchangés.
+
+Le manifeste de développement V2 fixe aussi le statut de chaque partant.
+Le SHA-256 est calculé sur les octets originaux, avant tout décodage JSON ;
+un changement de statut, d'espace ou de tout autre octet est refusé.
+Chaque bilan individuel et global doit reproduire exactement les valeurs
+figées, sinon le contrôle échoue. Le fichier PMU récupéré de nouveau le
+1er janvier a présenté exactement la même empreinte que la première
+capture : les 16 statuts PARTANT ont ainsi pu être vérifiés.
