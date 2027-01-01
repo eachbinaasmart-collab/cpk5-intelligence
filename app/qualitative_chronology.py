@@ -4,7 +4,8 @@ import re
 LEGACY_VERSION = "cpk5-comment-chronology-v1"
 V2_VERSION = "cpk5-comment-chronology-v2"
 V3_VERSION = "cpk5-comment-chronology-v3"
-VERSION = "cpk5-comment-chronology-v4"
+V4_VERSION = "cpk5-comment-chronology-v4"
+VERSION = "cpk5-comment-chronology-v5"
 # Whitelisted verb + complement, full clause match, never keyword lookup.
 STAGES = {
     "au départ": "DEPARTURE",
@@ -199,10 +200,76 @@ V4_COMPILED=[(re.compile(r"(?:"+pat+r")(?: "+V4_STAGE+r")?",re.I),kind,value,pol
 # hypothetical clauses. Evidence retains the exact conjunction and text.
 SPLIT_V4=re.compile(SPLIT_V3.pattern+r"|\s+(?=avant de bien finir(?:[,;.!?]|$))",re.I)
 
-def _extract_v2(text,*,source=None,horse_name=None,version=V2_VERSION):
+# V5: development on 2027-01-01 R1C6 only. Named rivals are explicit
+# grammatical objects, must match a unique other participant and never
+# reset attribution to the commented runner. No fuzzy name matching.
+V5_STAGES={**V4_STAGES,"à la sortie de la plaine":"PLAIN_EXIT"}
+V5_STAGE=r"(?P<stage>"+"|".join(re.escape(s) for s in V5_STAGES)+r")"
+RIVAL=r"(?P<rival>"+OPPONENT+r")"
+V5_RULES=(
+    (r"longtemps à l['’]arrière-garde","POSITION","REAR_GROUP","AFFIRMED"),
+    (r"dans le wagon de trois","POSITION","WIDE_GROUP","AFFIRMED"),
+    (r"repris au début","TRIP_OBSERVATION","RESTRAINED_EARLY","AFFIRMED"),
+    (r"vite dans le dernier tiers du peloton","POSITION","REAR_THIRD","AFFIRMED"),
+    (r"a pris le wagon de trois","POSITION_CHANGE","JOINED_WIDE_GROUP","AFFIRMED"),
+    (r"rabattu[e]? sur (?:une|la) "+V2_L+r" ligne","POSITION","ON_LINE","AFFIRMED"),
+    (r"rapproché[e]? sur (?:une|la) "+V2_L+r" ligne","POSITION_CHANGE","MOVED_FORWARD","AFFIRMED"),
+    (r"rapproché[e]? aux avant-postes","POSITION_CHANGE","MOVED_TO_FRONT_GROUP","AFFIRMED"),
+    (r"rapproché[e]? en dehors pour venir aux avant-postes","POSITION_CHANGE","MOVED_TO_FRONT_GROUP_OUTSIDE","AFFIRMED"),
+    (r"s['’]est décalé[e]? à deux","POSITION_CHANGE","SHIFTED_LATERALLY","AFFIRMED"),
+    (r"a subi les attaques","TRIP_OBSERVATION","ATTACKS_SUBJECTED","AFFIRMED"),
+    (r"a très bien sprinté","EFFORT","SPRINTED_WELL","AFFIRMED"),
+    (r"a fait nettement la différence","FINISH_BEHAVIOR","FINAL_DIFFERENCE_REPORTED","AFFIRMED"),
+    (r"a bien prolongé son effort jusqu['’]au bout(?: pour prendre la (?:première|deuxième|troisième|quatrième|cinquième) place)?",
+     "EFFORT","SUSTAINED_EFFORT","AFFIRMED"),
+    (r"s['’]est montré[e]? courageux jusqu['’]au bout","FINISH_BEHAVIOR","FINAL_EFFORT_GOOD","AFFIRMED"),
+    (r"a tardé à pouvoir être lancé[e]?","TRIP_OBSERVATION","DELAYED_LAUNCH","AFFIRMED"),
+    (r"n['’]a pu changer de vitesse","ACCELERATION","ACCELERATED","NEGATED"),
+    (r"n['’]a pu se relancer","EFFORT","RELAUNCHED_EFFORT","NEGATED"),
+    (r"sans pouvoir se rapprocher","POSITION_CHANGE","MOVED_FORWARD","NEGATED"),
+    (r"s['’]est vite enlevé[e]?","TRIP_OBSERVATION","FAULT_REPORTED","AFFIRMED"),
+    (r"a rapidement été décramponné[e]?","POSITION_CHANGE","DROPPED_BY_GROUP","AFFIRMED"),
+    (r"bien terminer","FINISH_BEHAVIOR","FINISHED_WELL","AFFIRMED"),
+    (r"revenir terminer très convenablement","FINISH_BEHAVIOR","FINISHED_RESPECTABLY","AFFIRMED"),
+)
+V5_COMPILED=[(re.compile(r"(?:"+pat+r")(?: "+V5_STAGE+r")?",re.I),kind,value,polarity)
+             for pat,kind,value,polarity in V5_RULES+V4_RULES+V2_RULES+V3_RULES]
+# No legacy named-opponent regex is included without the roster guard.
+for pat,kind,value,polarity in (
+    (r"(?:a progressé|s['’]est rapproché[e]?|a fait son effort) à l['’]abri (?:de |d['’])"+RIVAL+r"(?: "+V5_STAGE+r")?",
+     "EFFORT","EFFORT_WITH_COVER","AFFIRMED"),
+    (r"à l['’]abri (?:de |d['’])"+RIVAL+r"(?: "+V5_STAGE+r")?",
+     "POSITION","COVERED_POSITION","AFFIRMED"),
+    (r"(?:a été )?relayé[e]? "+V5_STAGE+r" par "+RIVAL,"POSITION_CHANGE","RELAYED","AFFIRMED"),
+    (r"(?:couvert[e]? aux avant-postes|couvert[e]?) "+V5_STAGE+r" par "+RIVAL,"POSITION","FRONT_GROUP_COVERED","AFFIRMED"),
+    (r"a été contré[e]? "+V5_STAGE+r" par "+RIVAL,"TRIP_OBSERVATION","COUNTERED","AFFIRMED"),
+    (r"a emboîté le pas à "+RIVAL+r" "+V5_STAGE,"POSITION_CHANGE","FOLLOWED_RIVAL","AFFIRMED"),
+    (r"échouant d['’]un rien face à "+RIVAL,"FINISH_BEHAVIOR","NARROWLY_BEATEN_REPORTED","AFFIRMED"),
+    (r"résistant d['’]un rien à "+RIVAL,"FINISH_BEHAVIOR","NARROW_RESISTANCE_REPORTED","AFFIRMED"),
+    (r"moins vite que "+RIVAL,"FINISH_BEHAVIOR","RELATIVE_SLOWER_REPORTED","AFFIRMED"),
+):
+    V5_COMPILED.append((re.compile(pat,re.I),kind,value,polarity))
+V5_NEUTRAL=re.compile(r"(?:à deux|à trois|à la corde|en dedans|au centre|par le jeu des relais|non sans jouer des coudes)",re.I)
+SPLIT_V5=re.compile(SPLIT_V4.pattern+r"|\s+(?=(?:et|mais)\s+(?:vite\s+|couvert[e]?\s+|moins vite que\s+)|avant de (?:bien terminer|revenir terminer très convenablement)(?:[,;.!?]|$))",re.I)
+
+def _name_key(name):
+    import unicodedata
+    return " ".join(unicodedata.normalize("NFC",name).replace("’","'").casefold().split()) if isinstance(name,str) else None
+
+def _verified_rival(name,horse_name,roster_names):
+    own,key=_name_key(horse_name),_name_key(name)
+    if not own or not key or key==own or not isinstance(roster_names,(list,tuple)):
+        return None
+    matching=[n for n in roster_names if _name_key(n)==key]
+    if len(matching)!=1 or sum(_name_key(n)==own for n in roster_names)!=1:
+        return None
+    return matching[0]
+
+def _extract_v2(text,*,source=None,horse_name=None,version=V2_VERSION,roster_names=None):
     compiled,split,stages={V2_VERSION:(V2_COMPILED,SPLIT_V2,V2_STAGES),
                             V3_VERSION:(V3_COMPILED,SPLIT_V3,V3_STAGES),
-                            VERSION:(V4_COMPILED,SPLIT_V4,V4_STAGES)}[version]
+                            V4_VERSION:(V4_COMPILED,SPLIT_V4,V4_STAGES),
+                            VERSION:(V5_COMPILED,SPLIT_V5,V5_STAGES)}[version]
     out={"version":version,"source":source,"order_basis":"COMMENT_TEXT_ORDER_ONLY",
          "evidence_kind":"QUALITATIVE_COMMENT_NOT_MEASURED","events":[],
          "unmatched_clause_count":0,"status":"MISSING"}
@@ -218,14 +285,14 @@ def _extract_v2(text,*,source=None,horse_name=None,version=V2_VERSION):
         while b>a and text[b-1].isspace():b-=1
         if a==b:continue
         fragment=text[a:b]
-        prefix=r"^(?:puis|et|mais|avant de)\s+" if version==VERSION else r"^(?:puis|et|mais)\s+"
+        prefix=r"^(?:puis|et|mais|avant de)\s+" if version in (V4_VERSION,VERSION) else r"^(?:puis|et|mais)\s+"
         body=re.sub(prefix,"",fragment,flags=re.I)
         named=False
         if isinstance(horse_name,str) and horse_name.strip():
             m=re.match(re.escape(horse_name.strip())+r"\s+",body,re.I)
             if m:
                 named=True;body=body[m.end():]
-        if implicit_allowed and (NEUTRAL.fullmatch(body) or body.lower() in stages):
+        if implicit_allowed and ((V5_NEUTRAL if version==VERSION else NEUTRAL).fullmatch(body) or body.lower() in stages):
             # A standalone phase is retained only in the source, not attached
             # to an arbitrary preceding event.
             out["unmatched_clause_count"]+=1
@@ -233,17 +300,23 @@ def _extract_v2(text,*,source=None,horse_name=None,version=V2_VERSION):
         event=None
         # An infinitive alone is not a completed observation. Only the
         # explicit continuation of an attributed V4 clause can support it.
-        continuation_ok=not (version==VERSION and body.lower()=="bien finir" and not re.match(r"^avant de\s+",fragment,re.I))
+        continuation_ok=not (version in (V4_VERSION,VERSION) and body.lower() in (("bien finir","bien terminer","revenir terminer très convenablement") if version==VERSION else ("bien finir",)) and not re.match(r"^avant de\s+",fragment,re.I))
         if (named or implicit_allowed) and continuation_ok:
             for rule,kind,value,polarity in compiled:
                 m=rule.fullmatch(body)
                 if m:
+                    rival=m.groupdict().get("rival")
+                    verified_rival=_verified_rival(rival,horse_name,roster_names) if rival else None
+                    if rival and verified_rival is None:
+                        continue
                     stage=m.groupdict().get("stage");line=m.groupdict().get("line")
                     event={"kind":kind,"value":value,"polarity":polarity,
                            "phase":stages[stage.lower()] if stage else "FINISH" if kind=="FINISH_BEHAVIOR" else None,
                            "line":V2_LINE[line.lower()] if line else None,
                            "evidence":{"text":fragment,"start":a,"end":b},
                            "attribution":"NAMED_HORSE" if named else "HORSE_COMMENT_IMPLICIT_SUBJECT"}
+                    if verified_rival is not None:
+                        event["rival_name"]=verified_rival
                     break
         if event is None:
             out["unmatched_clause_count"]+=1;implicit_allowed=False
@@ -254,7 +327,7 @@ def _extract_v2(text,*,source=None,horse_name=None,version=V2_VERSION):
     return out
 
 
-def extract_chronology(text,*,source=None,horse_name=None,version=VERSION):
+def extract_chronology(text,*,source=None,horse_name=None,version=VERSION,roster_names=None):
     if version==LEGACY_VERSION:return _extract_v1(text,source=source,horse_name=horse_name)
-    if version in (V2_VERSION,V3_VERSION,VERSION):return _extract_v2(text,source=source,horse_name=horse_name,version=version)
+    if version in (V2_VERSION,V3_VERSION,V4_VERSION,VERSION):return _extract_v2(text,source=source,horse_name=horse_name,version=version,roster_names=roster_names)
     raise ValueError("Version de chronologie inconnue.")

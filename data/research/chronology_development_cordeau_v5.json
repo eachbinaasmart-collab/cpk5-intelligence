@@ -1,0 +1,200 @@
+{
+  "schema": "cpk5-chronology-development-audit-v1",
+  "status": "DEVELOPMENT_ONLY_NOT_INDEPENDENT_NOT_PRECISION",
+  "race_id": "2027-01-01/R1/C6",
+  "source_url": "https://online.turfinfo.api.pmu.fr/rest/client/7/programme/01012027/R1/C6/participants",
+  "payload_sha256": "ee4c147ef5c54cd056ed3960a4ebe5a5d00d8f5b0f1cfb273fb4d111af16024c",
+  "comments": 16,
+  "summary": {
+    "cpk5-comment-chronology-v3": {
+      "comments_with_events": 7,
+      "events": 8
+    },
+    "cpk5-comment-chronology-v4": {
+      "comments_with_events": 7,
+      "events": 8
+    },
+    "cpk5-comment-chronology-v5": {
+      "comments_with_events": 15,
+      "events": 43
+    }
+  },
+  "records": [
+    {
+      "horse_number": 1,
+      "horse_name": "MIDWAY LADY",
+      "source": "DATAHIPPIQUE",
+      "text_sha256": "1885afbf6e3c8a68261657e426ee4fe9f2827103ed68695205bf6ca1245cfbb6",
+      "event_counts": {
+        "cpk5-comment-chronology-v3": 1,
+        "cpk5-comment-chronology-v4": 1,
+        "cpk5-comment-chronology-v5": 4
+      }
+    },
+    {
+      "horse_number": 2,
+      "horse_name": "LOOPING DAY",
+      "source": "DATAHIPPIQUE",
+      "text_sha256": "6d4819160b5fbf2c70f7d0967d06f84e11050faef76e7e0ccc5a2d8127edcf8d",
+      "event_counts": {
+        "cpk5-comment-chronology-v3": 0,
+        "cpk5-comment-chronology-v4": 0,
+        "cpk5-comment-chronology-v5": 0
+      }
+    },
+    {
+      "horse_number": 3,
+      "horse_name": "MONZON NORMAND",
+      "source": "DATAHIPPIQUE",
+      "text_sha256": "3f41c174b9375ca2d17d0b260fb1ca1dfeb586b3d5c36b596f95059045c9af10",
+      "event_counts": {
+        "cpk5-comment-chronology-v3": 0,
+        "cpk5-comment-chronology-v4": 0,
+        "cpk5-comment-chronology-v5": 1
+      }
+    },
+    {
+      "horse_number": 4,
+      "horse_name": "LOUIS VITTON MIJO",
+      "source": "DATAHIPPIQUE",
+      "text_sha256": "4c051ab8cc0f0e7dd883f4adac56337bb3129facda9242761b087c450a6d27b1",
+      "event_counts": {
+        "cpk5-comment-chronology-v3": 1,
+        "cpk5-comment-chronology-v4": 1,
+        "cpk5-comment-chronology-v5": 2
+      }
+    },
+    {
+      "horse_number": 5,
+      "horse_name": "L'AMOURPOURBLANCA",
+      "source": "DATAHIPPIQUE",
+      "text_sha256": "5face1bd0461e637475ed744bbc3263bcc90c06abdde54cf1e220a5fcb341109",
+      "event_counts": {
+        "cpk5-comment-chronology-v3": 0,
+        "cpk5-comment-chronology-v4": 0,
+        "cpk5-comment-chronology-v5": 2
+      }
+    },
+    {
+      "horse_number": 6,
+      "horse_name": "MANHATTAN EMGE",
+      "source": "DATAHIPPIQUE",
+      "text_sha256": "85c70584ac19da1091124fb79e41055d81c798299708c5e3ced064a10f4e01cb",
+      "event_counts": {
+        "cpk5-comment-chronology-v3": 0,
+        "cpk5-comment-chronology-v4": 0,
+        "cpk5-comment-chronology-v5": 2
+      }
+    },
+    {
+      "horse_number": 7,
+      "horse_name": "MAGNUM DU CHOQUEL",
+      "source": "DATAHIPPIQUE",
+      "text_sha256": "ac27603903d20e2b480d7bcb795b45d976f72be43979391b2fd5959343a5d6e4",
+      "event_counts": {
+        "cpk5-comment-chronology-v3": 1,
+        "cpk5-comment-chronology-v4": 1,
+        "cpk5-comment-chronology-v5": 1
+      }
+    },
+    {
+      "horse_number": 8,
+      "horse_name": "IZOD ZET",
+      "source": "DATAHIPPIQUE",
+      "text_sha256": "adcd4ae488cd12587d92ece21a058d00ea1ef800ddd494893373becc7cc7eb7c",
+      "event_counts": {
+        "cpk5-comment-chronology-v3": 1,
+        "cpk5-comment-chronology-v4": 1,
+        "cpk5-comment-chronology-v5": 2
+      }
+    },
+    {
+      "horse_number": 9,
+      "horse_name": "LIZZANO D'ALOUETTE",
+      "source": "DATAHIPPIQUE",
+      "text_sha256": "943576e975e3faeb8252dc615864c4ee76b8a0a0f93e0e6158ac3976ce4d3aa4",
+      "event_counts": {
+        "cpk5-comment-chronology-v3": 0,
+        "cpk5-comment-chronology-v4": 0,
+        "cpk5-comment-chronology-v5": 5
+      }
+    },
+    {
+      "horse_number": 10,
+      "horse_name": "MAGICO DE LOU",
+      "source": "DATAHIPPIQUE",
+      "text_sha256": "358e66cb6951bed914259f059f86584846d96c02d884cb6a8834e6ede8f0e3d5",
+      "event_counts": {
+        "cpk5-comment-chronology-v3": 2,
+        "cpk5-comment-chronology-v4": 2,
+        "cpk5-comment-chronology-v5": 5
+      }
+    },
+    {
+      "horse_number": 11,
+      "horse_name": "AUGUST ZONETT",
+      "source": "DATAHIPPIQUE",
+      "text_sha256": "f6779e07625dd9625a21ceb9d7f485cd47051cc5a8b6cd07bdfb3be807dd7b2b",
+      "event_counts": {
+        "cpk5-comment-chronology-v3": 0,
+        "cpk5-comment-chronology-v4": 0,
+        "cpk5-comment-chronology-v5": 3
+      }
+    },
+    {
+      "horse_number": 12,
+      "horse_name": "PREACHERMAN",
+      "source": "DATAHIPPIQUE",
+      "text_sha256": "8e7fa7c3463fe6dd48967e1f962a0b234505cc8217201c30e7b9f4b3ac81b682",
+      "event_counts": {
+        "cpk5-comment-chronology-v3": 0,
+        "cpk5-comment-chronology-v4": 0,
+        "cpk5-comment-chronology-v5": 4
+      }
+    },
+    {
+      "horse_number": 13,
+      "horse_name": "MAKE YOUR DAY",
+      "source": "DATAHIPPIQUE",
+      "text_sha256": "c85c7ec41fb6674279bdf7437ce10557b4e7fdf388b963bac9b72e5c5b997713",
+      "event_counts": {
+        "cpk5-comment-chronology-v3": 1,
+        "cpk5-comment-chronology-v4": 1,
+        "cpk5-comment-chronology-v5": 2
+      }
+    },
+    {
+      "horse_number": 14,
+      "horse_name": "GUARDAMI",
+      "source": "DATAHIPPIQUE",
+      "text_sha256": "5052e1e26939b3fa9e6d791757c2b1841f405c671d3d0212fc6ae943720a1e99",
+      "event_counts": {
+        "cpk5-comment-chronology-v3": 0,
+        "cpk5-comment-chronology-v4": 0,
+        "cpk5-comment-chronology-v5": 5
+      }
+    },
+    {
+      "horse_number": 15,
+      "horse_name": "MELODY DE VIVOIN",
+      "source": "DATAHIPPIQUE",
+      "text_sha256": "3796fa67c311a50479eb25be11927f0827ebbef5c79e28d5528b99df82d79819",
+      "event_counts": {
+        "cpk5-comment-chronology-v3": 0,
+        "cpk5-comment-chronology-v4": 0,
+        "cpk5-comment-chronology-v5": 1
+      }
+    },
+    {
+      "horse_number": 16,
+      "horse_name": "GOGGIA",
+      "source": "DATAHIPPIQUE",
+      "text_sha256": "7e59abf89c2417ccc3a9079489a1b7a35ea5474d1f7e21fdcb1f0e4d8bf24c5c",
+      "event_counts": {
+        "cpk5-comment-chronology-v3": 1,
+        "cpk5-comment-chronology-v4": 1,
+        "cpk5-comment-chronology-v5": 4
+      }
+    }
+  ]
+}

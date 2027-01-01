@@ -8,13 +8,13 @@ import argparse
 import json
 from pathlib import Path
 from app.chronology_evaluation import bind_manifest,evaluate_annotations,evaluate_partition
-from app.qualitative_chronology import VERSION,LEGACY_VERSION,V2_VERSION,V3_VERSION
+from app.qualitative_chronology import VERSION,LEGACY_VERSION,V2_VERSION,V3_VERSION,V4_VERSION
 
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("--manifest",required=True,type=Path)
     p.add_argument("--texts",required=True,type=Path)
-    p.add_argument("--version",choices=(LEGACY_VERSION,V2_VERSION,V3_VERSION,VERSION),default=VERSION)
+    p.add_argument("--version",choices=(LEGACY_VERSION,V2_VERSION,V3_VERSION,V4_VERSION,VERSION),default=VERSION)
     p.add_argument("--split-plan",type=Path)
     p.add_argument("--partition",choices=("training","validation"))
     p.add_argument("--reference-manifest",type=Path,help="Private independently approved reference; digest must match the repository trust registry.")

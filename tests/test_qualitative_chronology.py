@@ -87,3 +87,41 @@ class QualitativeTimeline(unittest.TestCase):
                        "A tardé à trouver le passage si le rythme le permettait"):
             self.assertEqual(extract_chronology(phrase)["events"],[])
         self.assertEqual(extract_chronology("A progressé")["events"][0]["value"],"MOVED_FORWARD")
+
+    def test_named_rival_roles_are_roster_bound(self):
+        from app.qualitative_chronology import V4_VERSION
+        # Exact grammatical forms from development observations, but no
+        # full PMU commentary and no real rival identities in test fixtures.
+        text="A progressé à l'abri d'ALPHA dans la montée"
+        kwargs=dict(horse_name="BETA",roster_names=["ALPHA","BETA","GAMMA"])
+        event=extract_chronology(text,**kwargs)["events"][0]
+        self.assertEqual((event["value"],event["phase"],event["rival_name"]),
+                         ("EFFORT_WITH_COVER","ASCENT","ALPHA"))
+        self.assertEqual(extract_chronology(text,version=V4_VERSION,**kwargs)["events"],[])
+        for names in (None,["BETA","GAMMA"],["ALPHA","ALPHA","BETA"],["ALPHA","GAMMA"]):
+            self.assertEqual(extract_chronology(text,horse_name="BETA",roster_names=names)["events"],[])
+        self.assertEqual(extract_chronology(text,horse_name="ALPHA",roster_names=kwargs["roster_names"])["events"],[])
+        self.assertEqual(extract_chronology("ALPHA a progressé à l'abri de GAMMA, puis a bien terminé",**kwargs)["events"],[])
+        self.assertEqual(extract_chronology("A progressé à l'abri de INCONNU, puis a bien terminé",**kwargs)["events"],[])
+
+    def test_cordeau_real_form_fragments_not_full_comments(self):
+        kwargs=dict(horse_name="BETA",roster_names=["ALPHA","BETA"])
+        cases={
+            "A subi les attaques dans les 100 derniers mètres":["ATTACKS_SUBJECTED"],
+            "A tardé à pouvoir être lancé dans la ligne droite":["DELAYED_LAUNCH"],
+            "Rapproché en dehors pour venir aux avant-postes dans la montée":["MOVED_TO_FRONT_GROUP_OUTSIDE"],
+            "N'a pu suivre le rythme dans le dernier tournant":["FOLLOWED_PACE"],
+            "Longtemps à l'arrière-garde, dans le wagon de trois, à l'abri d'ALPHA, a très bien sprinté":
+                ["REAR_GROUP","WIDE_GROUP","COVERED_POSITION","SPRINTED_WELL"],
+        }
+        for text,values in cases.items():
+            with self.subTest(text=text):
+                events=extract_chronology(text,**kwargs)["events"]
+                self.assertEqual([e["value"] for e in events],values)
+                for event in events:
+                    p=event["evidence"]
+                    self.assertEqual(text[p["start"]:p["end"]],p["text"])
+        event=extract_chronology("A subi les attaques",**kwargs)["events"][0]
+        self.assertNotEqual(event["value"],"ATTACKED")
+        event=extract_chronology("N'a pu suivre le rythme dans le dernier tournant",**kwargs)["events"][0]
+        self.assertEqual(event["polarity"],"NEGATED")

@@ -19,7 +19,7 @@ def _signature(event,text,*,predicted=False):
         raise ValueError("Span annoté invalide.")
     if predicted and p["text"]!=text[a:b]:
         raise ValueError("Preuve extraite divergente.")
-    return (a,b,*(event[k] for k in FIELDS))
+    return (a,b,*(event[k] for k in FIELDS),event.get("rival_name"))
 
 
 def evaluate_annotations(rows,*,version=VERSION):
@@ -27,6 +27,11 @@ def evaluate_annotations(rows,*,version=VERSION):
     Every row needs an explicit gold list (empty means reviewed with no label).
     Report exact match; incomplete phase or unsupported event counts as a miss.
     """
+    rows=list(rows)
+    rosters={}
+    for row in rows:
+        if row.get("race_id") and isinstance(row.get("horse_name"),str):
+            rosters.setdefault(row["race_id"],[]).append(row["horse_name"])
     seen=set();tp=fp=fn=coverage=comments=0
     by_kind=Counter();by_value=Counter()
     for row in rows:
@@ -37,7 +42,8 @@ def evaluate_annotations(rows,*,version=VERSION):
         if not isinstance(text,str) or not isinstance(row["gold"],list):
             raise ValueError("Annotation absente.")
         observed=extract_chronology(text,horse_name=row.get("horse_name"),
-                                    source=row.get("source"),version=version)["events"]
+                                    source=row.get("source"),version=version,
+                                    roster_names=rosters.get(row.get("race_id")))["events"]
         g=[_signature(e,text) for e in row["gold"]]
         p=[_signature(e,text,predicted=True) for e in observed]
         if len(set(g))!=len(g) or len(set(p))!=len(p):

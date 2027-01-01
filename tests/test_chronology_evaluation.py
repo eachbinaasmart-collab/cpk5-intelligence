@@ -149,3 +149,17 @@ class PartitionTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 evaluate_partition(plan,rows,split="validation",reference_manifest=forged)
             scorer.assert_not_called()
+
+    def test_rival_identity_is_scored_and_rosters_are_race_local(self):
+        from app.chronology_evaluation import evaluate_annotations
+        from app.qualitative_chronology import extract_chronology
+        text="A progressé à l'abri d'ALPHA"
+        e=extract_chronology(text,horse_name="BETA",roster_names=["BETA","ALPHA"])["events"][0]
+        gold={**e,**e["evidence"]}
+        row={"id":"B","race_id":"R1","horse_name":"BETA","text":text,"gold":[gold]}
+        peer={"id":"A","race_id":"R1","horse_name":"ALPHA","text":"","gold":[],"is_comment":False}
+        self.assertEqual(evaluate_annotations([row,peer])["strict_tp"],1)
+        self.assertEqual(evaluate_annotations([row,dict(peer,race_id="R2")])["strict_tp"],0)
+        altered=dict(row,gold=[dict(gold,rival_name="GAMMA")])
+        r=evaluate_annotations([altered,peer])
+        self.assertEqual((r["strict_tp"],r["strict_fp"],r["strict_fn"]),(0,1,1))

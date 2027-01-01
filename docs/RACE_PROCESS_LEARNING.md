@@ -240,3 +240,24 @@ Chaque preuve conserve le fragment exact et les offsets du commentaire.
 Les anciennes prévisions V6 restent rejouables avec la grammaire V3 ;
 les versions V1 à V5 sont également préservées. Les nouvelles données
 de course ne doivent jamais modifier le gel original.
+
+### V8 / grammaire V5 : contrôle sur le corpus de développement Cordeau
+
+La lecture directe PMU des 16 commentaires de R1C6 du 1er janvier a
+reproduit V3/V4 : 7/16 et 8 événements. V5 : 15/16 et 43 événements.
+Ce sont des mesures de couverture sur une course utilisée pour développer
+les règles, pas des mesures de précision ni une validation hors échantillon.
+Les événements du n°2 restent inconnus. Aucun texte intégral n'est publié :
+le manifeste `data/research/chronology_development_cordeau_v5.json` fixe
+les identités, sources, empreintes et nombres d'événements. Pour reproduire,
+utiliser `python -m scripts.audit_chronology_development --payload <JSON PMU privé>`.
+Le contrôleur refuse une cohorte ou un commentaire divergent.
+
+Les relations nommées de V5 exigent un autre partant identifié sans
+ambiguïté dans la même course (nom normalisé, pas de correspondance
+approximative). Un rival inconnu, dupliqué ou identique au sujet bloque
+l'événement et l'attribution implicite suivante. Les attaques subies ne
+sont pas des attaques lancées ; le dégagement tardif n'est pas une
+mesure de vitesse. Le score strict vérifie également le nom du rival.
+La grammaire V4 et les prévisions V7 restent immuables. Le plan et le
+registre de confiance du corpus indépendant restent inchangés.
