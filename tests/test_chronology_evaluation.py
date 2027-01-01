@@ -99,6 +99,8 @@ class PartitionTests(unittest.TestCase):
         reference={"schema":"cpk5-chronology-validation-reference-v1",
                    "plan_sha256":_canonical_sha256(plan),"labels":labels,
                    "taxonomy_version":TAXONOMY_VERSION,"taxonomy_sha256":TAXONOMY_SHA256}
+        reference["human_review"]={"reviewer_id":"synthetic","reviewer_type":"QUALIFIED_HUMAN","qualification":"synthetic fixture",
+                                   "reviewed_without_model_output":True,"reviewed_rows":len(labels),"reasons_sha256":"0"*64}
         with tempfile.TemporaryDirectory() as d:
             root=Path(d)/"trust.json"
             root.write_text(json.dumps({"schema":"cpk5-chronology-validation-trust-v1",
@@ -108,6 +110,17 @@ class PartitionTests(unittest.TestCase):
                 result=evaluate_partition(plan,rows,split="validation",reference_manifest=reference)
                 self.assertEqual(result["strict_tp"],2)
                 self.assertEqual(result["validation_status"],"APPROVED_REFERENCE_MATCHED")
+                self.assertEqual(result["semantic_tp"],2)
+                missing=dict(reference);missing.pop("human_review")
+                for bad in (missing,dict(reference,human_review=dict(reference["human_review"],reviewed_rows=1))):
+                    original=root.read_text()
+                    trust_payload=json.loads(original);trust_payload["approved_reference_sha256"]=_canonical_sha256(bad)
+                    root.write_text(json.dumps(trust_payload))
+                    with patch("app.chronology_evaluation.evaluate_annotations") as scorer:
+                        with self.assertRaises(ValueError):evaluate_partition(plan,rows,split="validation",reference_manifest=bad)
+                        scorer.assert_not_called()
+                    root.write_text(original)
+
                 self.assertEqual(result["validation_reference_sha256"],_canonical_sha256(reference))
                 cases=[
                     [dict(rows[0],horse_number=99),rows[1]],
@@ -183,6 +196,8 @@ class PartitionTests(unittest.TestCase):
                    annotation_status="INDEPENDENT_REVIEWED",gold=gold)
         ref={"schema":"cpk5-chronology-validation-reference-v1","plan_sha256":_canonical_sha256(plan),"labels":[label],
              "taxonomy_version":TAXONOMY_VERSION,"taxonomy_sha256":TAXONOMY_SHA256}
+        ref["human_review"]={"reviewer_id":"synthetic","reviewer_type":"QUALIFIED_HUMAN","qualification":"synthetic fixture",
+                             "reviewed_without_model_output":True,"reviewed_rows":1,"reasons_sha256":"0"*64}
         with tempfile.TemporaryDirectory() as d:
             trust=Path(d)/"trust.json"
             trust.write_text(json.dumps({"schema":"cpk5-chronology-validation-trust-v1",
@@ -225,6 +240,8 @@ class PopulationTests(unittest.TestCase):
         reference={"schema":"cpk5-chronology-validation-reference-v1","plan_sha256":_canonical_sha256(plan),
                    "labels":labels,"taxonomy_version":TAXONOMY_VERSION,"taxonomy_sha256":TAXONOMY_SHA256}
         rows=[dict(l,text=text) for l in labels]
+        reference["human_review"]={"reviewer_id":"synthetic","reviewer_type":"QUALIFIED_HUMAN","qualification":"synthetic fixture",
+                                   "reviewed_without_model_output":True,"reviewed_rows":len(labels),"reasons_sha256":"0"*64}
         with tempfile.TemporaryDirectory() as d:
             root=Path(d)/"trust.json"
             root.write_text(json.dumps({"schema":"cpk5-chronology-validation-trust-v1",

@@ -35,7 +35,8 @@ def evaluate_annotations(rows,*,version=VERSION):
         if row.get("race_id") and isinstance(row.get("horse_name"),str):
             rosters.setdefault(row["race_id"],[]).append(row["horse_name"])
     seen=set();tp=fp=fn=coverage=comments=0
-    by_kind=Counter();by_value=Counter()
+    by_kind=Counter();by_value=Counter();semantic_kind=Counter();semantic_value=Counter()
+    stp=sfp=sfn=0
     for row in rows:
         key=row["id"]
         if key in seen:raise ValueError("Annotation dupliquée.")
@@ -56,6 +57,12 @@ def evaluate_annotations(rows,*,version=VERSION):
             for event in events:
                 by_kind[event[2],label]+=1
                 by_value[event[3],label]+=1
+        # Semantic matching is separate, ignoring offsets only. Multisets retain repeated events.
+        gc,pc=Counter(e[2:] for e in gs),Counter(e[2:] for e in ps)
+        stp+=sum((gc&pc).values());sfp+=sum((pc-gc).values());sfn+=sum((gc-pc).values())
+        for label,events in (("tp",gc&pc),("fp",pc-gc),("fn",gc-pc)):
+            for e,n in events.items():
+                semantic_kind[e[0],label]+=n;semantic_value[e[1],label]+=n
         # A disclaimer or blank can be annotated as non-comment and is still
         # checked for false positives.
         if row.get("is_comment",True):
@@ -74,7 +81,13 @@ def evaluate_annotations(rows,*,version=VERSION):
             "strict_tp":tp,"strict_fp":fp,"strict_fn":fn,
             "strict_precision":tp/(tp+fp) if tp+fp else None,
             "strict_recall":tp/(tp+fn) if tp+fn else None,
-            "strict_f1":2*tp/(2*tp+fp+fn) if 2*tp+fp+fn else None}
+            "strict_f1":2*tp/(2*tp+fp+fn) if 2*tp+fp+fn else None,
+            "semantic_tp":stp,"semantic_fp":sfp,"semantic_fn":sfn,
+            "semantic_precision":stp/(stp+sfp) if stp+sfp else None,
+            "semantic_recall":stp/(stp+sfn) if stp+sfn else None,
+            "semantic_f1":2*stp/(2*stp+sfp+sfn) if 2*stp+sfp+sfn else None,
+            "semantic_by_event_kind":summarize(semantic_kind),
+            "semantic_by_event_value":summarize(semantic_value)}
 
 
 def bind_manifest(manifest, texts_by_id):
@@ -170,6 +183,15 @@ def _verify_validation_reference(plan, rows, reference):
     labels=reference.get("labels")
     if not isinstance(labels,list):
         raise ValueError("Manifeste indépendant incomplet.")
+    human=reference.get("human_review")
+    if (not isinstance(human,dict) or human.get("reviewer_type")!="QUALIFIED_HUMAN"
+            or not isinstance(human.get("reviewer_id"),str) or not human["reviewer_id"].strip()
+            or not isinstance(human.get("qualification"),str) or not human["qualification"].strip()
+            or human.get("reviewed_without_model_output") is not True
+            or type(human.get("reviewed_rows")) is not int or human["reviewed_rows"]!=len(labels)
+            or not isinstance(human.get("reasons_sha256"),str)
+            or len(human["reasons_sha256"])!=64 or any(c not in "0123456789abcdef" for c in human["reasons_sha256"])):
+        raise ValueError("Revue humaine qualifiée complète de la référence requise.")
     expected={};ids=set()
     for line in labels:
         key,pinned=_reference_identity(line)

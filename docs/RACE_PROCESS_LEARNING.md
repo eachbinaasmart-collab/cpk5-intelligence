@@ -318,3 +318,26 @@ and response digests are recorded in the pinned split plan. The strict
 approved-reference evaluator produces target-only metrics and a separate
 ordinary auxiliary report, never a pooled score. The reference remains
 unapproved. See [Quinté+ target policy](QUINTE_TARGET_POLICY.md).
+
+### Full human arbitration and semantic agreement (2027-01-01)
+
+The two AI worksheets are blind reviews, not certified gold. Exact agreement
+requires identical offsets and all label fields. Semantic agreement drops
+only the two offsets, preserving kind, value, polarity, phase, line and
+rival, and matching repeated labels one-to-one as multisets. Report both
+metrics and the offset-only / semantic dispute counts per verified
+population. Model evaluation reports the same two matching conventions
+only after trusted reference approval; it does not change the extractor.
+
+The qualified human must review **every** comment in the reserved corpus,
+including exact AI agreements, independently of model output. Each decision
+requires an explicit reviewed gold list (possibly empty) and a reason.
+`arbitrate` rejects incomplete reviews and requires the named reviewer's
+qualification and blind-review attestation. The attached human review facts
+are declarations, not proof of identity or qualification: a responsible
+human maintainer must verify these before approving the reference digest.
+The approved-reference evaluator also rejects missing or incomplete human
+review metadata. Approval remains null; neither two AI reviews nor an
+agreement score can substitute for this gate. Do not use any reserved
+comments to tune V5. Nozay can run private prospective research regardless
+of this separate reader certification; no retrospective changes.

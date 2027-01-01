@@ -54,7 +54,12 @@ class BusinessTaxonomyTests(unittest.TestCase):
                 with self.assertRaises(ValueError):agree(self.plan,self.ids,self.texts,a,changed)
             changed=copy.deepcopy(b);changed["taxonomy"]["event_types"]["POSITION_CHANGE"].remove("OVERTAKEN")
             with self.assertRaises(ValueError):agree(self.plan,self.ids,self.texts,a,changed)
-            ref=arbitrate(self.plan,self.ids,self.texts,a,b,{"reviewer_id":"C","labels":[]})
+            resolution={"reviewer_id":"C","reviewer_type":"QUALIFIED_HUMAN","qualification":"synthetic fixture",
+                        "reviewed_without_model_output":True,"labels":[]}
+            with self.assertRaises(ValueError):arbitrate(self.plan,self.ids,self.texts,a,b,resolution)
+            resolution["labels"]=[dict(id=k,review_status="REVIEWED",gold=[e],reason="synthetic review")
+                                  for k,e in zip(self.texts,self.events)]
+            ref=arbitrate(self.plan,self.ids,self.texts,a,b,resolution)
             self.assertEqual(ref["taxonomy_sha256"],TAXONOMY_SHA256)
             self.assertEqual([l["gold"][0]["value"] for l in ref["labels"]],["OVERTAKEN","STARTED_BEHIND"])
 
@@ -63,6 +68,8 @@ class BusinessTaxonomyTests(unittest.TestCase):
                 for row,event in zip(self.ids,self.events)]
         ref={"schema":"cpk5-chronology-validation-reference-v1","plan_sha256":_canonical_sha256(self.plan),
              "taxonomy_version":TAXONOMY_VERSION,"taxonomy_sha256":TAXONOMY_SHA256,"labels":labels}
+        ref["human_review"]={"reviewer_id":"synthetic","reviewer_type":"QUALIFIED_HUMAN","qualification":"synthetic fixture",
+                             "reviewed_without_model_output":True,"reviewed_rows":len(labels),"reasons_sha256":"0"*64}
         rows=[dict(label,text=self.texts[label["id"]]) for label in labels]
         with tempfile.TemporaryDirectory() as d:
             trust=Path(d)/"synthetic-trust.json"

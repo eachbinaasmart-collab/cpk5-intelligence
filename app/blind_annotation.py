@@ -1,6 +1,6 @@
 """Independent double annotation, no invocation of the chronology extractor."""
 from collections import Counter
-from app.chronology_evaluation import _canonical_sha256, _signature, validate_race_partitions
+from app.chronology_evaluation import _canonical_sha256, _signature, validate_race_partitions, validation_populations
 from app.annotation_schema import (validate_gold_event, validate_taxonomy_binding,
                                    taxonomy_manifest, TAXONOMY_VERSION, TAXONOMY_SHA256)
 import hashlib
@@ -66,41 +66,71 @@ def _checked_review(review, rows, texts):
     if set(checked)!=set(rows):raise ValueError("Revue incomplète")
     return checked
 
+def _agreement(rows, a, b):
+    """Multiset semantic matching drops ONLY offsets; repeated events count."""
+    exact_counts=Counter(); semantic_counts=Counter()
+    disputes=[]; offsets_only=[]; semantic_disputes=[]
+    for key in rows:
+        left,right=a[key][0],b[key][0]
+        ls,rs=Counter(e[2:] for e in left),Counter(e[2:] for e in right)
+        if left!=right:
+            disputes.append(key)
+            (offsets_only if ls==rs else semantic_disputes).append(key)
+        for side,events in (("both",left&right),("first_only",left-right),("second_only",right-left)):
+            for e in events:exact_counts[e[2],side]+=1
+        for side,events in (("both",ls&rs),("first_only",ls-rs),("second_only",rs-ls)):
+            for e,n in events.items():semantic_counts[e[0],side]+=n
+    def summary(counts):
+        def metric(t,x,y):
+            return {"both":t,"first_only":x,"second_only":y,
+                    "positive_agreement_f1":2*t/(2*t+x+y) if 2*t+x+y else None}
+        kinds={k for k,_ in counts}
+        return (metric(*(sum(counts[k,side] for k in kinds) for side in ("both","first_only","second_only"))),
+                {k:metric(*(counts[k,side] for side in ("both","first_only","second_only"))) for k in sorted(kinds)})
+    exact,by_kind=summary(exact_counts); semantic,by_semantic_kind=summary(semantic_counts)
+    return {"reviewed":len(rows),"exact_row_agreement":len(rows)-len(disputes),
+            "semantic_row_agreement":len(rows)-len(semantic_disputes),
+            "disagreement_ids":disputes,"offsets_only_ids":offsets_only,
+            "semantic_disagreement_ids":semantic_disputes,"exact":exact,"semantic":semantic,
+            "by_kind":by_kind,"semantic_by_kind":by_semantic_kind,
+            "status":"ALL_ROWS_HUMAN_REVIEW_REQUIRED"}
+
 def agree(plan,identities,texts,first,second):
     rows=prepare_reference(plan,identities,texts)
     a,b=(_checked_review(x,rows,texts) for x in (first,second))
     if first["reviewer_id"]==second["reviewer_id"]:raise ValueError("Deux annotateurs distincts requis")
-    counts=Counter(); disputes=[]
-    for key in rows:
-        left,right=a[key][0],b[key][0]
-        if left!=right:disputes.append(key)
-        for side,events in (("both",left&right),("first_only",left-right),("second_only",right-left)):
-            for e in events:counts[e[2],side]+=1
-    by_kind={}
-    for kind in sorted({k for k,_ in counts}):
-        t,x,y=(counts[kind,k] for k in ("both","first_only","second_only"))
-        by_kind[kind]={"both":t,"first_only":x,"second_only":y,"positive_agreement_f1":2*t/(2*t+x+y)}
-    return {"reviewed":len(rows),"exact_row_agreement":len(rows)-len(disputes),
-            "disagreement_ids":disputes,"by_kind":by_kind,"status":"ARBITRATION_REQUIRED" if disputes else "AGREED_NOT_APPROVED"}
+    report=_agreement(rows,a,b)
+    # Old synthetic/development plans without populations retain diagnostics only.
+    if any("programme_evidence" in r or "quinte_status" in r for r in plan["validation"]):
+        populations=validation_populations(plan)
+        report["by_population"]={p:_agreement([k for k,r in rows.items() if populations[r["race_id"]]==p],a,b)
+                                 for p in sorted(set(populations.values()))}
+    return report
 
 def arbitrate(plan,identities,texts,first,second,resolution):
-    report=agree(plan,identities,texts,first,second)
+    agree(plan,identities,texts,first,second)
     rows=prepare_reference(plan,identities,texts)
-    a=_checked_review(first,rows,texts)
     if (not isinstance(resolution.get("reviewer_id"),str) or not resolution["reviewer_id"].strip()
             or resolution["reviewer_id"] in (first["reviewer_id"],second["reviewer_id"])):
         raise ValueError("Arbitre distinct requis")
-    disputed=set(report["disagreement_ids"]); decisions={}
+    if (resolution.get("reviewer_type")!="QUALIFIED_HUMAN"
+            or not isinstance(resolution.get("qualification"),str) or not resolution["qualification"].strip()
+            or resolution.get("reviewed_without_model_output") is not True):
+        raise ValueError("Attestation de revue humaine qualifiée à l'aveugle requise")
+    decisions={}; reasons={}
     for r in resolution["labels"]:
         key=r["id"]
-        if (key not in disputed or key in decisions or r.get("review_status")!="REVIEWED"
+        if (key not in rows or key in decisions or r.get("review_status")!="REVIEWED"
                 or not isinstance(r.get("gold"),list) or not isinstance(r.get("reason"),str) or not r["reason"].strip()):
             raise ValueError("Arbitrage incomplet")
         _checked_gold(r["gold"],key,rows,texts)
-        decisions[key]=r["gold"]
-    if set(decisions)!=disputed:raise ValueError("Tous les désaccords doivent être arbitrés")
+        decisions[key]=r["gold"]; reasons[key]=r["reason"]
+    if set(decisions)!=set(rows):raise ValueError("Tous les commentaires doivent être revus, même les accords")
     return {"schema":"cpk5-chronology-validation-reference-v1","plan_sha256":_canonical_sha256(plan),
             "model_commit":FROZEN_MODEL,"taxonomy_version":TAXONOMY_VERSION,"taxonomy_sha256":TAXONOMY_SHA256,
             "review_sha256":[_canonical_sha256(x) for x in (first,second,resolution)],
-            "labels":[{**row,"annotation_status":"INDEPENDENT_REVIEWED","gold":decisions.get(key,a[key][1])}
+            "human_review":{"reviewer_id":resolution["reviewer_id"],"reviewer_type":"QUALIFIED_HUMAN",
+                            "qualification":resolution["qualification"],"reviewed_without_model_output":True,
+                            "reviewed_rows":len(decisions),"reasons_sha256":_canonical_sha256(reasons)},
+            "labels":[{**row,"annotation_status":"INDEPENDENT_REVIEWED","gold":decisions[key]}
                       for key,row in rows.items()]}

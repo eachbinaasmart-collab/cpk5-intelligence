@@ -22,7 +22,7 @@ class Tests(unittest.TestCase):
         with self.assertRaises(ValueError):agree(plan,ids,texts,a,a)
         b["labels"][0]["gold"]=[dict(start=0,end=len(texts["1"]),kind="FINISH_BEHAVIOR",value="FINISHED_WELL",polarity="AFFIRMED",phase="FINISH",line=None)]
         self.assertEqual(agree(plan,ids,texts,a,b)["disagreement_ids"],["1"])
-        resolution={"reviewer_id":"C","labels":[]}
+        resolution={"reviewer_id":"C","reviewer_type":"QUALIFIED_HUMAN","qualification":"synthetic fixture","reviewed_without_model_output":True,"labels":[]}
         with self.assertRaises(ValueError):arbitrate(plan,ids,texts,a,b,resolution)
         resolution["labels"]=[dict(id="1",review_status="REVIEWED",gold=[],reason="Reviewed")]
         self.assertEqual(arbitrate(plan,ids,texts,a,b,resolution)["labels"][0]["gold"],[])
@@ -96,7 +96,7 @@ class Tests(unittest.TestCase):
                 with self.subTest(k=k,v=v),self.assertRaises(ValueError):agree(plan,ids,texts,left,right)
                 # Valid differing reviews cannot launder invalid labels via arbitration.
                 right=copy.deepcopy(b);right["labels"][0]["gold"]=[]
-                resolution={"reviewer_id":"C","labels":[dict(id="1",review_status="REVIEWED",gold=[forged],reason="review")]}
+                resolution={"reviewer_id":"C","reviewer_type":"QUALIFIED_HUMAN","qualification":"synthetic fixture","reviewed_without_model_output":True,"labels":[dict(id="1",review_status="REVIEWED",gold=[forged],reason="review")]}
                 with self.subTest(arbitration=k,v=v),self.assertRaises(ValueError):arbitrate(plan,ids,texts,a,right,resolution)
             # A valid semantic label can have a polarity not covered by grammar.
             for r in (a,b):r["labels"][0]["gold"]=[dict(good,polarity="NEGATED")]
@@ -131,3 +131,33 @@ class Tests(unittest.TestCase):
             limited=reconstruct_history(target,[first,second],reader=S(read=read),cutoff=cutoff,max_races=1)
             self.assertTrue(limited["budget_truncated"])
             self.assertEqual(limited["verified_races"],0)
+
+class SemanticAgreementTests(unittest.TestCase):
+    def test_multiset_and_human_review_even_when_agreed(self):
+        r="2026-12-31/R1/C6"
+        plan={"schema":"cpk5-chronology-split-v1","training":[{"race_id":"2026-12-19/R1/C8"}],
+              "validation":[{"race_id":r,"expected_comments":2,"quinte_status":"QUINTE_PLUS",
+                "programme_evidence":{"hasEParis":True,"paris":[{"typePari":"E_QUINTE_PLUS"}]}}]}
+        texts={"1":"A bien terminé puis a bien terminé","2":"A bien terminé"}
+        ids=[dict(id=k,race_id=r,horse_number=int(k),horse_name="TEST "+k,source="SYNTHETIC",is_comment=True,
+                  text_sha256=hashlib.sha256(t.encode()).hexdigest()) for k,t in texts.items()]
+        a,b=[worksheet(plan,ids,texts,n) for n in ("A","B")]
+        e=dict(start=0,end=14,kind="FINISH_BEHAVIOR",value="FINISHED_WELL",polarity="AFFIRMED",phase="FINISH",line=None)
+        for w in (a,b):
+            for row in w["labels"]:row.update(review_status="REVIEWED",gold=[e])
+        b["labels"][0]["gold"]=[dict(e,start=2)]
+        result=agree(plan,ids,texts,a,b)["by_population"]["QUINTE_PLUS"]
+        self.assertEqual(result["offsets_only_ids"],["1"])
+        self.assertEqual(result["semantic"]["positive_agreement_f1"],1)
+        a["labels"][0]["gold"].append(dict(e,start=20,end=len(texts["1"])))
+        result=agree(plan,ids,texts,a,b)["by_population"]["QUINTE_PLUS"]
+        self.assertEqual(result["semantic_disagreement_ids"],["1"])
+        self.assertEqual(result["semantic"]["first_only"],1)
+        human={"reviewer_id":"C","reviewer_type":"QUALIFIED_HUMAN","qualification":"synthetic fixture",
+               "reviewed_without_model_output":True,"labels":[dict(id="1",review_status="REVIEWED",gold=[e],reason="reviewed")]}
+        with self.assertRaises(ValueError):arbitrate(plan,ids,texts,a,b,human)
+        human["labels"].append(dict(id="2",review_status="REVIEWED",gold=[],reason="human rejects both"))
+        ref=arbitrate(plan,ids,texts,a,b,human)
+        self.assertEqual(ref["human_review"]["reviewed_rows"],2)
+        self.assertEqual(ref["labels"][1]["gold"],[])
+        with self.assertRaises(ValueError):arbitrate(plan,ids,texts,a,b,dict(human,reviewer_type="AI"))
