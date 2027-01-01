@@ -3,7 +3,8 @@ import re
 
 LEGACY_VERSION = "cpk5-comment-chronology-v1"
 V2_VERSION = "cpk5-comment-chronology-v2"
-VERSION = "cpk5-comment-chronology-v3"
+V3_VERSION = "cpk5-comment-chronology-v3"
+VERSION = "cpk5-comment-chronology-v4"
 # Whitelisted verb + complement, full clause match, never keyword lookup.
 STAGES = {
     "au départ": "DEPARTURE",
@@ -170,8 +171,38 @@ for pat,kind,value in (
 ):
     V3_COMPILED.append((re.compile(pat,re.I),kind,value,"AFFIRMED"))
 
+# V4: explicit effort context and trip observations. A line is only a
+# location, not evidence of cover, speed, disadvantage or a causal effect.
+V4_STAGES={**V3_STAGES,"en montant":"ASCENT","au tournant":"TURN_UNSPECIFIED",
+           "dans les 100 derniers mètres":"LAST_100_METERS",
+           "dans les cent derniers mètres":"LAST_100_METERS"}
+V4_STAGE=r"(?P<stage>"+"|".join(re.escape(s) for s in V4_STAGES)+r")"
+V4_RULES=(
+    (r"(?:a progressé|s['’]est rapproché[e]?|a fait son effort) à l['’]abri(?: d['’]autres chevaux)?",
+     "EFFORT","EFFORT_WITH_COVER","AFFIRMED"),
+    (r"(?:a progressé|s['’]est rapproché[e]?|a fait son effort) (?:sans abri|nez au vent)",
+     "EFFORT","EFFORT_WITHOUT_COVER","AFFIRMED"),
+    (r"a (?:dépensé|fourni) son effort","EFFORT","EXPENDED_EFFORT","AFFIRMED"),
+    (r"(?:a )?décroché","POSITION_CHANGE","DROPPED_BY_GROUP","AFFIRMED"),
+    (r"a faibli|a faibli progressivement","EFFORT","WEAKENED","AFFIRMED"),
+    (r"a perdu de la vitesse|a ralenti","EFFORT","LOST_SPEED_REPORTED","AFFIRMED"),
+    (r"a perdu du temps","TRIP_OBSERVATION","LOST_TIME_REPORTED","AFFIRMED"),
+    (r"a tardé à trouver (?:le passage|l['’]ouverture)","TRIP_OBSERVATION","DELAYED_CLEAR_RUN","AFFIRMED"),
+    (r"n['’]a (?:pas )?pu trouver (?:le passage|l['’]ouverture)",
+     "TRIP_OBSERVATION","FOUND_CLEAR_RUN","NEGATED"),
+    (r"a (?:lancé|placé) son attaque|a attaqué","EFFORT","ATTACKED","AFFIRMED"),
+    (r"bien finir","FINISH_BEHAVIOR","FINISHED_WELL","AFFIRMED"),
+)
+V4_COMPILED=[(re.compile(r"(?:"+pat+r")(?: "+V4_STAGE+r")?",re.I),kind,value,polarity)
+             for pat,kind,value,polarity in V4_RULES+V2_RULES+V3_RULES]+V3_COMPILED
+# Whitelist the infinitive continuation; don't split arbitrary future or
+# hypothetical clauses. Evidence retains the exact conjunction and text.
+SPLIT_V4=re.compile(SPLIT_V3.pattern+r"|\s+(?=avant de bien finir(?:[,;.!?]|$))",re.I)
+
 def _extract_v2(text,*,source=None,horse_name=None,version=V2_VERSION):
-    compiled,split,stages=(V2_COMPILED,SPLIT_V2,V2_STAGES) if version==V2_VERSION else (V3_COMPILED,SPLIT_V3,V3_STAGES)
+    compiled,split,stages={V2_VERSION:(V2_COMPILED,SPLIT_V2,V2_STAGES),
+                            V3_VERSION:(V3_COMPILED,SPLIT_V3,V3_STAGES),
+                            VERSION:(V4_COMPILED,SPLIT_V4,V4_STAGES)}[version]
     out={"version":version,"source":source,"order_basis":"COMMENT_TEXT_ORDER_ONLY",
          "evidence_kind":"QUALITATIVE_COMMENT_NOT_MEASURED","events":[],
          "unmatched_clause_count":0,"status":"MISSING"}
@@ -187,7 +218,8 @@ def _extract_v2(text,*,source=None,horse_name=None,version=V2_VERSION):
         while b>a and text[b-1].isspace():b-=1
         if a==b:continue
         fragment=text[a:b]
-        body=re.sub(r"^(?:puis|et|mais)\s+","",fragment,flags=re.I)
+        prefix=r"^(?:puis|et|mais|avant de)\s+" if version==VERSION else r"^(?:puis|et|mais)\s+"
+        body=re.sub(prefix,"",fragment,flags=re.I)
         named=False
         if isinstance(horse_name,str) and horse_name.strip():
             m=re.match(re.escape(horse_name.strip())+r"\s+",body,re.I)
@@ -199,7 +231,10 @@ def _extract_v2(text,*,source=None,horse_name=None,version=V2_VERSION):
             out["unmatched_clause_count"]+=1
             continue
         event=None
-        if named or implicit_allowed:
+        # An infinitive alone is not a completed observation. Only the
+        # explicit continuation of an attributed V4 clause can support it.
+        continuation_ok=not (version==VERSION and body.lower()=="bien finir" and not re.match(r"^avant de\s+",fragment,re.I))
+        if (named or implicit_allowed) and continuation_ok:
             for rule,kind,value,polarity in compiled:
                 m=rule.fullmatch(body)
                 if m:
@@ -221,5 +256,5 @@ def _extract_v2(text,*,source=None,horse_name=None,version=V2_VERSION):
 
 def extract_chronology(text,*,source=None,horse_name=None,version=VERSION):
     if version==LEGACY_VERSION:return _extract_v1(text,source=source,horse_name=horse_name)
-    if version in (V2_VERSION,VERSION):return _extract_v2(text,source=source,horse_name=horse_name,version=version)
+    if version in (V2_VERSION,V3_VERSION,VERSION):return _extract_v2(text,source=source,horse_name=horse_name,version=version)
     raise ValueError("Version de chronologie inconnue.")

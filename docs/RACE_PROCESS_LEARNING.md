@@ -218,3 +218,25 @@ référence privée approuvée ; sans partition, la métrique est explicitement
 provisoire. Une empreinte ne prouve pas à elle seule l'origine PMU ni
 l'indépendance humaine : ces contrôles incombent à la revue de la
 référence avant l'approbation du registre.
+
+### V7 / grammaire V4 : déroulement et couverture d'effort
+
+Le Prix Dominik Cordeau du 1er janvier 2027 (R1C6) est un nouveau cas de
+développement, jamais une course de validation de V4. Audit utilisateur :
+V3 7/16 commentaires reconnus, 8 événements, chiffres non reproduits par
+le développeur faute d'accès aux textes PMU intégraux. Les tests V4
+reprennent des formulations synthétiques issues de la description de
+l'utilisateur, non les commentaires bruts. Le plan de validation
+Salvanhac / Ariste Hémard et son empreinte restent inchangés.
+
+Les observations explicitement rapportées distinguent effort avec abri,
+effort sans abri, dépense d'effort, attaque, perte qualitative de
+vitesse, faiblesse finale, perte de temps rapportée, dégagement tardif
+ou impossible. Une deuxième ligne ne décrit qu'un placement, pas un
+handicap ni la présence d'un abri. Ces événements ne sont ni des
+chronos, ni un modèle du rythme, ni des labels de causalité. Aucun
+effet prédictif ou pondération de position n'est adopté à ce stade.
+Chaque preuve conserve le fragment exact et les offsets du commentaire.
+Les anciennes prévisions V6 restent rejouables avec la grammaire V3 ;
+les versions V1 à V5 sont également préservées. Les nouvelles données
+de course ne doivent jamais modifier le gel original.

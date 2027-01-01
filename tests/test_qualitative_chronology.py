@@ -51,3 +51,39 @@ class QualitativeTimeline(unittest.TestCase):
         self.assertEqual(current[1]["phase"],"LAST_TURN")
         self.assertNotIn(bytes([8]),(Path(__file__).resolve().parents[1]/"app/qualitative_chronology.py").read_bytes())
         self.assertEqual(extract_chronology("Un rival a progressé mais bloqué dans le dernier tournant")["events"],[])
+
+    def test_cordeau_development_paraphrases_distinct_observations(self):
+        # User-reported paraphrases, not verbatim PMU or independent labels.
+        cases={
+            "A pris la tête mais a faibli dans les 100 derniers mètres":
+                ["TOOK_LEAD","WEAKENED"],
+            "A dépensé son effort en montant puis décroché au tournant":
+                ["EXPENDED_EFFORT","DROPPED_BY_GROUP"],
+            "A perdu du temps dans le dernier tournant":["LOST_TIME_REPORTED"],
+            "A progressé à l'abri d'autres chevaux avant de bien finir":
+                ["EFFORT_WITH_COVER","FINISHED_WELL"],
+            "A tardé à trouver le passage":["DELAYED_CLEAR_RUN"],
+            "A progressé sans abri puis a lancé son attaque dans la ligne droite":
+                ["EFFORT_WITHOUT_COVER","ATTACKED"],
+            "A perdu de la vitesse dans le dernier tournant":["LOST_SPEED_REPORTED"],
+        }
+        for phrase,expected in cases.items():
+            with self.subTest(phrase=phrase):
+                out=extract_chronology(phrase)
+                self.assertEqual([e["value"] for e in out["events"]],expected)
+                for e in out["events"]:
+                    p=e["evidence"]
+                    self.assertEqual(phrase[p["start"]:p["end"]],p["text"])
+                    self.assertNotIn("speed",e)
+                    self.assertNotIn("elapsed_ms",e)
+        self.assertEqual(extract_chronology("A faibli dans les 100 derniers mètres")["events"][0]["phase"],"LAST_100_METERS")
+        self.assertEqual(extract_chronology("A dépensé son effort en montant")["events"][0]["phase"],"ASCENT")
+
+    def test_no_inferred_penalty_or_cover_or_attribution(self):
+        out=extract_chronology("Sur une deuxième ligne")
+        self.assertEqual([(e["kind"],e["value"],e["line"]) for e in out["events"]],[("POSITION","ON_LINE",2)])
+        for phrase in ("Aurait progressé à l'abri","N'a pas progressé sans abri","Bien finir",
+                       "Un rival a progressé à l'abri avant de bien finir",
+                       "A tardé à trouver le passage si le rythme le permettait"):
+            self.assertEqual(extract_chronology(phrase)["events"],[])
+        self.assertEqual(extract_chronology("A progressé")["events"][0]["value"],"MOVED_FORWARD")

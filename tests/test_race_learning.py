@@ -217,3 +217,28 @@ class RaceLearningTests(unittest.TestCase):
         self.assertEqual(candidate_review(report,baseline="old",candidate="new"),"CANDIDATE_FOR_STATISTICAL_REVIEW_NOT_PROMOTION")
         b["coverage"]=.9
         self.assertEqual(candidate_review(report,baseline="old",candidate="new"),"KEEP_BASELINE")
+
+    def test_v6_frozen_forecast_never_uses_v4_comment_grammar(self):
+        from app.race_learning import freeze_reasoning, CHRONOLOGY_V6, VERSION
+        from scripts.live_pilot import prepare_capture
+        pre,after,result=quint_capture()
+        after["payload"]["participants"][0]["commentaireApresCourse"]={
+            "texte":"A progressé sans abri","source":"DATAHIPPIQUE"}
+        after["provenance"]["payload_sha256"]=sha_json(after["payload"])
+        frozen=START-timedelta(minutes=10)
+        old=freeze_shadow(pre,1,1,clock=lambda:frozen)
+        prepared,programme,_=prepare_capture(pre,1,1,frozen,shadow=True)
+        old["race_reasoning"]=freeze_reasoning(prepared,programme,old["modules"],version=CHRONOLOGY_V6)
+        new=copy.deepcopy(old)
+        new["race_reasoning"]=freeze_reasoning(prepared,programme,new["modules"],version=VERSION)
+        with tempfile.TemporaryDirectory() as root:
+            for name,f,expected,grammar in (("old",old,[],"cpk5-comment-chronology-v3"),
+                ("new",new,["EFFORT_WITHOUT_COVER"],"cpk5-comment-chronology-v4")):
+                path=Path(root)/(name+".json"); digest=write_once(path,f)
+                s=settle(path,digest,participants_reader=lambda *_:after,result_reader=lambda *_:result,
+                         clock=lambda:START+timedelta(minutes=20))
+                obs=s["race_review"]["observations"]["1"]
+                self.assertEqual(obs["comment_chronology"]["version"],grammar)
+                self.assertEqual([e["value"] for e in obs["comment_chronology"]["events"]],expected)
+                self.assertIsNone(obs["pace"])
+                self.assertIsNone(obs["final_acceleration"])
