@@ -201,6 +201,8 @@ class RIC31LedgerTests(unittest.TestCase):
         self.assertEqual(programme_status({"paris":[{"typePari":"E_SIMPLE_PLACE"}]}),UNKNOWN)
         self.assertEqual(programme_status({"paris":[{"typePari":"E_QUINTE_PLUS","codePari":"E_TRIO"}],"hasEParis":True}),UNKNOWN)
         self.assertEqual(programme_status({"paris":[{"typePari":"E_SUPER_PICK5"}],"hasEParis":True}),ORDINARY)
+        self.assertEqual(programme_status({"paris":[{"typePari":x} for x in ("SIMPLE_GAGNANT","E_SIMPLE_GAGNANT","SUPER_PICK5","E_SUPER_PICK5")],"hasEParis":True}),ORDINARY)
+        self.assertEqual(programme_status({"paris":[{"typePari":x} for x in ("SIMPLE_GAGNANT","E_SIMPLE_GAGNANT","NEW_GAME")],"hasEParis":True}),UNKNOWN)
         self.assertEqual(programme_status({"paris":[{"typePari":"E_QUINTE_PLUS"}],"hasEParis":True}),QUINTE_PLUS)
 
     def test_quinte_observation_not_a_pre_start_proof(self):

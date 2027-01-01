@@ -309,3 +309,12 @@ not silently treated as finished independent annotations. No reserved
 comment was used to tune the taxonomy; the existing V5 extractor and trust
 root remain unchanged. Future semantic expansions require a reviewed new
 version, then a new held-out validation, not retrospective score changes.
+
+### Quinté+ exclusive target (2027-01-01)
+
+The reserved corpus is 15 official Quinté+ comments (Salvanhac) and 15
+ordinary auxiliary comments (Ariste Hémard). PMU programme classification
+and response digests are recorded in the pinned split plan. The strict
+approved-reference evaluator produces target-only metrics and a separate
+ordinary auxiliary report, never a pooled score. The reference remains
+unapproved. See [Quinté+ target policy](QUINTE_TARGET_POLICY.md).

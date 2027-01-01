@@ -18,6 +18,9 @@ OTHER_TYPES = {
     "E_SUPER_PICK5", "E_SUPER_QUATRE", "COUPLE_ORDRE_INTERNATIONAL",
     "SIMPLE_GAGNANT_INTERNATIONAL", "SIMPLE_PLACE_INTERNATIONAL",
 }
+# PMU returns electronic AND physical variants in the same programme.
+# Recognize only explicit counterparts of already supported types.
+OTHER_TYPES |= {kind[2:] for kind in OTHER_TYPES if kind.startswith("E_")}
 
 
 def programme_status(course):

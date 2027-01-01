@@ -46,7 +46,7 @@ class PartitionTests(unittest.TestCase):
         from app.chronology_evaluation import validate_race_partitions,evaluate_partition
         a="2026-12-27/R1/C4";b="2026-12-31/R1/C6"
         plan={"schema":"cpk5-chronology-split-v1","training":[{"race_id":a}],
-              "validation":[{"race_id":b,"expected_comments":2}]}
+              "validation":[{"race_id":b,"expected_comments":2,"quinte_status":"QUINTE_PLUS","programme_evidence":{"hasEParis":True,"paris":[{"typePari":"E_QUINTE_PLUS"}]}}]}
         self.assertEqual(validate_race_partitions(plan)[b],"validation")
         with self.assertRaises(ValueError):validate_race_partitions(dict(plan,validation=[{"race_id":a}]))
         text="A bien terminé"
@@ -87,7 +87,7 @@ class PartitionTests(unittest.TestCase):
         from app.chronology_evaluation import evaluate_partition,_canonical_sha256
         a="2026-12-27/R1/C4";b="2026-12-31/R1/C6"
         plan={"schema":"cpk5-chronology-split-v1","training":[{"race_id":a}],
-              "validation":[{"race_id":b,"expected_comments":2}]}
+              "validation":[{"race_id":b,"expected_comments":2,"quinte_status":"QUINTE_PLUS","programme_evidence":{"hasEParis":True,"paris":[{"typePari":"E_QUINTE_PLUS"}]}}]}
         text="A bien terminé"
         gold=[dict(start=0,end=len(text),kind="FINISH_BEHAVIOR",value="FINISHED_WELL",
                    polarity="AFFIRMED",phase="FINISH",line=None)]
@@ -127,7 +127,7 @@ class PartitionTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     evaluate_partition(plan,rows,split="validation",reference_manifest=forged)
                 with self.assertRaises(ValueError):
-                    evaluate_partition(dict(plan,validation=[{"race_id":b,"expected_comments":1}]),
+                    evaluate_partition(dict(plan,validation=[{"race_id":b,"expected_comments":1,"quinte_status":"QUINTE_PLUS","programme_evidence":{"hasEParis":True,"paris":[{"typePari":"E_QUINTE_PLUS"}]}}]),
                                        rows[:1],split="validation",reference_manifest=reference)
 
     def test_caller_cannot_approve_own_thirty_row_reference(self):
@@ -174,7 +174,7 @@ class PartitionTests(unittest.TestCase):
         from app.chronology_evaluation import evaluate_partition,_canonical_sha256
         race="2026-12-31/R1/C6"
         plan={"schema":"cpk5-chronology-split-v1","training":[{"race_id":"2026-12-19/R1/C8"}],
-              "validation":[{"race_id":race,"expected_comments":1}]}
+              "validation":[{"race_id":race,"expected_comments":1,"quinte_status":"QUINTE_PLUS","programme_evidence":{"hasEParis":True,"paris":[{"typePari":"E_QUINTE_PLUS"}]}}]}
         text="A bien terminé"
         gold=[dict(start=0,end=len(text),kind="FINISH_BEHAVIOR",value="FINISHED_WELL",
                    polarity="AFFIRMED",phase="IMAGINARY",line=None)]
@@ -191,3 +191,48 @@ class PartitionTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     evaluate_partition(plan,[dict(label,text=text)],split="validation",reference_manifest=ref)
                 scorer.assert_not_called()
+
+class PopulationTests(unittest.TestCase):
+    def test_official_plan_separates_and_rejects_unknown(self):
+        import json,copy
+        from pathlib import Path
+        from app.chronology_evaluation import validation_populations
+        plan=json.loads((Path(__file__).resolve().parents[1]/"data/research/chronology_split_v1.json").read_text())
+        self.assertEqual(validation_populations(plan),{"2026-12-31/R1/C6":"QUINTE_PLUS","2026-12-12/R1/C8":"ORDINARY"})
+        for status in ("QUINTE_PLUS","UNKNOWN",None):
+            altered=copy.deepcopy(plan);altered["validation"][1]["quinte_status"]=status
+            with self.assertRaises(ValueError):validation_populations(altered)
+        altered=copy.deepcopy(plan);altered["validation"][1].pop("programme_evidence")
+        with self.assertRaises(ValueError):validation_populations(altered)
+
+    def test_mixed_reference_never_pools_metrics(self):
+        import hashlib,json,tempfile
+        from pathlib import Path
+        from unittest.mock import patch
+        from app.chronology_evaluation import evaluate_partition,_canonical_sha256
+        q,o="2026-12-31/R1/C6","2026-12-12/R1/C8"
+        plan={"schema":"cpk5-chronology-split-v1","training":[{"race_id":"2026-12-19/R1/C8"}],
+              "validation":[{"race_id":r,"expected_comments":1,"quinte_status":status,
+                "programme_evidence":{"hasEParis":True,"paris":[{"typePari":kind}]}}
+                for r,status,kind in ((q,"QUINTE_PLUS","E_QUINTE_PLUS"),(o,"ORDINARY","E_SUPER_PICK5"))]}
+        text="A bien terminé"
+        event=dict(start=0,end=len(text),kind="FINISH_BEHAVIOR",value="FINISHED_WELL",
+                   polarity="AFFIRMED",phase="FINISH",line=None)
+        labels=[dict(id=r,race_id=r,horse_number=1,horse_name="TEST",source="SYNTHETIC",
+                     text_sha256=hashlib.sha256(text.encode()).hexdigest(),is_comment=True,
+                     annotation_status="INDEPENDENT_REVIEWED",gold=gold)
+                for r,gold in ((q,[]),(o,[event]))]
+        reference={"schema":"cpk5-chronology-validation-reference-v1","plan_sha256":_canonical_sha256(plan),
+                   "labels":labels,"taxonomy_version":TAXONOMY_VERSION,"taxonomy_sha256":TAXONOMY_SHA256}
+        rows=[dict(l,text=text) for l in labels]
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d)/"trust.json"
+            root.write_text(json.dumps({"schema":"cpk5-chronology-validation-trust-v1",
+                "plan_sha256":_canonical_sha256(plan),"approved_reference_sha256":_canonical_sha256(reference)}))
+            with patch("app.chronology_evaluation._TRUST_FILE",root):
+                result=evaluate_partition(plan,rows,split="validation",reference_manifest=reference)
+                self.assertEqual((result["rows"],result["strict_tp"],result["strict_fp"]),(1,0,1))
+                self.assertEqual(result["scope"],"QUINTE_PLUS_ONLY")
+                aux=result["auxiliary_ordinary"]
+                self.assertEqual((aux["rows"],aux["strict_tp"],aux["strict_fp"]),(1,1,0))
+                with self.assertRaises(ValueError):evaluate_partition(plan,rows[:1],split="validation",reference_manifest=reference)

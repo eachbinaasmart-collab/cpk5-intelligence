@@ -5,6 +5,7 @@ from the extractor. Do not include raw text in the aggregate report.
 """
 from app.qualitative_chronology import extract_chronology, VERSION
 from app.annotation_schema import validate_gold_event, validate_taxonomy_binding
+from app.quinte_cohort import QUINTE_PLUS, ORDINARY, programme_status
 from collections import Counter
 import hashlib
 import json
@@ -199,6 +200,23 @@ def _verify_validation_reference(plan, rows, reference):
     return verified,digest
 
 
+def validation_populations(plan):
+    """Use only the population evidence in the reviewed, digest-pinned plan."""
+    groups={}
+    for row in plan["validation"]:
+        evidence=row.get("programme_evidence")
+        if not isinstance(evidence,dict):
+            raise ValueError("Population PMU non documentée.")
+        status=programme_status(evidence)
+        if status not in (QUINTE_PLUS,ORDINARY) or row.get("quinte_status")!=status:
+            raise ValueError("Population PMU inconnue ou divergente.")
+        if type(row.get("expected_comments")) is not int or row["expected_comments"]<=0:
+            raise ValueError("Effectif de validation invalide.")
+        groups[row["race_id"]]=status
+    if QUINTE_PLUS not in groups.values():
+        raise ValueError("Aucun Quinté+ officiel dans la validation cible.")
+    return groups
+
 def evaluate_partition(plan, annotated_rows, *, split, version=VERSION, reference_manifest=None):
     """Score development or a complete, independently frozen PMU reference.
 
@@ -215,10 +233,21 @@ def evaluate_partition(plan, annotated_rows, *, split, version=VERSION, referenc
     status={"validation_status":"DEVELOPMENT_ONLY"}
     if split=="validation":
         rows,digest=_verify_validation_reference(plan,rows,reference_manifest)
+        groups=validation_populations(plan)
         status={"validation_status":"APPROVED_REFERENCE_MATCHED",
                 "validation_reference_sha256":digest}
     elif reference_manifest is not None:
         raise ValueError("Référence indépendante réservée à la validation.")
     bound=[{**r,"id":r["race_id"]+"|"+str(r["id"])} for r in rows]
+    if split=="validation":
+        def report(population):
+            subset=[r for r in bound if groups[r["race_id"]]==population]
+            return {"population":population,"race_count":len({r["race_id"] for r in subset}),
+                    **evaluate_annotations(subset,version=version)} if subset else None
+        # No pooled precision, recall or F1: top-level metrics are ONLY Quinté+.
+        return {"partition":split,**status,**report(QUINTE_PLUS),
+                "auxiliary_ordinary":report(ORDINARY),
+                "scope":"QUINTE_PLUS_ONLY",
+                "note":"Qualitative reader metrics only; not prospective sporting performance."}
     return {"partition":split,"race_count":len({r["race_id"] for r in rows}),**status,
             **evaluate_annotations(bound,version=version)}

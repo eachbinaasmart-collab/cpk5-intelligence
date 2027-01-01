@@ -16,7 +16,7 @@ class BusinessTaxonomyTests(unittest.TestCase):
     def setUp(self):
         self.race="2026-12-31/R1/C6"
         self.plan={"schema":"cpk5-chronology-split-v1","training":[{"race_id":"2026-12-19/R1/C8"}],
-                   "validation":[{"race_id":self.race,"expected_comments":2}]}
+                   "validation":[{"race_id":self.race,"expected_comments":2,"quinte_status":"QUINTE_PLUS","programme_evidence":{"hasEParis":True,"paris":[{"typePari":"E_QUINTE_PLUS"}]}}]}
         self.texts={"1":"A été dépassé à mi-ligne droite","2":"Est parti en retrait"}
         self.ids=[dict(id=k,race_id=self.race,horse_number=int(k),horse_name="TEST "+k,source="SYNTHETIC",
                        is_comment=True,text_sha256=hashlib.sha256(t.encode()).hexdigest())

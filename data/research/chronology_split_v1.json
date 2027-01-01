@@ -1,6 +1,6 @@
 {
   "schema": "cpk5-chronology-split-v1",
-  "status": "TRAINING_AVAILABLE_VALIDATION_RESERVED_UNANNOTATED",
+  "status": "TARGET_EXPANSION_REQUIRED_UNANNOTATED",
   "created_on": "2027-01-01",
   "policy": "Whole-race split. Validation texts must not tune grammar; independent annotation required; source page text is not D1.",
   "training": [
@@ -576,7 +576,97 @@
       "source_url": "https://www.pmu.fr/turf/31122026/r1/c6/",
       "expected_comments": 15,
       "reported_v2_comments_with_events": 0,
-      "status": "RESERVED_UNANNOTATED"
+      "status": "RESERVED_TARGET_UNANNOTATED",
+      "quinte_status": "QUINTE_PLUS",
+      "programme_evidence": {
+        "source_url": "https://online.turfinfo.api.pmu.fr/rest/client/7/programme/31122026/R1/C6",
+        "payload_sha256": "bcf6ed58926bdd6e794be2ca25bcbf8a3e43d61fcb3ad11d24fa4fa79aa97113",
+        "observed_on": "2027-01-01",
+        "discipline": "ATTELE",
+        "hasEParis": true,
+        "paris": [
+          {
+            "typePari": "SIMPLE_GAGNANT",
+            "codePari": "SIMPLE_GAGNANT"
+          },
+          {
+            "typePari": "E_SIMPLE_GAGNANT",
+            "codePari": "E_SIMPLE_GAGNANT"
+          },
+          {
+            "typePari": "SIMPLE_PLACE",
+            "codePari": "SIMPLE_PLACE"
+          },
+          {
+            "typePari": "E_SIMPLE_PLACE",
+            "codePari": "E_SIMPLE_PLACE"
+          },
+          {
+            "typePari": "COUPLE_GAGNANT",
+            "codePari": "COUPLE_GAGNANT"
+          },
+          {
+            "typePari": "E_COUPLE_GAGNANT",
+            "codePari": "E_COUPLE_GAGNANT"
+          },
+          {
+            "typePari": "COUPLE_PLACE",
+            "codePari": "COUPLE_PLACE"
+          },
+          {
+            "typePari": "E_COUPLE_PLACE",
+            "codePari": "E_COUPLE_PLACE"
+          },
+          {
+            "typePari": "DEUX_SUR_QUATRE",
+            "codePari": "DEUX_SUR_QUATRE"
+          },
+          {
+            "typePari": "E_DEUX_SUR_QUATRE",
+            "codePari": "E_DEUX_SUR_QUATRE"
+          },
+          {
+            "typePari": "MULTI",
+            "codePari": "MULTI"
+          },
+          {
+            "typePari": "E_MULTI",
+            "codePari": "E_MULTI"
+          },
+          {
+            "typePari": "TIERCE",
+            "codePari": "TIERCE"
+          },
+          {
+            "typePari": "E_TIERCE",
+            "codePari": "E_TIERCE"
+          },
+          {
+            "typePari": "QUARTE_PLUS",
+            "codePari": "QUARTE_PLUS"
+          },
+          {
+            "typePari": "E_QUARTE_PLUS",
+            "codePari": "E_QUARTE_PLUS"
+          },
+          {
+            "typePari": "QUINTE_PLUS",
+            "codePari": "QUINTE_PLUS"
+          },
+          {
+            "typePari": "E_QUINTE_PLUS",
+            "codePari": "E_QUINTE_PLUS"
+          },
+          {
+            "typePari": "REPORT_PLUS",
+            "codePari": "REPORT_PLUS"
+          },
+          {
+            "typePari": "E_REPORT_PLUS",
+            "codePari": "E_REPORT_PLUS"
+          }
+        ]
+      }
     },
     {
       "race_id": "2026-12-12/R1/C8",
@@ -584,8 +674,109 @@
       "source_url": "https://www.pmu.fr/turf/12122026/r1/c8/",
       "expected_comments": 15,
       "reported_v2_comments_with_events": 1,
-      "status": "RESERVED_UNANNOTATED"
+      "status": "RESERVED_AUXILIARY_UNANNOTATED",
+      "quinte_status": "ORDINARY",
+      "programme_evidence": {
+        "source_url": "https://online.turfinfo.api.pmu.fr/rest/client/7/programme/12122026/R1/C8",
+        "payload_sha256": "945a1c79a068041e08122fc7c31dc3ca00e40c3a2a3354db5ff0ea1704976ae9",
+        "observed_on": "2027-01-01",
+        "discipline": "ATTELE",
+        "hasEParis": true,
+        "paris": [
+          {
+            "typePari": "SIMPLE_GAGNANT",
+            "codePari": "SIMPLE_GAGNANT"
+          },
+          {
+            "typePari": "E_SIMPLE_GAGNANT",
+            "codePari": "E_SIMPLE_GAGNANT"
+          },
+          {
+            "typePari": "SIMPLE_PLACE",
+            "codePari": "SIMPLE_PLACE"
+          },
+          {
+            "typePari": "E_SIMPLE_PLACE",
+            "codePari": "E_SIMPLE_PLACE"
+          },
+          {
+            "typePari": "COUPLE_GAGNANT",
+            "codePari": "COUPLE_GAGNANT"
+          },
+          {
+            "typePari": "E_COUPLE_GAGNANT",
+            "codePari": "E_COUPLE_GAGNANT"
+          },
+          {
+            "typePari": "COUPLE_PLACE",
+            "codePari": "COUPLE_PLACE"
+          },
+          {
+            "typePari": "E_COUPLE_PLACE",
+            "codePari": "E_COUPLE_PLACE"
+          },
+          {
+            "typePari": "DEUX_SUR_QUATRE",
+            "codePari": "DEUX_SUR_QUATRE"
+          },
+          {
+            "typePari": "E_DEUX_SUR_QUATRE",
+            "codePari": "E_DEUX_SUR_QUATRE"
+          },
+          {
+            "typePari": "TRIO",
+            "codePari": "TRIO"
+          },
+          {
+            "typePari": "E_TRIO",
+            "codePari": "E_TRIO"
+          },
+          {
+            "typePari": "MULTI",
+            "codePari": "MULTI"
+          },
+          {
+            "typePari": "E_MULTI",
+            "codePari": "E_MULTI"
+          },
+          {
+            "typePari": "REPORT_PLUS",
+            "codePari": "REPORT_PLUS"
+          },
+          {
+            "typePari": "E_REPORT_PLUS",
+            "codePari": "E_REPORT_PLUS"
+          },
+          {
+            "typePari": "SUPER_PICK5",
+            "codePari": "SUPER_PICK5"
+          },
+          {
+            "typePari": "E_SUPER_PICK5",
+            "codePari": "E_SUPER_PICK5"
+          }
+        ]
+      }
     }
   ],
-  "reported_baseline_provenance": "User audit; not reproduced in this revision; validation precision/recall unknown."
+  "reported_baseline_provenance": "User audit; not reproduced in this revision; validation precision/recall unknown.",
+  "population_policy": "Quinté+ only for target metrics; ordinary only for auxiliary reader diagnostics. Reserve additional whole official Quinté+ races without inspecting extractor outputs. No candidate is a completed validation until independent review.",
+  "expansion": {
+    "status": "PENDING_NEW_RESERVED_QUINTE",
+    "minimum_additional_target_races": 1,
+    "candidate_race_ids": [
+      "2027-01-02/R1/C4"
+    ],
+    "rule": "Verify official programme and final full comment roster before adding to validation; exclude any course used for grammar development; no labels or metrics before approval.",
+    "candidates": [
+      {
+        "race_id": "2027-01-02/R1/C4",
+        "status": "OFFICIAL_PROGRAMME_CONFIRMED_AWAITING_RACE_AND_COMMENTS",
+        "source_url": "https://online.turfinfo.api.pmu.fr/rest/client/7/programme/02012027/R1/C4",
+        "programme_payload_sha256": "26b821fd3de2f9916618b2db7685d1890e1d4b15335ab59455f2facd42e7f584",
+        "quinte_status": "QUINTE_PLUS",
+        "discipline": "ATTELE"
+      }
+    ]
+  }
 }
