@@ -24,6 +24,18 @@ MIN_LEVEL_HORSES=5
 INDIVIDUAL_MIN_PER_CONFIGURATION=3
 
 
+def valid_gain_band(band):
+    """Known interval with at least one explicit nonnegative EUR endpoint."""
+    if not isinstance(band,(tuple,list)) or len(band)!=2:
+        return False
+    lo,hi=band
+    if lo is None and hi is None:
+        return False
+    if any(v is not None and (type(v) is not int or v<0) for v in band):
+        return False
+    return hi is None or (hi>0 and (lo is None or lo<hi))
+
+
 def gain_band(course):
     """Conservative explicit eligibility bounds in EUR; no guess from purse."""
     text=course.get("conditions")
@@ -166,7 +178,7 @@ def fit_effects(races,*,target_context,target_gain_band,as_of,target_race_id=Non
     """
     if as_of.utcoffset() is None or not math.isfinite(ridge) or ridge<=0:
         raise ValueError("Coupure ou pénalisation invalide.")
-    if target_gain_band is None or not comparable(target_context,target_context):
+    if not valid_gain_band(target_gain_band) or not comparable(target_context,target_context):
         return {"version":VERSION,"status":"ABSTENTION_UNKNOWN_TARGET_CONTEXT"}
     autostart = target_context.start == "AUTOSTART"
     eligible=[];excluded=Counter();seen=set()
@@ -181,7 +193,8 @@ def fit_effects(races,*,target_context,target_gain_band,as_of,target_race_id=Non
             excluded["old"]+=1;continue
         if race.quinte_status!=ORDINARY:
             excluded["not_verified_ordinary"]+=1;continue
-        if not comparable(target_context,race.context) or race.gain_band!=target_gain_band:
+        if (not comparable(target_context,race.context) or not valid_gain_band(race.gain_band)
+                or tuple(race.gain_band)!=tuple(target_gain_band)):
             excluded["context"]+=1;continue
         if (not race.declaration_ref or race.declared_at.utcoffset() is None
                 or race.declared_at>=h.event_at):

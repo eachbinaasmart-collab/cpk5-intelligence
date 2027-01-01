@@ -12,7 +12,7 @@ import numpy as np
 from app.ric_history import LOOKBACK,_validate_history
 from app.quinte_cohort import ORDINARY
 from app.sporting_foundation import comparable
-from app.sporting_effects import _fit,_line,MIN_RACES,MIN_LEVEL_STARTS,MIN_LEVEL_HORSES
+from app.sporting_effects import _fit,_line,MIN_RACES,MIN_LEVEL_STARTS,MIN_LEVEL_HORSES,valid_gain_band
 
 VERSION='cpk5-hierarchical-shoeing-research-v1'
 MIN_TARGET_RACES=5
@@ -25,7 +25,7 @@ def fit_hierarchical_shoeing(races,*,target_context,target_gain_band,as_of,targe
           'market_policy':'EXCLUDED','eligible_races':0,'target_races':0,'ranking_model':None,'risk_model':None}
     if as_of.utcoffset() is None or not math.isfinite(ridge) or ridge<=0:
         raise ValueError('Coupure ou pénalité inconnue.')
-    if target_gain_band is None or not comparable(target_context,target_context):
+    if not valid_gain_band(target_gain_band) or not comparable(target_context,target_context):
         return dict(base,status='ABSTENTION_UNKNOWN_TARGET_CONTEXT')
     auto=target_context.start=='AUTOSTART'
     def compatible(c):
@@ -41,7 +41,7 @@ def fit_hierarchical_shoeing(races,*,target_context,target_gain_band,as_of,targe
         seen.add(h.race_id)
         if h.race_id==target_race_id or h.available_at>=as_of or as_of-h.event_at>LOOKBACK:
             rejected['temporal']+=1;continue
-        if r.quinte_status!=ORDINARY or not compatible(r.context) or r.gain_band is None:
+        if r.quinte_status!=ORDINARY or not compatible(r.context) or not valid_gain_band(r.gain_band):
             rejected['population_or_context']+=1;continue
         if not r.declaration_ref or r.declared_at.utcoffset() is None or r.declared_at>=h.event_at:
             rejected['declaration']+=1;continue

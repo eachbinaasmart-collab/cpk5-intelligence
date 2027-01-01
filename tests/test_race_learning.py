@@ -24,7 +24,7 @@ class RaceLearningTests(unittest.TestCase):
             raw["provenance"]["payload_sha256"]=sha_json(raw["payload"])
         for p in after["payload"]["participants"]:
             if p["numPmu"] == 1:
-                p["commentaireApresCourse"] = {"texte":"Commentaire synthétique de test", "source":"DATAHIPPIQUE"}
+                p["commentaireApresCourse"] = {"texte":"A pris la tête en bas de la descente, a reculé sur une troisième ligne en montée, puis a bien terminé.", "source":"DATAHIPPIQUE"}
             elif p["numPmu"] == 2:
                 p["commentaireApresCourse"] = "Commentaire ancien format"
             elif p["numPmu"] == 3:
@@ -44,9 +44,15 @@ class RaceLearningTests(unittest.TestCase):
                      clock=lambda:START+timedelta(minutes=20))
             s["archive_refs"]=db.refs[2:]
             review=s["race_review"]
-            self.assertEqual(review["observations"]["1"]["official_comment_raw"],"Commentaire synthétique de test")
+            self.assertEqual(review["observations"]["1"]["official_comment_raw"],
+                             "A pris la tête en bas de la descente, a reculé sur une troisième ligne en montée, puis a bien terminé.")
+            timeline=review["observations"]["1"]["comment_chronology"]
+            self.assertEqual([e["value"] for e in timeline["events"]],["TOOK_LEAD","MOVED_BACK","FINISHED_WELL"])
+            self.assertEqual(timeline["events"][1]["line"],3)
+            self.assertEqual(timeline["source"],"DATAHIPPIQUE")
+            self.assertIsNone(review["observations"]["1"]["intermediate_positions"])
             self.assertEqual(review["observations"]["1"]["official_comment_source"],"DATAHIPPIQUE")
-            self.assertEqual(review["observations"]["1"]["comment_evidence_kind"],"QUALITATIVE_UNINTERPRETED")
+            self.assertEqual(review["observations"]["1"]["comment_evidence_kind"],"QUALITATIVE_COMMENT")
             self.assertEqual(review["observations"]["2"]["official_comment_raw"],"Commentaire ancien format")
             self.assertIsNone(review["observations"]["2"]["official_comment_source"])
             self.assertIsNone(review["observations"]["3"]["official_comment_raw"])
@@ -71,6 +77,9 @@ class RaceLearningTests(unittest.TestCase):
             altered=copy.deepcopy(s)
             altered["race_review"]["observations"]["1"]["official_comment_source"]="INVENTED"
             with self.assertRaises(ValueError):verify(altered,"bad-source.json")
+            altered=copy.deepcopy(s)
+            altered["race_review"]["observations"]["1"]["comment_chronology"]["events"][0]["evidence"]["text"]="FAKE"
+            with self.assertRaises(ValueError):verify(altered,"bad-span.json")
 
     def test_feature_residuals_with_controls_and_cutoff(self):
         context={"discipline":"ATTELE","start":"AUTOSTART","grade":"A","gain_band":[35000,245000]}
@@ -107,6 +116,16 @@ class RaceLearningTests(unittest.TestCase):
         self.assertEqual(ferro["cause"],"UNKNOWN")
         self.assertEqual(ferro["negative_races"],3)
         self.assertEqual(ferro["status"],"FEATURE_ASSOCIATION_FOR_PARALLEL_TEST_ONLY")
+        for band in ([None,245000],[35000,None]):
+            open_rows=[row(i,ctx=dict(context,gain_band=band)) for i in range(3)]
+            out=repeated_errors(open_rows,cutoff=START)
+            self.assertEqual(next(r for r in out if r["level"]=="FERRE")["matched_races"],3)
+        for band in (None,[None,None],[35000,35000],[False,245000]):
+            self.assertEqual(repeated_errors([row(1,ctx=dict(context,gain_band=band))],cutoff=START),[])
+        # Different limits must not be pooled.
+        self.assertTrue(all(r["matched_races"]==1 for r in repeated_errors([
+            row(1,ctx=dict(context,gain_band=[None,245000])),
+            row(2,ctx=dict(context,gain_band=[35000,None]))],cutoff=START)))
         with self.assertRaises(ValueError):repeated_errors([row(1),row(1)],cutoff=START)
 
     def test_legacy_frozen_reasoning_stays_readable(self):
@@ -150,6 +169,25 @@ class RaceLearningTests(unittest.TestCase):
             self.assertIsNone(obs["official_comment_raw"])
             self.assertNotIn("official_comment_source",obs)
             self.assertIn("proximity_profile",s["race_review"])
+
+    def test_v3_comment_no_retroactive_chronology(self):
+        from app.race_learning import freeze_reasoning, COMMENT_VERSION
+        from scripts.live_pilot import prepare_capture
+        pre,after,result=quint_capture()
+        after["payload"]["participants"][0]["commentaireApresCourse"]={"texte":"A bien terminé","source":"DATAHIPPIQUE"}
+        after["provenance"]["payload_sha256"]=sha_json(after["payload"])
+        frozen=START-timedelta(minutes=10)
+        f=freeze_shadow(pre,1,1,clock=lambda:frozen)
+        prepared,programme,_=prepare_capture(pre,1,1,frozen,shadow=True)
+        f["race_reasoning"]=freeze_reasoning(prepared,programme,f["modules"],version=COMMENT_VERSION)
+        with tempfile.TemporaryDirectory() as root:
+            path=Path(root)/"f.json"; digest=write_once(path,f)
+            s=settle(path,digest,participants_reader=lambda *_:after,result_reader=lambda *_:result,
+                    clock=lambda:START+timedelta(minutes=20))
+            obs=s["race_review"]["observations"]["1"]
+            self.assertEqual(obs["official_comment_source"],"DATAHIPPIQUE")
+            self.assertEqual(obs["comment_interpretation"],"NOT_PARSED")
+            self.assertNotIn("comment_chronology",obs)
 
     def test_candidate_never_auto_promotes(self):
         a={"common_brier":.2,"common_mean_hits":2,"common_5_of_5":1,"coverage":1}

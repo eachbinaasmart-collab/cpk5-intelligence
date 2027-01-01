@@ -105,3 +105,32 @@ signalée avec un texte synthétique, pas une citation inventée de la course.
 Les règlements V1/V2 sont reproduits selon leur schéma d'origine, sans
 réécriture des archives ; les résidus sportifs V2/V3 sont comparables car
 le changement ne touche pas les probabilités et caractéristiques.
+
+## V4 — chronologie qualitative et intervalles ouverts (01/01/2027)
+
+La chronologie qualitative privée, déterministe et versionnée, reconnaît
+un vocabulaire français limité par clauses complètes : prise/conservation
+de tête, recul (ligne explicitement décrite), progression, comportement
+final et accélération affirmée ou niée. Chaque observation contient
+la citation exacte, les offsets Unicode [début, fin), la source déclarée,
+la nature de l'événement et la phase uniquement si explicitement indiquée
+(ou si le verbe décrit intrinsèquement la fin). La ligne de placement
+n'est pas un rang numérique officiel. Le premier événement rapporté ne
+signifie pas la position au départ. La chronologie est l'ordre du texte,
+pas une mesure temporelle. Les clauses non reconnues rendent la couverture
+partielle ; les négations explicites restent négatives et l'information
+non mentionnée ne reçoit aucun label. Un changement ambigu de sujet
+bloque l'attribution implicite jusqu'à mention explicite du cheval.
+L'évidence est qualitative, non causale, et n'est jamais utilisée comme
+chronométrage ou comme variable disponible avant la course. Les taux
+d'erreur d'extraction restent à mesurer sur un corpus annoté indépendant.
+Les règles sont testées sur une reformulation synthétique du cas Manhattan
+Emge, pas sur un commentaire PMU réellement récupéré ici. V1–V3 restent
+reproductibles sans ajout de cette chronologie à leurs règlements.
+
+Correction du diagnostic par caractéristique : `[null, 245000]` et
+`[35000, null]` sont des intervalles connus avec une borne ouverte ;
+`null` ou `[null, null]` ne sont pas un contexte de gains vérifié.
+Les intervalles identiques seulement sont regroupés dans l'autocritique
+et les effets stricts ; le modèle hiérarchique conserve ses strates
+distinctes et refuse les intervalles invalides. Aucune imputation.

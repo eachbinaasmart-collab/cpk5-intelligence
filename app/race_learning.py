@@ -5,13 +5,16 @@ from app.pmu_sporting_bridge import _course, _roster, LOSS_INCIDENTS
 from app.sporting_foundation import course_context, runner_context
 from app.arrival_proximity import proximity_profile
 from statistics import mean
-from app.sporting_effects import gain_band
+from app.sporting_effects import gain_band, valid_gain_band
+from app.qualitative_chronology import extract_chronology
 from app.shadow_calibration import vector, MIN_VALIDATION
 
 LEGACY_VERSION = "cpk5-race-process-v1"
 FEATURE_VERSION = "cpk5-race-process-v2"
-VERSION = "cpk5-race-process-v3"
-SUPPORTED_VERSIONS = (LEGACY_VERSION, FEATURE_VERSION, VERSION)
+COMMENT_VERSION = "cpk5-race-process-v3"
+VERSION = "cpk5-race-process-v4"
+FEATURE_VERSIONS = (FEATURE_VERSION, COMMENT_VERSION, VERSION)
+SUPPORTED_VERSIONS = (LEGACY_VERSION, *FEATURE_VERSIONS)
 PHASES = ("departure", "peloton_position", "pace", "incidents", "final_acceleration")
 CAUSES = ("aptitude", "class", "pace", "resistance", "incident", "arrival_proximity")
 # A deliberate research threshold, not a statistical finding.
@@ -54,7 +57,7 @@ def freeze_reasoning(prepared, programme, modules, *, version=VERSION):
     if version not in SUPPORTED_VERSIONS:
         raise ValueError("Version de mémoire inconnue.")
     features={}
-    if version in (FEATURE_VERSION,VERSION):
+    if version in FEATURE_VERSIONS:
         raw={p["numPmu"]:p for p in prepared.raw_starters}
         attrs={n:runner_context(raw[n],start=context["start"]) for n in nums}
         slots=[a["position"] for a in attrs.values()]
@@ -118,10 +121,13 @@ def postrace_review(forecast, official, after, result):
         n = int(num)
         comment_value = raw[n].get("commentaireApresCourse")
         extra_comment={}
-        if plan["version"]==VERSION:
+        if plan["version"] in (COMMENT_VERSION,VERSION):
             comment,source=normalize_pmu_comment(comment_value)
             extra_comment={"official_comment_source":source,
                            "comment_evidence_kind":"QUALITATIVE_UNINTERPRETED" if comment else None}
+            if plan["version"]==VERSION:
+                extra_comment["comment_chronology"]=extract_chronology(comment,source=source,horse_name=raw[n]["nom"])
+                extra_comment["comment_evidence_kind"]="QUALITATIVE_COMMENT" if comment else None
         else:
             # Reproduce the original V1/V2 settlement byte-for-byte.
             comment=comment_value if isinstance(comment_value,str) and comment_value.strip() else None
@@ -132,7 +138,8 @@ def postrace_review(forecast, official, after, result):
             "late_nonstarter": n in late,
             "official_comment_raw": comment,
             "intermediate_positions": None, "pace": None, "final_acceleration": None,
-            "comment_interpretation": "NOT_PARSED" if comment else "MISSING",
+            "comment_interpretation": extra_comment["comment_chronology"]["status"]
+                if plan["version"]==VERSION else "NOT_PARSED" if comment else "MISSING",
             "model_residuals": {},
         }
         for module, assessment in assessments.items():
@@ -162,7 +169,7 @@ def postrace_review(forecast, official, after, result):
                 "observed_incident": incidents.get(n), "elapsed_ms": times.get(n),
                 "gap_6_5_ms": gap})
     extra={}
-    if plan["version"] in (FEATURE_VERSION,VERSION):
+    if plan["version"] in FEATURE_VERSIONS:
         # Reject ambiguous seven-runner samples even when the tied times agree.
         boundaries=set(); count=0
         for group in groups:
@@ -181,7 +188,7 @@ def postrace_review(forecast, official, after, result):
 def repeated_errors(verified_rows, *, cutoff):
     """Descriptive feature-stratified residuals with within-race controls.
 
-    Only authenticated V2 records; no retrospective feature backfill. Compare
+    Only authenticated V2+ records; no retrospective feature backfill. Compare
     each level with other known levels in the same race, model and basis.
     Count all scored runners, not only misses; report equal-race-weighted
     contrasts. Three matched races is exploratory, never a causal finding.
@@ -197,12 +204,16 @@ def repeated_errors(verified_rows, *, cutoff):
         if row.get("d1_verified") is not True or row["available"]>=cutoff:
             continue
         review=row["s"].get("race_review"); plan=f.get("race_reasoning")
-        if (not review or not plan or review["version"] not in (FEATURE_VERSION,VERSION)
+        if (not review or not plan or review["version"] not in FEATURE_VERSIONS
                 or plan["version"]!=review["version"]
                 or review["roster_modified"] or not review["top5_unique"]):
             continue
         ctx=review["context"]
-        if any(v is None or v=="INCONNU" or isinstance(v,list) and None in v for v in ctx.values()):
+        # None as an entire band is unknown. A single None endpoint in an
+        # otherwise valid declared band denotes an open bound, not missing data.
+        if (not valid_gain_band(ctx.get("gain_band")) or
+                any(v is None or v=="INCONNU" or isinstance(v,list) and None in v
+                    for k,v in ctx.items() if k!="gain_band")):
             continue
         key=tuple(sorted((k,tuple(v) if isinstance(v,list) else v) for k,v in ctx.items()))
         errors={(str(e["number"]),e["module"]):e["direction"] for e in review["errors"]}
