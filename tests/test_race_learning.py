@@ -189,6 +189,24 @@ class RaceLearningTests(unittest.TestCase):
             self.assertEqual(obs["comment_interpretation"],"NOT_PARSED")
             self.assertNotIn("comment_chronology",obs)
 
+    def test_v4_chronology_is_reproducible(self):
+        from app.race_learning import freeze_reasoning, CHRONOLOGY_VERSION
+        from scripts.live_pilot import prepare_capture
+        pre,after,result=quint_capture()
+        after["payload"]["participants"][0]["commentaireApresCourse"]={"texte":"Relégué sur une troisième ligne","source":"DATAHIPPIQUE"}
+        after["provenance"]["payload_sha256"]=sha_json(after["payload"])
+        frozen=START-timedelta(minutes=10)
+        f=freeze_shadow(pre,1,1,clock=lambda:frozen)
+        prepared,programme,_=prepare_capture(pre,1,1,frozen,shadow=True)
+        f["race_reasoning"]=freeze_reasoning(prepared,programme,f["modules"],version=CHRONOLOGY_VERSION)
+        with tempfile.TemporaryDirectory() as root:
+            path=Path(root)/"f.json"; digest=write_once(path,f)
+            s=settle(path,digest,participants_reader=lambda *_:after,result_reader=lambda *_:result,
+                    clock=lambda:START+timedelta(minutes=20))
+            obs=s["race_review"]["observations"]["1"]
+            self.assertEqual(obs["comment_chronology"]["version"],"cpk5-comment-chronology-v1")
+            self.assertEqual(obs["comment_chronology"]["events"],[])
+
     def test_candidate_never_auto_promotes(self):
         a={"common_brier":.2,"common_mean_hits":2,"common_5_of_5":1,"coverage":1}
         b=dict(a,common_brier=.19,common_mean_hits=2.1)

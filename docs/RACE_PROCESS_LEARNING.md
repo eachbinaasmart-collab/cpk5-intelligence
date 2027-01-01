@@ -134,3 +134,33 @@ Correction du diagnostic par caractéristique : `[null, 245000]` et
 Les intervalles identiques seulement sont regroupés dans l'autocritique
 et les effets stricts ; le modèle hiérarchique conserve ses strates
 distinctes et refuse les intervalles invalides. Aucune imputation.
+
+## V5 — audit des formulations réelles (01/01/2027)
+Source publique PMU : https://www.pmu.fr/turf/19122026/r1/c8/ .
+Sur les 13 textes de la page indexée (pas un export D1), V1 : 0/13
+et 0 événements ; V2 : 13/13 et 33 événements extraits. C'est le corpus
+de développement, pas une validation de précision. Le vocabulaire inclut
+les participes de placement, le recul par relais, la queue de peloton,
+le décalage, l'effort final et les négations de suivi/possibilité de
+s'exprimer. Les mots de liaison connus ne sont pas des preuves ; un changement
+de sujet ambigu reste bloquant. Les phases isolées ne sont pas rattachées
+arbitrairement. Le V4 continue à appeler l'ancienne grammaire pour restaurer
+ses documents exacts ; le V5 utilise la nouvelle.
+
+Contrôle distinct, https://www.pmu.fr/turf/19122026/r1/c7/ : 12 commentaires
+de course et une ligne de disclaimer (contrôle négatif distinct). Une
+annotation provisoire de 24 événements a été réalisée par l'auteur du
+correctif, avant l'exécution du nouveau parseur sur ces textes, mais après
+développement de la grammaire. **Elle n'est pas indépendante**, une partie
+de la page avait déjà été aperçue, et la complétude/précision du gold n'est
+pas établie. Correspondance stricte des offsets, type, valeur, polarité,
+phase et ligne : V1 0/12, précision indéfinie, rappel 0 ; V2 8/12, 8 TP,
+1 FP strict (décalage d'annotation de phase/span possible), 16 FN,
+précision 88,89 %, rappel 33,33 %, F1 48,48 %. Ces chiffres décrivent
+uniquement cet essai, et ne démontrent ni précision réelle ni performance
+prédictive. Le manifeste public ne contient que les hashes des textes,
+les annotations et les métriques, aucun commentaire intégral.
+`scripts/evaluate_chronology.py` vérifie les hashes des textes privés
+avant de mesurer les scores et ne publie que des agrégats. Un corpus
+d'annotation humaine indépendante, figé avant réglage, est toujours requis.
+Sources gratuites, aucun pari ; aucun changement du gel SHADOW épinglé.
