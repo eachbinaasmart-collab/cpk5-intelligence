@@ -1,0 +1,71 @@
+name: SHADOW D1 race health receipt
+
+on:
+  workflow_dispatch:
+    inputs:
+      race_date:
+        description: "Date PMU YYYY-MM-DD"
+        required: true
+        type: string
+      meeting:
+        description: "Numero de reunion"
+        required: true
+        type: number
+      race:
+        description: "Numero de course"
+        required: true
+        type: number
+
+permissions:
+  contents: read
+
+jobs:
+  receipt:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: Checkout trusted diagnostic
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Checkout exact production SHADOW engine
+        uses: actions/checkout@v4
+        with:
+          ref: a309b99153aec76bd9dd88c131232d0857ee527f
+          path: engine
+          persist-credentials: false
+      - name: Verify production revision
+        run: test "$(git -C engine rev-parse HEAD)" = "a309b99153aec76bd9dd88c131232d0857ee527f"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install pinned engine dependencies without archive credentials
+        run: pip install -r engine/requirements.txt
+      - name: Emit sanitized race receipt (GET reader only)
+        env:
+          PYTHONPATH: ${{ github.workspace }}/engine
+          CPK5_ARCHIVE_URL: ${{ secrets.CPK5_ARCHIVE_URL }}
+          CPK5_ARCHIVE_READ_TOKEN: ${{ secrets.CPK5_ARCHIVE_READ_TOKEN }}
+          RACE_DATE: ${{ inputs.race_date }}
+          MEETING: ${{ inputs.meeting }}
+          RACE: ${{ inputs.race }}
+        run: |
+          set -euo pipefail
+          work=$(mktemp -d)
+          chmod 700 "$work"
+          trap 'rm -rf "$work"' EXIT
+          if ! python scripts/shadow_health_receipt.py --date "$RACE_DATE" --meeting "$MEETING" --race "$RACE" >"$work/receipt" 2>"$work/errors"; then
+            echo '{"mode":"SHADOW_D1_RACE_HEALTH_RECEIPT_V1","status":"FAIL"}'
+            exit 1
+          fi
+          python - "$work/receipt" <<'PYTHON'
+          import json, sys
+          with open(sys.argv[1]) as f:
+              receipt = json.loads(f.read())
+          if receipt.get("mode") != "SHADOW_D1_RACE_HEALTH_RECEIPT_V1" or receipt.get("status") != "PASS":
+              raise SystemExit("Invalid receipt")
+          print(json.dumps(receipt, sort_keys=True))
+          PYTHON
+      # No raw payload, prediction, credentials, or artifact is published.
