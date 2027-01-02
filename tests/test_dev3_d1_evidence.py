@@ -99,7 +99,7 @@ class PinnedInterfaceTests(unittest.TestCase):
         return r,row
 
     def fixture(self,day,race=1,*,population="ORDINARY",discipline="ATTELE",mode="VOLTE",
-                late_pre=False):
+                late_pre=False, extra="", first=None, common=None, scale="SYNTHETIC", surface="GAZON"):
         start=datetime.fromisoformat(day).replace(hour=14,tzinfo=UTC)
         before=start+timedelta(seconds=1) if late_pre else start-timedelta(hours=1)
         after=start+timedelta(hours=1)
@@ -111,12 +111,18 @@ class PinnedInterfaceTests(unittest.TestCase):
                 "parcours":"FICTIF","conditionSexe":"TOUS_CHEVAUX","conditions":"Course D. Pour 5 ans, n'ayant pas gagné 100.000.",
                 "surface":"GAZON","etatTerrain":"BON","typeDepart":mode,"nombreDeclaresPartants":7,
                 "hasEParis":True,"paris":[{"typePari":"E_SIMPLE_GAGNANT" if population=="ORDINARY" else "E_QUINTE_PLUS" if population=="QUINTE_PLUS" else "UNKNOWN"}]}
+        course["conditions"] += extra
+        course.update(penetrometre={"echelle":scale}, surface=surface)
         pg={"programme":{"date":calendar,"timezoneOffset":0,"reunions":[{"numOfficiel":1,"dateReunion":calendar,
                 "timezoneOffset":0,"hippodrome":{"code":"FICTIF"},"courses":[course]}]}}
         participants={"participants":[{"numPmu":i,"idCheval":f"synthetic-{i}","nom":f"Synthétique {i}",
                 "statut":"NON_PARTANT" if i==7 else "PARTANT","age":5,"musique":"1a",
                 "deferre":"FERRE","placeCorde":i,"driver":"Fictif","gainsParticipant":{"gainsCarriere":100*i}}
                 for i in range(1,8)]}
+        for row in participants["participants"]:
+            row.update(common or {})
+        if first:
+            participants["participants"][0].update(first)
         result={"numOrdre":race,"discipline":discipline,"heureDepart":int(start.timestamp()*1000),
                 "statut":"ARRIVEE_DEFINITIVE_COMPLETE","arriveeDefinitive":True,
                 "ordreArrivee":[[1],[2],[3],[4],[5]],"incidents":[{"type":"DISQUALIFIE","numeroParticipants":[6]},
@@ -126,6 +132,31 @@ class PinnedInterfaceTests(unittest.TestCase):
               self.snap("participants",participants,after,day,race,"post")[0],
               self.snap("result",result,after,day,race,"result")[0]]
         return {"race_id":f"{day}/R1/C{race}","refs":refs}
+
+    def test_pair_specific_handicap_and_conditions(self):
+        def compare(discipline="ATTELE", target_row=None, common=None, **history):
+            self.db.clear()
+            hist = self.fixture("2027-01-01", discipline=discipline, common=common, **history)
+            target = self.fixture("2027-01-02", population="QUINTE_PLUS",
+                                  discipline=discipline, common=common, first=target_row)
+            target["refs"] = target["refs"][:2]
+            return build_descriptive(self.reader, target, [hist],
+                                     as_of=CUTOFF+timedelta(minutes=90), b=B)["pair_coverage"]
+        self.assertEqual(compare(), {"UNKNOWN_CONTEXT":10})
+        for change in (dict(extra=" Recul de 25 m. à 50.000"), dict(scale="OTHER"),
+                       dict(surface="PSF"), dict(extra=" Pour 6 ans.")):
+            self.assertEqual(compare(**change), {"DIFFERENT_CONTEXT":10})
+        base = dict(handicapDistance=2700, handicapDistanceUnit="METRE")
+        self.assertEqual(compare(common=base), {"EXACT_DECLARED_CONTEXT":10})
+        self.assertEqual(compare(common=base, first={"age":6}),
+                         {"DIFFERENT_CONTEXT":4, "EXACT_DECLARED_CONTEXT":6})
+        self.assertEqual(compare(target_row=base, first=dict(base, handicapDistance=2725)),
+                         {"DIFFERENT_CONTEXT":4, "UNKNOWN_CONTEXT":6})
+        self.assertEqual(compare(target_row=base, first=dict(handicapDistance=2725)),
+                         {"UNKNOWN_CONTEXT":10})
+        kg = dict(handicapPoids=55, handicapPoidsUnit="KILOGRAMME")
+        self.assertEqual(compare("PLAT", kg, first=dict(kg, handicapPoids=56)),
+                         {"DIFFERENT_CONTEXT":4, "UNKNOWN_CONTEXT":6})
 
     def test_four_verified_same_family_confrontations_no_incident_as_rank(self):
         hist=self.fixture("2027-01-01")
