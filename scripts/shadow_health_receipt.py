@@ -70,7 +70,18 @@ def receipt(identity, *, journal, reader, checked_document, verify_pair, utc_tim
         modules[name]={"version":version,"decision":"CALIBRATED_RESEARCH" if m.get("p5_calibrated") is not None
             else "RAW_RESEARCH" if m.get("p5") is not None else "ABSTENTION",
             "reason":reason if reason in SAFE_REASONS else ("PRIVATE_REASON_NOT_PUBLISHED" if reason else None)}
-    return {"mode":"SHADOW_D1_RACE_HEALTH_RECEIPT_V1","status":"PASS","engine_revision":ENGINE_REVISION,
+    # Preserve the authenticated health receipt even when a separate descriptive
+    # metric cannot be computed. Never output the exception or horse-level P5.
+    try:
+        if __package__:
+            from .quinte_aggregate import aggregate_verified_pair
+        else:
+            from quinte_aggregate import aggregate_verified_pair
+        sporting_aggregate = aggregate_verified_pair(f, verified)
+    except (ValueError, KeyError, TypeError, ArithmeticError):
+        sporting_aggregate = {"status": "ERROR_INVALID_AGGREGATE", "sporting_validation": "NOT_ESTABLISHED"}
+    return {"sporting_aggregate": sporting_aggregate,
+            "mode":"SHADOW_D1_RACE_HEALTH_RECEIPT_V1","status":"PASS","engine_revision":ENGINE_REVISION,
         "race_id":race_id,"read_only":True,"forecast_sha256":row["forecast_sha256"],
         "settlement_sha256":row["settlement_sha256"],
         "frozen_at_utc":utc_time(f["frozen_at"]).isoformat(),
