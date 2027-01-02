@@ -93,6 +93,84 @@ class RicFullTests(unittest.TestCase):
         self.assertTrue(all(x.p5==0 and x.incident_probability==1 and
                             x.conditional_mean_finish is None for x in r.runners))
 
+    def comparison(self, r):
+        order=tuple(range(1,8))
+        bs=tuple(SyntheticBaseline(name,r.race_id,r.cutoff,r.matrix_sha256,
+                                  tuple((n,5/7) for n in order),order)
+                 for name in ("MUSIC","RIC_REDUCED"))
+        return compare_synthetic(r,official_fixture_order=order,baselines=bs)["RIC_FULL"]
+
+    def test_all_incident_regression_no_false_five_or_perfect_order(self):
+        reg=registry()
+        a=replace(reg.scenarios[0],weight=1.,incident_intercept=1000.)
+        r=run(reg=replace(reg,scenarios=(a,)))
+        self.assertTrue(all(x.rank is None for x in r.runners))
+        metrics=self.comparison(r)
+        self.assertIsNone(metrics["hits"])
+        self.assertIsNone(metrics["finish_order_inversions"])
+        self.assertAlmostEqual(metrics["brier"],5/7)
+        self.assertEqual(metrics["positive_p5_count"],0)
+        self.assertEqual(metrics["defined_finish_positions"],0)
+
+    def test_four_possible_finishers_no_artificial_top5(self):
+        reg=registry()
+        a=replace(reg.scenarios[0],weight=1.,incident_intercept=-4500.,
+                  incident_terms=(Term("risk_test",(AGE,),1000.),))
+        r=run(reg=replace(reg,scenarios=(a,)))
+        metrics=self.comparison(r)
+        self.assertIsNone(metrics["hits"])
+        self.assertEqual(metrics["positive_p5_count"],4)
+        self.assertEqual(metrics["defined_finish_positions"],4)
+        self.assertIsNone(metrics["finish_order_inversions"])
+        self.assertEqual(metrics["top5_reason"],"FEWER_THAN_FIVE_POSITIVE_P5")
+
+    def test_partial_order_independently_unavailable(self):
+        reg=registry()
+        a=replace(reg.scenarios[0],weight=1.,incident_intercept=-6500.,
+                  incident_terms=(Term("risk_test",(AGE,),1000.),))
+        r=run(reg=replace(reg,scenarios=(a,)))
+        metrics=self.comparison(r)
+        self.assertEqual(metrics["positive_p5_count"],6)
+        self.assertEqual(metrics["defined_finish_positions"],6)
+        self.assertIsNone(metrics["finish_order_inversions"])
+        self.assertEqual(metrics["finish_order_reason"],"UNDEFINED_CONDITIONAL_FINISH")
+
+    def test_tied_boundary_and_order_not_number_tiebreak(self):
+        r=run()
+        r=replace(r,runners=tuple(replace(x,p5=5/7,conditional_mean_finish=3.) for x in r.runners))
+        metrics=self.comparison(r)
+        self.assertIsNone(metrics["hits"])
+        self.assertEqual(metrics["top5_reason"],"TIED_TOP5_BOUNDARY")
+        self.assertIsNone(metrics["finish_order_inversions"])
+
+    def test_reserved_id_with_real_timestamps_rejected(self):
+        m=matrix()
+        now=T.replace(year=2027)
+        cells=tuple(c.model_copy(update={"source":c.source.model_copy(update={
+            "available_at":now-timedelta(minutes=2),"captured_at":now-timedelta(minutes=1)})})
+            for c in m.cells)
+        bad=m.model_copy(update={"as_of":now,"scheduled_start":now+timedelta(minutes=10),"cells":cells})
+        r=run(bad)
+        self.assertEqual(r.status,"ABSTAIN")
+        self.assertIn("SYNTHETIC_TIMESTAMP_OUTSIDE_RESERVED_DAY",r.reasons)
+        self.assertEqual(r.simulations,0)
+
+    def test_reserved_fixture_source_date_outside_window(self):
+        m=matrix()
+        c=m.cells[0]
+        old=c.source.model_copy(update={"available_at":T-timedelta(days=1),
+                                        "captured_at":T-timedelta(days=1)})
+        r=run(m.model_copy(update={"cells":(c.model_copy(update={"source":old}),*m.cells[1:])}))
+        self.assertEqual(r.status,"ABSTAIN")
+        self.assertIn("SYNTHETIC_TIMESTAMP_OUTSIDE_RESERVED_DAY",r.reasons)
+
+    def test_duplicate_factor_product_rejected(self):
+        reg=registry()
+        a=reg.scenarios[0]
+        a=replace(a,weight=1.,score_terms=(*a.score_terms,Term("reversed",(WINS,AGE),0.5)))
+        with self.assertRaisesRegex(ValueError,"DUPLICATE_TERM_FACTORS"):
+            run(reg=replace(reg,scenarios=(a,)))
+
     def test_real_and_retrospective_abstain_even_with_test_registry(self):
         for kind in ("D1_VERIFIED_PRE_RACE","OFFICIAL_PUBLIC_RETROSPECTIVE"):
             with self.subTest(kind=kind):
@@ -179,10 +257,21 @@ class RicFullTests(unittest.TestCase):
         self.assertIsNone(a.runners[0].rank)
         self.assertIsNone(a.runners[0].p5)
         self.assertNotIn("private-fixture",repr(a))
+        for population in ("ORDINARY","UNKNOWN"):
+            self.assertIn("POPULATION_NOT_TARGET",evaluate_public_observation({**o,"population":population}).reasons)
         with self.assertRaisesRegex(ValueError,"INVALID_PUBLIC_ROSTER"):
             evaluate_public_observation({**o,"roster":[o["roster"][0]]*2})
         with self.assertRaisesRegex(ValueError,"INVALID_PUBLIC_OBSERVATION"):
             evaluate_public_observation({**o,"model_eligible":True})
+
+    def test_mock_provider_and_comparator_reservation(self):
+        m=matrix()
+        c=m.cells[0]
+        cs=(c.model_copy(update={"source":c.source.model_copy(update={"provider":"other"})}),*m.cells[1:])
+        self.assertIn("SYNTHETIC_PROVIDER_NOT_RESERVED",run(m.model_copy(update={"cells":cs})).reasons)
+        r=run()
+        with self.assertRaisesRegex(ValueError,"NO_SYNTHETIC_FORECAST"):
+            self.comparison(replace(r,race_id="2027-01-02/R1/C1"))
 
     def test_comparison_paired_and_distinguishes_ordinals(self):
         r=run()
