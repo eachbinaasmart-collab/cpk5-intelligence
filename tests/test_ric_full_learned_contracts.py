@@ -8,7 +8,7 @@ from app.extension_contracts import FactorCell, FactorMatrixV1, FactorSpec, Prov
 from app.ric_full_challenger import matrix_digest
 from app.ric_full_learned_contracts import (
     Analogue, AnalogueSet, CalibrationEvidence, CellProof, ContextFact, ContextScope,
-    Estimate, FactorRef, FAMILY_FACTORS, LearnedRegistryV1, LearnedScenario, LearnedTerm,
+    Estimate, FactorRef, FAMILY_FACTORS, CONTEXT_UNITS, LearnedRegistryV1, LearnedScenario, LearnedTerm,
     RosterMember, Support, SupportPolicy, TargetBindingV1, TrainingEvidence, Transformation,
     TransformRef, _sha, descriptive_gap_profile, preflight_learned, parse_learned_wire,
 )
@@ -112,7 +112,8 @@ def fixture(reg=None):
         training_receipt_manifest_sha256=reg.training.receipt_manifest_sha256,
         calibration_artifact_sha256=reg.calibration.artifact_sha256,
         base_engine_sha=reg.base_engine_sha,context=s,designation_source=source,roster=members,
-        context_facts=tuple(ContextFact(field=k,value_sha256=_sha(v),source=source)
+        context_facts=tuple(ContextFact(field=k,value_sha256=_sha(v),source=source,unit=CONTEXT_UNITS[k],
+                            quality="NOT_APPLICABLE" if v is None else "VERIFIED_DECLARATION")
                             for k,v in s.model_dump(mode="json").items()),
         cells=proofs,analogues=analogues,pre_race_snapshot_sha256s=("1"*64,"2"*64),
         receipt_sha256="5"*64,server_committed_at=T-timedelta(seconds=30))
@@ -227,6 +228,9 @@ class LearnedContractTests(unittest.TestCase):
         m,t,r=fixture()
         with self.assertRaisesRegex(ValueError,"CONTEXT_FACTS_INCOMPLETE"):
             check_target(t.model_copy(update={"context_facts":t.context_facts[:-1]}))
+        f=t.context_facts[0]
+        with self.assertRaisesRegex(ValueError,"CONTEXT_FACT_UNIT_QUALITY_MISMATCH"):
+            check_target(t.model_copy(update={"context_facts":(f.model_copy(update={"unit":"kg"}),*t.context_facts[1:])}))
         cells=tuple(c.model_copy(update={"value":2100}) if c.factor=="distance_m" else c for c in m.cells)
         changed=m.model_copy(update={"cells":cells})
         self.assertIn("TARGET_CONTEXT_CELL_CONTRADICTION",pre(changed,t,r).reasons)
