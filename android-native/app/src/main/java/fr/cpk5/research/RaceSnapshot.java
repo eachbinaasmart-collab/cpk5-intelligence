@@ -52,6 +52,7 @@ public final class RaceSnapshot {
         this.title = nonempty(title);
         this.modelVersion = nonempty(modelVersion);
         require(mode != null && status != null, "État absent");
+        require(mode != Mode.VALIDATED, "Mode validé désactivé : preuves serveur non intégrées");
         this.mode = mode;
         this.status = status;
         this.provenanceVerified = provenanceVerified;

@@ -6,3 +6,6 @@ local.properties
 *.apk
 *.aab
 .idea/
+
+__pycache__/
+*.pyc

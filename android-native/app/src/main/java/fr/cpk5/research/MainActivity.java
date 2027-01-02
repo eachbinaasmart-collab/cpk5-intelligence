@@ -95,6 +95,10 @@ public final class MainActivity extends Activity {
             button(content, "← Retour aux courses", () -> { selected = -1; render(); });
             race(snapshots.get(selected));
         } else {
+            if (BuildConfig.CONSULTATION_ENABLED) {
+                button(content, "Consultation officielle du Quinté+", () ->
+                        startActivity(new android.content.Intent(this, ConsultationActivity.class)));
+            }
             button(content, history ? "Courses de démonstration" : "Historique de démonstration",
                     () -> { history = !history; render(); });
             text(content, history ? "Historique fictif (aucun gel authentifié)" : "Choisir une date et une course", 21, INK, true);

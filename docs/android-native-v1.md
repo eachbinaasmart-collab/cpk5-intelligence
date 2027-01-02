@@ -1,5 +1,7 @@
 # CPK5 Android natif — mode opératoire recherche 0.1.0
 
+> Guide historique du premier lot. Pour la version 0.2.0 et les deux APK distincts, voir [consultation officielle](android-native-consultation-v1.md).
+
 **Tickets :** #41, #42. **Statut :** incrément hors ligne sur fixtures fictives ; aucun moteur sportif intégré, aucune validation RIC_FULL ou certification. Ce document accompagne exclusivement l'arborescence `android-native/` et n'annonce pas la livraison finale.
 
 ## Choix techniques et isolation

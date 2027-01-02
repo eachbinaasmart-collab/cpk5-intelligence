@@ -2,75 +2,251 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "CPK5 mobile read-only race projection v1 (proposed)",
   "type": "object",
-  "required": ["schema_version", "race_id", "date", "title", "model_version", "mode", "status", "provenance_verified", "frozen_at", "abstention_reason", "expected_runners", "runners", "candidates"],
+  "required": [
+    "schema_version",
+    "race_id",
+    "date",
+    "title",
+    "model_version",
+    "mode",
+    "status",
+    "provenance_verified",
+    "frozen_at",
+    "abstention_reason",
+    "expected_runners",
+    "runners",
+    "candidates"
+  ],
   "properties": {
-    "schema_version": {"const": "1"},
-    "race_id": {"type": "string", "pattern": "\\S"},
-    "date": {"type": "string", "format": "date"},
-    "title": {"type": "string", "pattern": "\\S"},
-    "model_version": {"type": "string", "pattern": "\\S"},
-    "mode": {"enum": ["DEMO", "RESEARCH", "VALIDATED"]},
-    "status": {"enum": ["RANKED", "ABSTAIN"]},
-    "provenance_verified": {"type": "boolean"},
-    "frozen_at": {"type": ["string", "null"], "format": "date-time"},
-    "abstention_reason": {"type": ["string", "null"]},
-    "expected_runners": {"type": "integer", "minimum": 1},
+    "schema_version": {
+      "const": "1"
+    },
+    "race_id": {
+      "type": "string",
+      "pattern": "\\S"
+    },
+    "date": {
+      "type": "string",
+      "format": "date"
+    },
+    "title": {
+      "type": "string",
+      "pattern": "\\S"
+    },
+    "model_version": {
+      "type": "string",
+      "pattern": "\\S"
+    },
+    "mode": {
+      "enum": [
+        "DEMO",
+        "RESEARCH"
+      ]
+    },
+    "status": {
+      "enum": [
+        "RANKED",
+        "ABSTAIN"
+      ]
+    },
+    "provenance_verified": {
+      "type": "boolean"
+    },
+    "frozen_at": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date-time"
+    },
+    "abstention_reason": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "expected_runners": {
+      "type": "integer",
+      "minimum": 1
+    },
     "runners": {
-      "type": "array", "minItems": 1,
-      "items": {"$ref": "#/$defs/runner"}
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/runner"
+      }
     },
     "candidates": {
-      "type": "array", "maxItems": 5, "uniqueItems": true,
-      "items": {"type": "integer", "minimum": 1}
+      "type": "array",
+      "maxItems": 5,
+      "uniqueItems": true,
+      "items": {
+        "type": "integer",
+        "minimum": 1
+      }
     }
   },
   "$defs": {
     "runner": {
       "type": "object",
-      "required": ["number", "name", "rank", "p5", "explanation", "missing_factors"],
+      "required": [
+        "number",
+        "name",
+        "rank",
+        "p5",
+        "explanation",
+        "missing_factors"
+      ],
       "properties": {
-        "number": {"type": "integer", "minimum": 1},
-        "name": {"type": "string", "pattern": "\\S"},
-        "rank": {"type": ["integer", "null"], "minimum": 1},
-        "p5": {"type": ["number", "null"], "minimum": 0, "maximum": 1},
-        "explanation": {"type": "string", "pattern": "\\S"},
-        "missing_factors": {"type": "array", "items": {"type": "string", "pattern": "\\S"}}
+        "number": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "name": {
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "rank": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1
+        },
+        "p5": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 1
+        },
+        "explanation": {
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "missing_factors": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "\\S"
+          }
+        }
       }
     }
   },
   "allOf": [
     {
-      "if": {"properties": {"mode": {"enum": ["DEMO", "RESEARCH"]}}},
-      "then": {"properties": {"provenance_verified": {"const": false}, "frozen_at": {"type": "null"}}}
+      "if": {
+        "properties": {
+          "mode": {
+            "enum": [
+              "DEMO",
+              "RESEARCH"
+            ]
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "provenance_verified": {
+            "const": false
+          },
+          "frozen_at": {
+            "type": "null"
+          }
+        }
+      }
     },
     {
-      "if": {"properties": {"mode": {"const": "RESEARCH"}}},
-      "then": {"properties": {"status": {"const": "ABSTAIN"}}}
+      "if": {
+        "properties": {
+          "mode": {
+            "const": "RESEARCH"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "status": {
+            "const": "ABSTAIN"
+          }
+        }
+      }
     },
     {
-      "if": {"properties": {"status": {"const": "ABSTAIN"}}},
-      "then": {"properties": {
-        "abstention_reason": {"type": "string", "pattern": "\\S"},
-        "candidates": {"maxItems": 0},
-        "runners": {"items": {"properties": {"rank": {"type": "null"}, "p5": {"type": "null"}}}}
-      }},
-      "else": {"properties": {
-        "abstention_reason": {"type": "null"},
-        "candidates": {"minItems": 1},
-        "runners": {"items": {"properties": {"rank": {"type": "integer", "minimum": 1}}}}
-      }}
+      "if": {
+        "properties": {
+          "status": {
+            "const": "ABSTAIN"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "abstention_reason": {
+            "type": "string",
+            "pattern": "\\S"
+          },
+          "candidates": {
+            "maxItems": 0
+          },
+          "runners": {
+            "items": {
+              "properties": {
+                "rank": {
+                  "type": "null"
+                },
+                "p5": {
+                  "type": "null"
+                }
+              }
+            }
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "abstention_reason": {
+            "type": "null"
+          },
+          "candidates": {
+            "minItems": 1
+          },
+          "runners": {
+            "items": {
+              "properties": {
+                "rank": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          }
+        }
+      }
     },
     {
-      "if": {"properties": {"mode": {"const": "DEMO"}}},
-      "then": {"properties": {"runners": {"items": {"properties": {"p5": {"type": "null"}}}}}}
-    },
-    {
-      "if": {"properties": {"mode": {"const": "VALIDATED"}, "status": {"const": "RANKED"}}},
-      "then": {"properties": {
-        "provenance_verified": {"const": true},
-        "frozen_at": {"type": "string", "format": "date-time"},
-        "runners": {"items": {"properties": {"p5": {"type": "number", "minimum": 0, "maximum": 1}}}}
-      }}
+      "if": {
+        "properties": {
+          "mode": {
+            "const": "DEMO"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "runners": {
+            "items": {
+              "properties": {
+                "p5": {
+                  "type": "null"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   ]
 }
