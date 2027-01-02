@@ -31,8 +31,16 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
-      - name: Install Android SDK platform and build tools
-        run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+      - name: Provision Android SDK command-line tools and packages
+        uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3
+        with:
+          cmdline-tools-version: '12266719'
+          packages: 'platforms;android-35 build-tools;35.0.0'
+      - name: Verify SDK installation
+        run: |
+          command -v sdkmanager
+          test -f "$ANDROID_HOME/platforms/android-35/android.jar"
+          test -x "$ANDROID_HOME/build-tools/35.0.0/apksigner"
       - name: Test and assemble demo APK
         working-directory: android-native
         run: gradle --no-daemon :app:testDebugUnitTest :app:assembleDebug
