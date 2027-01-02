@@ -1,0 +1,53 @@
+name: Quinté pilot private pre-window enrollment
+
+on:
+  workflow_dispatch:
+    inputs:
+      race_date:
+        description: "Date PMU YYYY-MM-DD (jour courant uniquement)"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cpk5-shadow-private-cycle
+  cancel-in-progress: false
+
+jobs:
+  enroll:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - name: Checkout exact reviewed enrollment revision
+        uses: actions/checkout@v4
+        with:
+          ref: a0e3fd7256acdaef7bd856db22343f43a7c4a148
+          path: enrollment
+          persist-credentials: false
+      - name: Checkout exact existing SHADOW engine
+        uses: actions/checkout@v4
+        with:
+          ref: a309b99153aec76bd9dd88c131232d0857ee527f
+          path: engine
+          persist-credentials: false
+      - name: Verify both pinned revisions
+        run: |
+          test "$(git -C enrollment rev-parse HEAD)" = "a0e3fd7256acdaef7bd856db22343f43a7c4a148"
+          test "$(git -C engine rev-parse HEAD)" = "a309b99153aec76bd9dd88c131232d0857ee527f"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install pinned requirements without credentials
+        run: pip install -r engine/requirements.txt
+      - name: Run reviewed private enrollment (sanitized receipt only)
+        env:
+          CPK5_ARCHIVE_URL: ${{ secrets.CPK5_ARCHIVE_URL }}
+          CPK5_ARCHIVE_TOKEN: ${{ secrets.CPK5_ARCHIVE_TOKEN }}
+          CPK5_ARCHIVE_READ_TOKEN: ${{ secrets.CPK5_ARCHIVE_READ_TOKEN }}
+          RACE_DATE: ${{ inputs.race_date }}
+        run: |
+          python enrollment/scripts/quinte_enrollment.py --engine-root engine --date "$RACE_DATE"
+      # No artifact, raw PMU payload, private manifest, forecast or token is published.
