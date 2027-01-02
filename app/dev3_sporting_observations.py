@@ -302,19 +302,42 @@ def normalize_observation(race_date, meeting, race, programme, participants, *, 
     shared["ground"]["measured_at"]=sg["ground_measured_at"]
     weather = meeting_row.get("meteo")
     weather = weather if isinstance(weather, dict) else {}
-    when = weather.get("datePrevision")
+    # datePrevision alone has no verified issue/validity semantics.
+    raw_time = weather.get("datePrevision")
+    valid_at = issued_at = None
+    reason = "FORECAST_TIME_UNVERIFIED"
     try:
-        weather_time = epoch_ms(when).isoformat() if when is not None else None
+        if weather.get("dateEmission") is not None:
+            issued_at = epoch_ms(weather["dateEmission"])
+        if weather.get("dateValidite") is not None:
+            valid_at = epoch_ms(weather["dateValidite"])
+        if issued_at and issued_at > pg_at:
+            reason = "ISSUED_AFTER_CAPTURE"
+        elif pg_at >= scheduled:
+            reason = "NOT_PRE_RACE"
+        elif valid_at and issued_at and valid_at < issued_at:
+            reason = "INVALID_FORECAST_INTERVAL"
+        elif valid_at:
+            reason = None
     except IdentityError:
-        weather_time = None
-    shared["weather_forecast_at"] = _field(weather_time, _text, ps, "meteo.datePrevision")
-    shared["weather_description"] = (_field(weather.get("nebulositeLibelleLong"), _text, ps, "meteo.nebulositeLibelleLong")
-                                    if weather_time is not None else _missing("FORECAST_TIME_UNVERIFIED", ps, "meteo.datePrevision"))
+        reason = "INVALID_FORECAST_TIME"
+    weather_time = valid_at.isoformat() if reason is None else None
+    shared["weather_forecast_at"] = (
+        _field(weather_time, _text, ps, "meteo.dateValidite") if weather_time else
+        _missing(reason, ps, "meteo.datePrevision|dateEmission|dateValidite"))
+    shared["weather_forecast_at"].update(
+        raw_date_prevision_ms=raw_time if type(raw_time) is int else None,
+        raw_time_semantics="UNKNOWN", available_at=pg_at.isoformat(),
+        issued_at=issued_at.isoformat() if issued_at else None,
+        valid_at=valid_at.isoformat() if valid_at else None)
+    shared["weather_description"] = (
+        _field(weather.get("nebulositeLibelleLong"), _text, ps, "meteo.nebulositeLibelleLong")
+        if weather_time else _missing(reason, ps, "meteo.nebulositeLibelleLong"))
     # Source values are collected with their own provenance but never given a
     # guessed measurement unit or confused with a ground observation.
     shared["weather_description"]["raw_weather"] = {
         key: {**(_field(weather.get(key), valid, ps, "meteo."+key) if weather_time else
-                 _missing("FORECAST_TIME_UNVERIFIED",ps,"meteo."+key)), "unit":None}
+                 _missing(reason,ps,"meteo."+key)), "unit":None}
         for key,valid in (("temperature",lambda v:type(v) is int),("forceVent",lambda v:type(v) is int and v>=0),
                           ("directionVent",_text))}
     # The row data is whitelisted; no market, rank, incidents or result fields copied.
