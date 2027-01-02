@@ -88,6 +88,50 @@ def _read(reader, refs, b):
     return rows
 
 
+def _label(value):
+    return value.strip() if isinstance(value, str) and value.strip() else None
+
+
+def _runner_context(row, family, base):
+    """Explicit source units only. Never infer zero from a missing handicap."""
+    trot = family in ("ATTELE_VOLTE", "ATTELE_AUTOSTART", "MONTE")
+    age = row.get("age")
+    axes = {"age": age if type(age) is int and age > 0 else None}
+    if trot:
+        actual = row.get("handicapDistance")
+        unit = _label(row.get("handicapDistanceUnit"))
+        valid = (unit == "METRE" and type(actual) is int and type(base) is int
+                 and actual >= base > 0)
+        axes.update(actual_distance_m=actual if valid else None,
+                    setback_m=actual-base if valid else None,
+                    distance_unit=unit if valid else None,
+                    weight_kg="NOT_APPLICABLE", weight_unit="NOT_APPLICABLE")
+    else:
+        weight = row.get("handicapPoids")
+        unit = _label(row.get("handicapPoidsUnit"))
+        valid = unit == "KILOGRAMME" and type(weight) in (int, float) and 0 < weight < float("inf")
+        axes.update(actual_distance_m=base, setback_m="NOT_APPLICABLE",
+                    distance_unit="METRE" if base else None,
+                    weight_kg=weight if valid else None, weight_unit=unit if valid else None)
+    return axes
+
+
+def _pair_context(target, history, left, right):
+    axes = {}
+    def compare(prefix, current, previous):
+        for name, value in current.items():
+            other = previous.get(name)
+            axes[prefix + name] = ("UNKNOWN" if value is None or other is None else
+                                   "DIFFERENT" if value != other else
+                                   "NOT_APPLICABLE" if value == "NOT_APPLICABLE" else "EQUAL")
+    compare("", {k:v for k,v in target.items() if k != "runners"}, history)
+    for prefix, horse in (("left.", left), ("right.", right)):
+        compare(prefix, target["runners"][horse], history["runners"][horse])
+    relation = ("DIFFERENT_CONTEXT" if "DIFFERENT" in axes.values() else
+                "UNKNOWN_CONTEXT" if "UNKNOWN" in axes.values() else "EXACT_DECLARED_CONTEXT")
+    return relation, axes
+
+
 def _target_meta(pg,pre,race_id,b):
     day,m,n=_identity(race_id)
     try:
@@ -110,10 +154,18 @@ def _target_meta(pg,pre,race_id,b):
         sg=official_surface_ground(course,available_at=pg.fetched_at)
         surface=sg["surface"]
         ground=sg["ground"]
+        base = context.distance if course.get("distanceUnit") == "METRE" else None
+        pen = course.get("penetrometre")
+        pen = pen if isinstance(pen, dict) else {}
+        by_number = {row["numPmu"]: row for row in pre.payload["participants"]}
         strict_context={"family":family,"track":context.track,"layout":context.layout,
-                        "distance_m":context.distance,"surface":surface if isinstance(surface,str) and surface else None,
+                        "distance_m":base,"surface":surface if isinstance(surface,str) and surface else None,
                         "ground":ground if isinstance(ground,str) and ground else None,
-                        "class":context.grade}
+                        "class":context.grade, "conditions":_label(course.get("conditions")),
+                        "sex_condition":_label(course.get("conditionSexe")),
+                        "ground_scale":_label(pen.get("echelle")),
+                        "runners":{horse:_runner_context(by_number[num], family, base)
+                                   for num,horse,status in prepared.roster if status=="PARTANT"}}
         return prepared,course,context,available,population,family,strict_context
     except EvidenceError:
         raise
@@ -207,12 +259,9 @@ def build_descriptive(reader,target_pair,history_quads,*,as_of,b=None):
         # Compare only two classified horses; incidents are separate. This is
         # same-family evidence, not a claim of exact class/course or an effect.
         rank={horse:i for i,g in enumerate(h.finish_groups) for horse in g}
-        vals=[(context[k],h.context[k]) for k in context if k!="family"]
-        proximity=("DIFFERENT_CONTEXT" if any(a is not None and b2 is not None and a!=b2 for a,b2 in vals)
-                   else "UNKNOWN_CONTEXT" if any(a is None or b2 is None for a,b2 in vals)
-                   else "EXACT_DECLARED_CONTEXT")
         for left,right in combinations(sorted(set(active)&rank.keys()),2):
-            pairs.append({"left":active[left],"right":active[right],"race_id":h.race_id,
+            proximity, axes = _pair_context(context, h.context, left, right)
+            pairs.append({"context_axes":axes, "left":active[left],"right":active[right],"race_id":h.race_id,
                           "comparison":"TIED" if rank[left]==rank[right] else "AHEAD" if rank[left]<rank[right] else "BEHIND",
                           "context_relation":proximity,"event_at":h.event_at.isoformat(),
                           "available_at":h.available_at.isoformat(),"source_refs":h.refs,
