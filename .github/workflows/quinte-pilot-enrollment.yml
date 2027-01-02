@@ -24,7 +24,7 @@ jobs:
       - name: Checkout exact reviewed enrollment revision
         uses: actions/checkout@v4
         with:
-          ref: 050773cb876ad9b1b29a75e5cf51d6f77429f443
+          ref: a0e3fd7256acdaef7bd856db22343f43a7c4a148
           path: enrollment
           persist-credentials: false
       - name: Checkout exact existing SHADOW engine
@@ -35,7 +35,7 @@ jobs:
           persist-credentials: false
       - name: Verify both pinned revisions
         run: |
-          test "$(git -C enrollment rev-parse HEAD)" = "050773cb876ad9b1b29a75e5cf51d6f77429f443"
+          test "$(git -C enrollment rev-parse HEAD)" = "a0e3fd7256acdaef7bd856db22343f43a7c4a148"
           test "$(git -C engine rev-parse HEAD)" = "a309b99153aec76bd9dd88c131232d0857ee527f"
       - uses: actions/setup-python@v5
         with:

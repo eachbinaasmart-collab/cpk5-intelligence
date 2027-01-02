@@ -18,7 +18,7 @@ class EnrollmentWorkflowGuardTests(unittest.TestCase):
         self.assertIn("cancel-in-progress: false",content)
     def test_pin_secrets_and_no_artifact(self):
         content=WORKFLOW.read_text()
-        for sha in ("050773cb876ad9b1b29a75e5cf51d6f77429f443","a309b99153aec76bd9dd88c131232d0857ee527f"):
+        for sha in ("a0e3fd7256acdaef7bd856db22343f43a7c4a148","a309b99153aec76bd9dd88c131232d0857ee527f"):
             self.assertEqual(content.count(sha),2)
         self.assertEqual(content.count("persist-credentials: false"),2)
         self.assertIn("contents: read",content)
