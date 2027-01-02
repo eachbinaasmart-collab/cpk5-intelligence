@@ -41,7 +41,9 @@ HISTORY_FACTORS = ("normalized_class", "normalized_age_cohort", "gain_band",
 FACTOR_TYPES = {**{k: t for k, (_, t) in COURSE_FACTORS.items()},
                 **{k: t for k, (_, t) in RUNNER_FACTORS.items()},
                 "track": "CATEGORY", "distance_m": "NUMBER", "start_mode": "CATEGORY",
-                "position": "NUMBER", **{k: "CATEGORY" for k in HISTORY_FACTORS}}
+                "position": "NUMBER"}
+# Historical evidence slots are explicit absences, not proposed typed #43 factors.
+FACTOR_NAMES = (*FACTOR_TYPES, *HISTORY_FACTORS)
 
 
 class ObservationError(ValueError):
@@ -251,7 +253,7 @@ def normalize_observation(race_date, meeting, race, programme, participants, *, 
             for r in active:
                 r["factors"]["position"] = _missing("CONFLICTING_SOURCE", rs, "placeCorde")
     coverage = {}
-    for k in FACTOR_TYPES:
+    for k in FACTOR_NAMES:
         seen = sum(r["factors"][k]["status"] == "OBSERVED" for r in active)
         coverage[k] = {"observed": seen, "denominator": len(active),
                        "missing": dict(Counter(r["factors"][k]["missing_reason"] for r in active
@@ -321,7 +323,8 @@ def retrospective_batch_v1(observation):
     for row in observation["roster"]:
         if row["status"] != "PARTANT":
             continue
-        for factor, cell in row["factors"].items():
+        for factor in FACTOR_TYPES:
+            cell = row["factors"][factor]
             src = cell["source"]
             if cell["status"] == "OBSERVED":
                 source = {k: src[k] for k in ("provider", "provider_version", "kind", "reference",
@@ -341,8 +344,8 @@ def retrospective_batch_v1(observation):
 
 def aggregate_report(observation):
     """Share only denominators/statuses, not identity, snapshots, or factor values."""
-    return {"schema_version": VERSION, "phase": observation["phase"],
-            "authenticated": False, "model_eligible": False,
+    return {"schema_version": VERSION, "race_id": observation["race_id"],
+            "phase": observation["phase"], "authenticated": False, "model_eligible": False,
             "population": observation["population"],
             "declared_count": len(observation["roster"]),
             "active_count": sum(r["status"] == "PARTANT" for r in observation["roster"]),
@@ -352,20 +355,35 @@ def aggregate_report(observation):
 def collect_coverage(races):
     """Bounded historical/current roster audit via existing client; aggregate only."""
     races = list(races)
-    if not 1 <= len(races) <= 10 or len(set(races)) != len(races):
+    if not 1 <= len(races) <= 10:
         _fail("INVALID_BATCH")
-    reports, rejected = [], Counter()
     for identity in races:
+        if (not isinstance(identity, tuple) or len(identity) != 3
+                or not isinstance(identity[0], str)
+                or not all(_positive(n) and n <= 99 for n in identity[1:])):
+            _fail("INVALID_BATCH")
+        try:
+            pmu_client._date_token(identity[0])
+        except ValueError:
+            _fail("INVALID_BATCH")
+    if len(set(races)) != len(races):
+        _fail("INVALID_BATCH")
+    reports, rejected, exclusions = [], Counter(), []
+    for identity in races:
+        race_id = f"{identity[0]}/R{identity[1]}/C{identity[2]}"
         try:
             reports.append(aggregate_report(collect_public_observation(*identity)))
+            continue
         except pmu_client.PMUError:
-            rejected["SOURCE_UNAVAILABLE"] += 1
+            reason = "SOURCE_UNAVAILABLE"
         except ObservationError as exc:
-            rejected[str(exc)] += 1
+            reason = str(exc)
         except (TypeError, ValueError):
-            rejected["INVALID_INPUT"] += 1
+            reason = "INVALID_INPUT"
+        rejected[reason] += 1
+        exclusions.append({"race_id": race_id, "reason": reason})
     return {"reports": reports, "attempted": len(races), "accepted": len(reports),
-            "rejected": dict(rejected)}
+            "rejected": dict(rejected), "excluded_races": exclusions}
 
 
 def main(argv=None):

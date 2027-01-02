@@ -9,7 +9,7 @@ from unittest.mock import patch
 
 from app import pmu_client
 from app.dev3_sporting_observations import (
-    FACTOR_TYPES, ObservationError, aggregate_report, collect_coverage,
+    FACTOR_TYPES, FACTOR_NAMES, ObservationError, aggregate_report, collect_coverage,
     collect_public_observation, normalize_observation, project_mobile, retrospective_batch_v1, main,
 )
 
@@ -61,7 +61,7 @@ class SportingObservationTest(unittest.TestCase):
         self.assertEqual(len(o["roster"]), 3)
         self.assertEqual(o["excluded"], [{"number": 3, "reason": "NON_PARTANT"}])
         for r in o["roster"]:
-            self.assertEqual(set(r["factors"]), set(FACTOR_TYPES))
+            self.assertEqual(set(r["factors"]), set(FACTOR_NAMES))
         one, two = o["roster"][:2]
         self.assertEqual(one["factors"]["wins"]["value"], 0)
         self.assertEqual(two["factors"]["wins"]["missing_reason"], "NOT_PROVIDED")
@@ -150,6 +150,7 @@ class SportingObservationTest(unittest.TestCase):
         batch = retrospective_batch_v1(o)
         self.assertEqual(batch["schema_version"], "cpk5.source-batch.v1")
         self.assertEqual(len(batch["cells"]), 2*len(FACTOR_TYPES))
+        self.assertNotIn("confrontations", {c["factor"] for c in batch["cells"]})
         self.assertTrue(all(c["source"] is None or c["source"]["kind"] == "OFFICIAL_PUBLIC_RETROSPECTIVE"
                             for c in batch["cells"]))
         self.assertFalse(o["model_eligible"])
@@ -182,7 +183,8 @@ class SportingObservationTest(unittest.TestCase):
         with patch.object(pmu_client, "get_programme_snapshot", side_effect=pmu_client.PMUError("private")):
             result = collect_coverage([(DAY, 1, 3)])
             self.assertEqual(result, {"reports": [], "attempted": 1, "accepted": 0,
-                                      "rejected": {"SOURCE_UNAVAILABLE": 1}})
+                                      "rejected": {"SOURCE_UNAVAILABLE": 1},
+                                      "excluded_races":[{"race_id": DAY+"/R1/C3", "reason": "SOURCE_UNAVAILABLE"}]})
         with self.assertRaisesRegex(ObservationError, "INVALID_BATCH"):
             collect_coverage([(DAY, 1, 3), (DAY, 1, 3)])
 
@@ -198,6 +200,7 @@ class SportingObservationTest(unittest.TestCase):
             report = json.loads(out.getvalue())
             self.assertEqual(code, 0)
             self.assertEqual(report["accepted"], 1)
+            self.assertEqual(report["reports"][0]["race_id"], DAY+"/R1/C3")
             self.assertNotIn("Fictif un", out.getvalue())
             self.assertNotIn("payload_sha256", out.getvalue())
 

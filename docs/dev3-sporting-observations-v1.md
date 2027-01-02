@@ -12,7 +12,8 @@ Répéter `--race` pour 1 à 10 courses distinctes. Deux GET par course via
 `app.pmu_client` (programme et participants officiels, source gratuite,
 sans authentification payante). Cette API publique n'est pas contractuellement
 garantie. Pas de réessais automatiques, pas d'écriture D1 ni de sortie brute ;
-le CLI imprime des agrégats seulement, et retourne 1 si une course est refusée.
+le CLI imprime des agrégats identifiés par course et un registre des refus
+(race_id et code), et retourne 1 si une course est refusée.
 Les tests utilisent exclusivement des fixtures fictives et ne font aucun GET.
 
 En processus privé uniquement : `collect_public_observation` renvoie la
@@ -62,7 +63,9 @@ archive ni une déclaration datant d'avant la course.
 ## Coordination avec les contrats #43 et #41
 
 #44 (f19fb8a) : `retrospective_batch_v1` émet un SourceBatchV1 compatible
-pour lecture de recherche rétrospective seulement ; pas de type de provenance
+pour les 17 champs déclarés et typés seulement, en lecture de recherche
+rétrospective ; les 8 slots historiques sans type approuvé restent dans le DTO.
+Pas de type de provenance
 D1 inventé et pas de promotion d'un lot après départ en matrice pré-course.
 Le contrat ne représentant pas l'observation courante publique non authentifiée,
 celle-ci reste exclusivement dans le DTO de consultation. Une éventuelle
