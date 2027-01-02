@@ -1,5 +1,9 @@
 """Synthetic fixtures only. No network, credentials, real horses or archives."""
 import hashlib
+import os
+from pathlib import Path
+import tempfile
+from app import dev3_private_mobile as private
 import json
 import io
 from contextlib import redirect_stdout
@@ -425,6 +429,72 @@ class SportingObservationTest(unittest.TestCase):
             self.assertEqual(fields["position"]["rate"], 1)
             self.assertNotIn("Fictif un", out.getvalue())
             self.assertNotIn("payload_sha256", out.getvalue())
+
+
+@unittest.skipUnless(os.name == "posix", "POSIX private file permissions")
+class PrivateMobileTest(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.path = Path(folder.name) / "capture.json"
+        self.args = ["--race", DAY+"/R1/C3", "--private-output", str(self.path),
+                     "--expect-title", "Course synthétique"]
+
+    def export(self, p, r, now=NOW, error=None):
+        out = io.StringIO()
+        with patch.object(private, "_now", return_value=now), redirect_stdout(out), \
+             patch.object(pmu_client, "get_programme_snapshot",
+                          return_value=snap(p, ROOT), side_effect=error), \
+             patch.object(pmu_client, "get_participants_snapshot",
+                          return_value=snap(r, ROOT+"/R1/C3/participants")):
+            code = private.main(self.args)
+        self.assertNotIn("Fictif", out.getvalue())
+        self.assertNotIn("SECRET", out.getvalue())
+        return code, out.getvalue().strip()
+
+    def test_private_projection_and_no_overwrite(self):
+        p, r = fixture()
+        r["participants"][0]["gainsParticipant"] = {"gainsCarriere":1200}
+        self.assertEqual(self.export(p, r), (0, "PRIVATE_MOBILE_V2_SAVED"))
+        self.assertEqual(self.path.stat().st_mode & 0o777, 0o600)
+        raw = self.path.read_text(encoding="utf-8")
+        self.assertNotIn("dernierRapport", raw)
+        self.assertNotIn("DO_NOT_COPY", raw)
+        dto = json.loads(raw)
+        self.assertEqual(dto["race_id"], DAY+"/R1/C3")
+        self.assertEqual(dto["status"], "ABSTAIN")
+        self.assertEqual(dto["candidates"], [])
+        self.assertTrue(all(x["p5"] is None and x["rank"] is None for x in dto["runners"]))
+        self.assertEqual(dto["sporting_facts_v2"]["coverage_v2"]["factors"]["position"]["applicable"], 2)
+        fields = dto["sporting_facts_v1"]["runners"][0]["factors"]
+        self.assertIsNone(fields["gains_carriere_raw"]["unit"])
+        self.assertIsNone(fields["gains_carriere_eur"]["value"])
+        self.assertEqual(self.export(p, r), (1, "OUTPUT_EXISTS"))
+        self.assertEqual(raw, self.path.read_text(encoding="utf-8"))
+
+    def test_reject_mismatch_ordinary_and_roster(self):
+        for change in ({"numOrdre":4}, {"nombreDeclaresPartants":4},
+                       {"libelle":"Autre"}, {"paris":[{"typePari":"E_SIMPLE_GAGNANT"}]},
+                       {"participants":[{"numPmu":8}]}):
+            p, r = fixture()
+            p["programme"]["reunions"][0]["courses"][0].update(change)
+            self.assertEqual(self.export(p, r)[0], 1)
+        p, r = fixture()
+        p["programme"]["date"] += 86400000
+        self.assertEqual(self.export(p, r)[0], 1)
+        self.assertEqual(list(self.path.parent.iterdir()), [])
+
+    def test_source_time_and_destination_refusals(self):
+        p, r = fixture()
+        for now, reason in ((NOW+timedelta(days=1), "NOT_TODAY"),
+                            (NOW+timedelta(minutes=16), "STALE_CURRENT_OBSERVATION"),
+                            (START, "STALE_CURRENT_OBSERVATION")):
+            self.assertEqual(self.export(p, r, now), (1, reason))
+        self.assertEqual(self.export(p, r, error=pmu_client.PMUError("SECRET")),
+                         (1, "SOURCE_UNAVAILABLE"))
+        self.path.parent.chmod(0o755)
+        self.assertEqual(self.export(p, r), (1, "PRIVATE_DIRECTORY_REQUIRED"))
+        self.assertEqual(list(self.path.parent.iterdir()), [])
 
 
 if __name__ == "__main__":
