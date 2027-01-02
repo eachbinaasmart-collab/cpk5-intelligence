@@ -119,9 +119,19 @@ class FactorRef(Contract):
         return self.name, self.version
 
 
+CONTEXT_UNITS = {
+    "family":"category", "start":"category", "track":"id", "layout":"category",
+    "surface":"category", "surface_detail":"category", "distance_m":"m",
+    "handicap":"category", "class_key":"category", "eligibility_key":"category",
+    "going_status":"category", "going_code":"official_scale_code", "going_scale":"official_scale",
+}
+
+
 class ContextFact(Contract):
     field: Identifier
     value_sha256: Digest
+    unit: Identifier
+    quality: Literal["VERIFIED_DECLARATION", "NOT_APPLICABLE"]
     source: Provenance
 
 
@@ -220,6 +230,9 @@ class TargetBindingV1(Contract):
             raise ValueError("CONTEXT_FACTS_INCOMPLETE")
         if any(f.value_sha256!=_sha(expected[k]) for k,f in facts.items()):
             raise ValueError("CONTEXT_FACT_VALUE_MISMATCH")
+        if any(f.unit!=CONTEXT_UNITS[k] or f.quality!=(
+               "NOT_APPLICABLE" if expected[k] is None else "VERIFIED_DECLARATION") for k,f in facts.items()):
+            raise ValueError("CONTEXT_FACT_UNIT_QUALITY_MISMATCH")
         if len(self.pre_race_snapshot_sha256s)<2 or len(set(self.pre_race_snapshot_sha256s))!=len(self.pre_race_snapshot_sha256s):
             raise ValueError("TARGET_SNAPSHOTS_INCOMPLETE")
         roster={r.number:r.horse_id for r in self.roster}
