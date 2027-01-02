@@ -84,6 +84,16 @@ class Enrollment:
     def __getattr__(self, name):
         return getattr(self.journal, name)
 
+    def latest_cycle(self, day):
+        # The pinned cycle normally reuses a previous programme archive when
+        # the inventory is unchanged outside the freeze window. Enrollment
+        # binds the exact fresh capture, not merely the same race inventory.
+        # main() has already checked find_existing() before invoking the
+        # cycle. Leave every durable record and other date untouched.
+        if day == self.day:
+            return None
+        return self.journal.latest_cycle(day)
+
     def manifest(self, report, *, writing=False):
         require(report.get("mode") == "SHADOW_RESEARCH_CYCLE" and report.get("race_date") == self.day
                 and report.get("programme_status") == "VERIFIED" and report.get("market_policy") == "EXCLUDED"

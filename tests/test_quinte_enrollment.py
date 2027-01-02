@@ -1,4 +1,5 @@
 import copy
+import json
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
@@ -66,6 +67,64 @@ class EnrollmentTests(unittest.TestCase):
         self.assertEqual(self.j.writes,1)
         self.now=START+timedelta(hours=1)
         self.assertEqual(self.wrapper().find_existing(),p)
+    def test_old_waiting_cycle_same_inventory_requires_fresh_programme(self):
+        # Same official courses, but a distinct observed programme capture.
+        # Seed the durable journal with the original WAITING_WINDOW cycle.
+        old=copy.deepcopy(self.report)
+        old["inventory"]["observed_at"]=(NOW-timedelta(hours=2)).isoformat()
+        old_ref={**old["inventory_archive_ref"],
+                 "snapshot_id":"synthetic-old",
+                 "fetched_at":(NOW-timedelta(hours=2,minutes=1)).isoformat(),
+                 "payload_sha256":"b"*64}
+        old["inventory_archive_ref"]=old_ref
+        old["inventory"]["source_ref"]={k:v for k,v in old_ref.items() if k!="verified"}
+        self.j.created=(NOW-timedelta(hours=2)).isoformat()
+        old_row=self.j.save_cycle(DAY,old).copy()
+        self.j.created=NOW.isoformat()
+        self.j.latest_cycle=lambda day:old if day==DAY else {"race_date":day}
+        old_archive=SimpleNamespace(ref=Ref(**old["inventory"]["source_ref"]),
+            fetched_at=NOW-timedelta(hours=2,minutes=1),
+            created_at=NOW-timedelta(hours=2),payload=self.payload)
+        def read_exact(ref):
+            for item in (self.archive,old_archive):
+                if item.ref==ref:
+                    return item
+            raise KeyError("missing")
+        self.reader.read=read_exact
+        self.assertIsNone(self.enroll.find_existing())
+        self.assertEqual(self.enroll.latest_cycle("2027-01-01"),{"race_date":"2027-01-01"})
+        self.assertEqual(self.j.latest_cycle(DAY),old)
+
+        # Model the exact reuse branch of pinned shadow_cycle.py (96–110):
+        # candidate is false, because this is a pre-window enrollment.
+        def selected_ref(journal):
+            previous=journal.latest_cycle(DAY)
+            previous_ref=previous.get("inventory_archive_ref") if previous else None
+            reusable=(previous and previous.get("inventory_signature")==
+                      self.report["inventory_signature"] and isinstance(previous_ref,dict)
+                      and previous_ref.get("verified") is True)
+            return previous_ref if reusable else self.report["inventory_archive_ref"]
+
+        stale=copy.deepcopy(self.report)
+        stale["inventory_archive_ref"]=selected_ref(self.j)
+        with self.assertRaises(ValueError):
+            self.enroll.save_cycle(DAY,stale)
+        self.assertEqual(self.j.writes,1)
+        fresh=copy.deepcopy(self.report)
+        fresh["inventory_archive_ref"]=selected_ref(self.enroll)
+        self.assertEqual(fresh["inventory_archive_ref"],self.report["inventory_archive_ref"])
+        receipt=self.enroll.save_cycle(DAY,fresh)
+        self.assertEqual(receipt["status"],"PASS")
+        self.assertEqual(receipt["programme_sha256"],self.ref.payload_sha256)
+        self.assertEqual(receipt["pilot_settled_credit"],0)
+        self.assertEqual(self.j.rows[old_row["cycle_sha256"]],old_row)
+        self.assertEqual(self.wrapper().find_existing(),receipt)
+        self.assertEqual(self.wrapper().save_cycle(DAY,fresh),receipt)
+        self.assertEqual(self.j.writes,2)
+        self.assertEqual(len(self.j.rows),2)
+        registered=json.loads(self.j.rows[receipt["cycle_sha256"]]["cycle_json"])
+        self.assertEqual(registered["enrollment_v1"]["programme_ref"],vars(self.ref))
+
     def test_server_after_window_fails(self):
         self.j.created=(START-timedelta(minutes=30)).isoformat()
         with self.assertRaises(ValueError): self.enroll.save_cycle(DAY,self.report)

@@ -140,11 +140,18 @@ pré-départ et l'intégralité des entrées WAITING_WINDOW, ajoute le manifeste
 pilote au rapport, puis exige le GET exact, le hash et l'heure serveur
 strictement antérieurs à la fenêtre. Le lecteur D1 du pin contrôle le contenu
 et les métadonnées source. L'inscription ne donne aucun crédit de règlement.
-Une preuve déjà présente est relue ; une perte de réponse est résolue par GET
+Une preuve déjà présente est relue ; sinon, le wrapper neutralise uniquement
+la réutilisation du programme historique du jour dans le vrai cycle épinglé.
+Même inventaire ne signifie pas même capture : le programme fraîchement
+collecté est archivé et relu avec ses métadonnées exactes. Les cycles anciens
+restent intacts. Une perte de réponse est résolue par GET
 exact, sans créer un nouveau document. La présence de plusieurs manifestes
 est rejetée. La lecture peut être coûteuse : pagination complète, budget fini,
 échec fermé si incomplet. La concurrence entre inscriptions doit être
-sérialisée par l'opérateur autorisé.
+sérialisée par l'opérateur autorisé (le workflow proposé #51 partage le
+groupe cpk5-shadow-private-cycle, sans annuler un passage en cours). Cette
+sérialisation ne constitue pas une contrainte d'unicité atomique côté D1 ;
+ne pas lancer de clients concurrents hors de ce groupe.
 
 Exécution seulement après revue du code, dans un environnement privé disposant
 des trois variables D1 habituelles et d'un checkout Git propre du pin exact.
