@@ -324,6 +324,39 @@ class SportingObservationTest(unittest.TestCase):
                     "status", "applicable", "not_applicable", "unknown",
                     "observed", "missing", "rate")), expected)
 
+    def test_mobile_versioned_coverage(self):
+        for mode, expected in (
+            ("VOLTE", ("NOT_APPLICABLE", 0, 3, 0, 0, 0, None)),
+            (None, ("UNKNOWN", 0, 0, 3, 0, 0, None)),
+            ("AUTOSTART", ("PARTIAL", 3, 0, 0, 2, 1, 2/3)),
+        ):
+            with self.subTest(mode=mode):
+                p, r = fixture()
+                r["participants"][2]["statut"] = "PARTANT"
+                p["programme"]["reunions"][0]["courses"][0]["typeDepart"] = mode
+                obs = self.build(p, r)
+                legacy = project_mobile(obs, now=NOW)
+                self.assertNotIn("sporting_facts_v2", legacy)
+                mobile = project_mobile(obs, now=NOW, facts_version=2)
+                facts = mobile.pop("sporting_facts_v2")
+                self.assertEqual(mobile, legacy)
+                self.assertEqual(facts["schema_version"], "cpk5.sporting-facts.v2")
+                fields = facts["coverage_v2"]["factors"]
+                self.assertEqual(fields["distance_m"]["observed"], 1)
+                position = fields["position"]
+                self.assertEqual(tuple(position[k] for k in (
+                    "status", "applicable", "not_applicable", "unknown",
+                    "observed", "missing", "rate")), expected)
+                self.assertEqual(sum(position["missing_reasons"].values()), expected[5])
+
+    def test_mobile_no_silent_fallback(self):
+        obs = self.build()
+        del obs["coverage_v2"]
+        self.assertEqual(project_mobile(obs, now=NOW)["schema_version"], "1")
+        for version in (2, 3, True):
+            with self.assertRaises(ObservationError):
+                project_mobile(obs, now=NOW, facts_version=version)
+
     def test_faq_context_is_read_only_and_conservative(self):
         from app.dev3_sporting_observations import faq_context_v1
         p, r = fixture()
