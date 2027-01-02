@@ -1,0 +1,45 @@
+{
+  "$schema":"https://json-schema.org/draft/2020-12/schema",
+  "title":"CPK5 private mobile official consultation, revision consultation-1",
+  "type":"object",
+  "required":["schema_version","mode","status","provenance_verified","frozen_at","candidates","sporting_facts_v1"],
+  "properties":{
+    "schema_version":{"const":"1"},"mode":{"const":"RESEARCH"},"status":{"const":"ABSTAIN"},
+    "provenance_verified":{"const":false},"frozen_at":{"type":"null"},"candidates":{"type":"array","maxItems":0},
+    "sporting_facts_v1":{
+      "type":"object",
+      "required":["contract_revision","declared_count","observed_at","expires_at","population","phase","scheduled_start","schedule_source","title_source","population_source","discipline_context","coverage","excluded","runners"],
+      "properties":{
+        "contract_revision":{"const":"consultation-1"},
+        "declared_count":{"type":"integer","minimum":1,"maximum":100},
+        "observed_at":{"type":"string","format":"date-time"},"expires_at":{"type":"string","format":"date-time"},
+        "scheduled_start":{"type":"string","format":"date-time"},
+        "population":{"const":"QUINTE_PLUS"},
+        "phase":{"enum":["OFFICIAL_PUBLIC_CURRENT_UNAUTHENTICATED","OFFICIAL_PUBLIC_RETROSPECTIVE","OFFICIAL_PUBLIC_PHASE_UNKNOWN"]},
+        "discipline_context":{"enum":["PLAT","HAIES","STEEPLE_CHASE","ATTELE_VOLTE","ATTELE_AUTOSTART","ATTELE_DEPART_INCONNU","INCONNU"]},
+        "schedule_source":{"$ref":"#/$defs/source"},"population_source":{"$ref":"#/$defs/source"},"title_source":{"$ref":"#/$defs/source"},
+        "coverage":{"type":"object","minProperties":31,"maxProperties":31,"additionalProperties":{
+          "type":"object","required":["observed","denominator","missing"],"properties":{
+            "observed":{"type":"integer","minimum":0},"denominator":{"type":"integer","minimum":1},
+            "missing":{"type":"object","additionalProperties":{"type":"integer","minimum":1}}
+          }}},
+        "excluded":{"type":"array","items":{"type":"object","required":["number","name","reason","identity_source"],"properties":{
+          "number":{"type":"integer","minimum":1},"name":{"type":"string","minLength":1},"reason":{"const":"NON_PARTANT"},"identity_source":{"$ref":"#/$defs/source"}}}},
+        "runners":{"type":"array","minItems":1,"items":{"type":"object","required":["number","identity_source","factors"],"properties":{
+          "number":{"type":"integer","minimum":1},"identity_source":{"$ref":"#/$defs/source"},
+          "factors":{"type":"object","minProperties":31,"maxProperties":31,"additionalProperties":{"$ref":"#/$defs/factor"}}}}}
+      }
+    }
+  },
+  "$defs":{
+    "source":{"type":"object","required":["provider","provider_version","reference","payload_sha256","available_at","captured_at","kind","field"],"properties":{
+      "provider":{"const":"PMU_TURFINFO"},"provider_version":{"const":1},"reference":{"type":"string","pattern":"^https://online\\.turfinfo\\.api\\.pmu\\.fr/rest/client/61/programme/"},
+      "payload_sha256":{"type":"string","pattern":"^[a-f0-9]{64}$"},"available_at":{"type":"string","format":"date-time"},"captured_at":{"type":"string","format":"date-time"},
+      "kind":{"enum":["OFFICIAL_PUBLIC_CURRENT_UNAUTHENTICATED","OFFICIAL_PUBLIC_RETROSPECTIVE","OFFICIAL_PUBLIC_PHASE_UNKNOWN"]},"field":{"type":"string","minLength":1}
+    }},
+    "factor":{"type":"object","required":["value","status","quality","source","missing_reason"],"properties":{
+      "value":{"type":["string","number","null"]},"status":{"enum":["OBSERVED","MISSING"]},"quality":{"enum":["SOURCE_REPORTED","MISSING"]},
+      "source":{"anyOf":[{"$ref":"#/$defs/source"},{"type":"null"}]},"missing_reason":{"type":["string","null"]}
+    },"if":{"properties":{"status":{"const":"OBSERVED"}}},"then":{"properties":{"value":{"type":["string","number"]},"quality":{"const":"SOURCE_REPORTED"},"source":{"$ref":"#/$defs/source"},"missing_reason":{"type":"null"}}},"else":{"properties":{"value":{"type":"null"},"quality":{"const":"MISSING"},"missing_reason":{"type":"string","minLength":1}}}}
+  }
+}

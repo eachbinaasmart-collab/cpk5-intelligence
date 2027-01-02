@@ -1,0 +1,35 @@
+plugins { id 'com.android.application' }
+
+android {
+    namespace 'fr.cpk5.research'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'fr.cpk5.research'
+        minSdk 26
+        targetSdk 35
+        versionCode 2
+        versionName '0.2.0-recherche'
+    }
+    buildFeatures { buildConfig true }
+    flavorDimensions 'access'
+    productFlavors {
+        demo {
+            dimension 'access'
+            buildConfigField 'boolean', 'CONSULTATION_ENABLED', 'false'
+        }
+        consultation {
+            dimension 'access'
+            applicationIdSuffix '.consultation'
+            buildConfigField 'boolean', 'CONSULTATION_ENABLED', 'true'
+        }
+    }
+    sourceSets { test.resources.srcDir 'src/main/assets' }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+dependencies {
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.json:json:20240303'
+}

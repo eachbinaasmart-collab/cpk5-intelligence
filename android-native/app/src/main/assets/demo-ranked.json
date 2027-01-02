@@ -1,0 +1,99 @@
+{
+  "schema_version": "1",
+  "race_id": "fixture-ranked",
+  "date": "2000-01-01",
+  "title": "Course fictive — aperçu",
+  "model_version": "fixture-ui-1",
+  "mode": "DEMO",
+  "status": "RANKED",
+  "provenance_verified": false,
+  "frozen_at": null,
+  "abstention_reason": null,
+  "expected_runners": 7,
+  "runners": [
+    {
+      "number": 7,
+      "name": "Exemple G",
+      "rank": 7,
+      "p5": null,
+      "explanation": "Exemple de justification (donnée synthétique, sans fondement sportif).",
+      "missing_factors": [
+        "données sportives réelles",
+        "provenance vérifiée"
+      ]
+    },
+    {
+      "number": 6,
+      "name": "Exemple F",
+      "rank": 6,
+      "p5": null,
+      "explanation": "Exemple de justification (donnée synthétique, sans fondement sportif).",
+      "missing_factors": [
+        "données sportives réelles",
+        "provenance vérifiée"
+      ]
+    },
+    {
+      "number": 5,
+      "name": "Exemple E",
+      "rank": 5,
+      "p5": null,
+      "explanation": "Exemple de justification (donnée synthétique, sans fondement sportif).",
+      "missing_factors": [
+        "données sportives réelles",
+        "provenance vérifiée"
+      ]
+    },
+    {
+      "number": 4,
+      "name": "Exemple D",
+      "rank": 4,
+      "p5": null,
+      "explanation": "Exemple de justification (donnée synthétique, sans fondement sportif).",
+      "missing_factors": [
+        "données sportives réelles",
+        "provenance vérifiée"
+      ]
+    },
+    {
+      "number": 3,
+      "name": "Exemple C",
+      "rank": 3,
+      "p5": null,
+      "explanation": "Exemple de justification (donnée synthétique, sans fondement sportif).",
+      "missing_factors": [
+        "données sportives réelles",
+        "provenance vérifiée"
+      ]
+    },
+    {
+      "number": 2,
+      "name": "Exemple B",
+      "rank": 2,
+      "p5": null,
+      "explanation": "Exemple de justification (donnée synthétique, sans fondement sportif).",
+      "missing_factors": [
+        "données sportives réelles",
+        "provenance vérifiée"
+      ]
+    },
+    {
+      "number": 1,
+      "name": "Exemple A",
+      "rank": 1,
+      "p5": null,
+      "explanation": "Exemple de justification (donnée synthétique, sans fondement sportif).",
+      "missing_factors": [
+        "données sportives réelles",
+        "provenance vérifiée"
+      ]
+    }
+  ],
+  "candidates": [
+    1,
+    2,
+    3,
+    4,
+    5
+  ]
+}
