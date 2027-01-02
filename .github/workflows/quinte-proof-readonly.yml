@@ -1,0 +1,66 @@
+name: Quinté proof read-only
+run-name: Private proof review
+on:
+  workflow_dispatch:
+    inputs:
+      race_date:
+        description: Date PMU YYYY-MM-DD
+        type: string
+        required: true
+      meeting:
+        description: Numéro de réunion
+        type: string
+        required: true
+      race:
+        description: Numéro de course
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+# Independent queue so a manual read cannot evict a pending SHADOW cycle.
+concurrency:
+  group: cpk5-quinte-proof-readonly
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.repository == 'eachbinaasmart-collab/cpk5-intelligence'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: launcher
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          path: proof
+          ref: 7a4fdce29a074555100c14263e09aa88541aff2f
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          path: engine
+          ref: a309b99153aec76bd9dd88c131232d0857ee527f
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: |
+          python -m pip install --only-binary=:all: numpy==2.3.5 pydantic==2.13.4
+      - name: Verify registered settled race
+        env:
+          CPK5_ARCHIVE_URL: ${{ secrets.CPK5_ARCHIVE_URL }}
+          CPK5_ARCHIVE_READ_TOKEN: ${{ secrets.CPK5_ARCHIVE_READ_TOKEN }}
+          RACE_DATE: ${{ inputs.race_date }}
+          MEETING: ${{ inputs.meeting }}
+          RACE: ${{ inputs.race }}
+        run: |
+          if python -I -B launcher/scripts/quinte_readonly.py >/dev/null 2>&1; then
+            echo 'REPLAY_PASS PRODUCER_UNATTESTED CREDIT_0'
+          else
+            echo 'REPLAY_BLOCKED CREDIT_0'
+            exit 1
+          fi
