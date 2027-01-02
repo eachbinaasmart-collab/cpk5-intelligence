@@ -429,9 +429,11 @@ def collect_public_observation(race_date, meeting, race, *, gain_display=None):
     return normalize_observation(race_date, meeting, race, programme, participants, gain_display=gain_display)
 
 
-def project_mobile(observation, *, now=None, allow_history=False):
+def project_mobile(observation, *, now=None, allow_history=False, facts_version=1):
     """Proposed compatible #46 v1 research DTO plus explicitly versioned facts.
 
+    Request facts_version=2 for the additive sporting_facts_v2.coverage_v2 extension.
+    The default preserves the strict legacy envelope, including legacy missing_factors.
     Private API/auth/cache must be handled by #41; no route is introduced.
     Include only active starters; exclusions are separate. Never imply a gel.
     """
@@ -450,7 +452,9 @@ def project_mobile(observation, *, now=None, allow_history=False):
     elif not (allow_history and phase == "OFFICIAL_PUBLIC_RETROSPECTIVE"):
         _fail("TARGET_PHASE_NOT_CURRENT")
     active = [row for row in observation["roster"] if row["status"] == "PARTANT"]
-    return {"schema_version": "1", "race_id": observation["race_id"],
+    if type(facts_version) is not int or facts_version not in (1, 2):
+        _fail("UNSUPPORTED_FACTS_VERSION")
+    dto = {"schema_version": "1", "race_id": observation["race_id"],
             "date": observation["race_id"].split("/")[0], "title": observation["title"],
             "model_version": "observations-only-v1", "mode": "RESEARCH", "status": "ABSTAIN",
             "provenance_verified": False, "frozen_at": None,
@@ -474,6 +478,18 @@ def project_mobile(observation, *, now=None, allow_history=False):
                                  "excluded": observation["excluded"], "coverage": observation["coverage"],
                                  "runners": [{"number": r["number"], "factors": r["factors"],
                                               "identity_source": r["identity_source"]} for r in active]}}
+    if facts_version == 2:
+        coverage = observation.get("coverage_v2")
+        if (not isinstance(coverage, dict)
+                or coverage.get("schema_version") != "cpk5.sporting-coverage.v2"
+                or not isinstance(coverage.get("factors"), dict)
+                or set(coverage["factors"]) != set(FACTOR_NAMES)):
+            _fail("INVALID_COVERAGE_V2")
+        dto["sporting_facts_v2"] = {
+            "schema_version": "cpk5.sporting-facts.v2",
+            "coverage_v2": coverage,
+        }
+    return dto
 
 
 def retrospective_batch_v1(observation):
