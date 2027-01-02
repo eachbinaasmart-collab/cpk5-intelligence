@@ -324,6 +324,30 @@ class SportingObservationTest(unittest.TestCase):
                     "status", "applicable", "not_applicable", "unknown",
                     "observed", "missing", "rate")), expected)
 
+    def test_faq_context_is_read_only_and_conservative(self):
+        from app.dev3_sporting_observations import faq_context_v1
+        p, r = fixture()
+        r["participants"][0]["handicapDistance"] = 2100
+        first, _, excluded = self.build(p, r)["roster"]
+        c = p["programme"]["reunions"][0]["courses"][0]
+        c.update(typeDepart="VOLTE", distance=2700)
+        second = self.build(p, r)["roster"][0]
+        before = json.dumps(first)
+        result = faq_context_v1(first, second)
+        self.assertFalse(result["strict_match"])
+        self.assertFalse(result["model_eligible"])
+        for key in ("sporting_family", "start_mode", "distance_m"):
+            self.assertEqual(result["axes"][key], "DIFFERENT")
+        same = faq_context_v1(first, first)
+        self.assertFalse(same["strict_match"])
+        self.assertEqual(same["axes"]["handicap_distance_raw"], "UNIT_UNVERIFIED")
+        self.assertEqual(same["axes"]["handicap_weight_raw"], "NOT_APPLICABLE")
+        for key in ("weather_description", "surface", "ground"):
+            self.assertEqual(same["axes"][key], "UNKNOWN")
+        self.assertEqual(before, json.dumps(first))
+        with self.assertRaises(ObservationError):
+            faq_context_v1(first, excluded)
+
     def test_cli_outputs_only_aggregate(self):
         p, r = fixture()
         with patch.object(pmu_client, "get_programme_snapshot", return_value=snap(p, ROOT)), \
