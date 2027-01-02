@@ -489,6 +489,10 @@ class LearnedRegistryV1(Contract):
                             or len({transforms[k].factor.key for k in keys})!=len(keys)
                             or frozenset(keys) in products):
                         raise ValueError("DUPLICATE_OR_UNBOUND_TERM")
+                    shared = {"rain_mm", "surface", "going", "distance_m", "wind_mps",
+                              "weather_temp_c", "obstacle_count", "obstacle_profile"}
+                    if terms is s.score_terms and all(transforms[k].factor.name in shared for k in keys):
+                        raise ValueError("SHARED_SCORE_TERM")
                     names.add(term.name)
                     products.add(frozenset(keys))
                     supports.append(term.coefficient.support)
@@ -517,6 +521,27 @@ class LearnedPreflight(Contract):
     missing_by_runner: tuple[tuple[PositiveNumber,tuple[str,...]],...]
     registry_sha256: Digest | None
     certified: Literal[False]=False
+
+
+def _physical_domain_valid(name, value):
+    """Reject impossible numeric input independently of learned support."""
+    if type(value) not in (int, float):
+        return False
+    try:
+        if not math.isfinite(value):
+            return False
+    except OverflowError:
+        return False
+    if name in {"age", "distance_m", "runner_distance_m", "weight_kg", "pace"}:
+        return value > 0
+    if name in {"recul_m", "rain_mm", "wind_mps", "gains_carriere_raw"}:
+        return value >= 0
+    if name == "incident_history":
+        return 0 <= value <= 1
+    if name in {"position", "stall", "autostart_line", "obstacle_count"}:
+        return value >= 1 and value == int(value)
+    # Temperature can be negative; indices need their own versioned semantics.
+    return True
 
 
 def preflight_learned(matrix: FactorMatrixV1, *, target: TargetBindingV1 | None,
@@ -600,6 +625,10 @@ def preflight_learned(matrix: FactorMatrixV1, *, target: TargetBindingV1 | None,
                         or proof.value_sha256!=_sha(c.value) or not _before(c.source,matrix.as_of)):
                     missing[n].add(f"{ref.name}:UNVERIFIED")
                     reasons.add("FACTOR_VALUE_UNIT_OR_PROOF_MISMATCH")
+                    continue
+                if observed_type == "NUMBER" and not _physical_domain_valid(ref.name, c.value):
+                    missing[n].add(f"{ref.name}:PHYSICAL_DOMAIN_INVALID")
+                    reasons.add("FACTOR_PHYSICAL_DOMAIN_INVALID")
                     continue
                 for t in registry.transformations:
                     if t.factor.key!=key:

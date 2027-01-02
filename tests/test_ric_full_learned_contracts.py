@@ -56,8 +56,8 @@ def learnt(s=None):
     def refs(*names):
         return tuple(TransformRef(name=n,version=1) for n in names)
     terms=(LearnedTerm(name="age_fixture",transforms=refs("age"),coefficient=est(1.,0.,2.)),
-           LearnedTerm(name="weather_surface_going_fixture",
-                       transforms=refs("rain_mm","surface","going"),coefficient=est(-1.,-2.,0.)))
+           LearnedTerm(name="weather_age_fixture",
+                       transforms=refs("rain_mm","age"),coefficient=est(-1.,-2.,0.)))
     scenario=LearnedScenario(name="fixture",mechanism="PACE",definition_sha256="6"*64,phase_evidence_manifest_sha256="7"*64,
                               evidence_kind="OFFICIAL_MEASURED_EVENTS",weight=est(1.,0.8,1.),
                               noise_sd=est(1.,0.5,2.),incident_intercept=est(-1.,-2.,0.),
