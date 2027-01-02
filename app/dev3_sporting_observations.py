@@ -1,0 +1,394 @@
+"""Research-only PMU sports observation adapter (#32/#35).
+
+Reuses the existing read-only client. No archive writes, HTTP route, model,
+prediction, freeze, or public dataset. A public capture is NOT D1 evidence.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+from collections import Counter
+from datetime import datetime, timezone
+
+from app import pmu_client
+
+VERSION = "cpk5.sporting-observation.v1"
+PROVIDER = "PMU_TURFINFO"
+PRE_START = {"PROGRAMMEE", "COURSE_NON_PARTIE", "ROUGE_AUX_PARTANTS", "DEPART_DANS_TROIS_MINUTES"}
+
+# Explicit whitelist; no generic copying of raw objects or market fields.
+# class/age eligibility, gain band, opposition and pace are not derived here:
+# the already-existing research in #26 owns those semantics.
+COURSE_FACTORS = {
+    "discipline": ("discipline", "CATEGORY"),
+    "speciality": ("specialite", "CATEGORY"),
+    "layout": ("parcours", "CATEGORY"),
+    "conditions": ("conditions", "CATEGORY"),
+    "sex_condition": ("conditionSexe", "CATEGORY"),
+}
+RUNNER_FACTORS = {
+    "age": ("age", "NUMBER"),
+    "music": ("musique", "CATEGORY"),
+    "driver": ("driver", "CATEGORY"),
+    "trainer": ("entraineur", "CATEGORY"),
+    "shoeing": ("deferre", "CATEGORY"),
+    "starts": ("nombreCourses", "NUMBER"),
+    "wins": ("nombreVictoires", "NUMBER"),
+    "places": ("nombrePlaces", "NUMBER"),
+}
+HISTORY_FACTORS = ("normalized_class", "normalized_age_cohort", "gain_band",
+                   "course_fit", "opposition_strength", "confrontations", "incident_history", "pace")
+FACTOR_TYPES = {**{k: t for k, (_, t) in COURSE_FACTORS.items()},
+                **{k: t for k, (_, t) in RUNNER_FACTORS.items()},
+                "track": "CATEGORY", "distance_m": "NUMBER", "start_mode": "CATEGORY",
+                "position": "NUMBER", **{k: "CATEGORY" for k in HISTORY_FACTORS}}
+
+
+class ObservationError(ValueError):
+    """Stable non-sensitive error code suitable for aggregate diagnostics."""
+
+
+def _fail(code):
+    raise ObservationError(code)
+
+
+def _time(value):
+    try:
+        t = datetime.fromisoformat(value)
+        if t.utcoffset() is None:
+            _fail("NAIVE_TIMESTAMP")
+        return t.astimezone(timezone.utc)
+    except (TypeError, ValueError) as exc:
+        raise ObservationError("INVALID_TIMESTAMP") from exc
+
+
+def _positive(value):
+    return type(value) is int and value > 0
+
+
+def _text(value):
+    return isinstance(value, str) and bool(value.strip()) and len(value) <= 2000
+
+
+def _snapshot(snapshot, path):
+    """Bind exact official endpoint and canonical payload digest; not authentication."""
+    if not isinstance(snapshot, dict):
+        _fail("INVALID_SNAPSHOT")
+    payload, meta = snapshot.get("payload"), snapshot.get("provenance")
+    if not isinstance(payload, dict) or not isinstance(meta, dict):
+        _fail("INVALID_SNAPSHOT")
+    expected = f"{pmu_client.BASE_URL}/{path}?specialisation=INTERNET"
+    if (meta.get("source") != PROVIDER or meta.get("source_url") != expected
+            or meta.get("http_status") != 200
+            or not isinstance(meta.get("content_type"), str)
+            or not meta["content_type"].lower().startswith("application/json")):
+        _fail("SOURCE_MISMATCH")
+    try:
+        raw = json.dumps(payload, ensure_ascii=False, sort_keys=True,
+                         separators=(",", ":"), allow_nan=False).encode("utf-8")
+    except (TypeError, ValueError):
+        _fail("INVALID_PAYLOAD")
+    digest = hashlib.sha256(raw).hexdigest()
+    if digest != meta.get("payload_sha256"):
+        _fail("PAYLOAD_DIGEST_MISMATCH")
+    captured = _time(meta.get("fetched_at"))
+    return payload, {"provider": PROVIDER, "provider_version": 1,
+                     "reference": expected, "payload_sha256": digest,
+                     "available_at": captured.isoformat(), "captured_at": captured.isoformat()}
+
+
+def _field(value, valid, source, path, *, reason="INVALID_FORMAT"):
+    observed = valid(value)
+    absent = value is None or value == ""
+    return {"value": value if observed else None,
+            "status": "OBSERVED" if observed else "MISSING",
+            "quality": "SOURCE_REPORTED" if observed else "MISSING",
+            "source": {**source, "field": path},
+            "missing_reason": None if observed else "NOT_PROVIDED" if absent else reason}
+
+
+def _missing(reason, source=None, path=None):
+    return {"value": None, "status": "MISSING", "quality": "MISSING",
+            "source": {**source, "field": path} if source is not None else None,
+            "missing_reason": reason}
+
+
+def _course(payload, meeting, race):
+    root = payload.get("programme", payload)
+    meetings = root.get("reunions") if isinstance(root, dict) else None
+    if not isinstance(meetings, list):
+        _fail("INVALID_PROGRAMME")
+    ms = [m for m in meetings if isinstance(m, dict) and m.get("numOfficiel") == meeting]
+    if len(ms) != 1 or not isinstance(ms[0].get("courses"), list):
+        _fail("MEETING_ABSENT_OR_AMBIGUOUS")
+    races = [c for c in ms[0]["courses"] if isinstance(c, dict) and c.get("numOrdre") == race]
+    if len(races) != 1:
+        _fail("RACE_ABSENT_OR_AMBIGUOUS")
+    return ms[0], races[0]
+
+
+def _population(course):
+    """Read designation only, not odds: same positive markers as proposed #26."""
+    bets = course.get("paris")
+    if not isinstance(bets, list) or not bets:
+        return "UNKNOWN"
+    if any(not isinstance(b, dict) or not _text(b.get("typePari"))
+           or b.get("codePari", b.get("typePari")) != b.get("typePari") for b in bets):
+        return "UNKNOWN"
+    return "QUINTE_PLUS" if any(b["typePari"] in ("E_QUINTE_PLUS", "QUINTE_PLUS") for b in bets) else "UNKNOWN"
+
+
+def _start_mode(course, src):
+    # Only explicit structured markers; never infer VOLTE from absent AUTOSTART.
+    codes = {"AUTOSTART": "AUTOSTART", "DEPART_AUTOSTART": "AUTOSTART",
+             "EUROPEENNE_AUTOSTART": "AUTOSTART", "INTERNATIONALE_AUTOSTART": "AUTOSTART",
+             "VOLTE": "VOLTE", "DEPART_VOLTE": "VOLTE",
+             "EUROPEENNE_VOLTE": "VOLTE", "INTERNATIONALE_VOLTE": "VOLTE"}
+    fields = ("categorieParticularite", "typeDepart", "modeDepart")
+    explicit = {codes[course[k]] for k in fields
+                if isinstance(course.get(k), str) and course[k] in codes}
+    if len(explicit) == 1:
+        return _field(next(iter(explicit)), _text, src, "|".join(fields))
+    return _missing("CONFLICTING_SOURCE" if explicit else "NOT_PROVIDED", src, "|".join(fields))
+
+
+def normalize_observation(race_date, meeting, race, programme, participants, *, as_of=None):
+    """Build private complete declared-roster x factor matrix from two snapshots.
+
+    as_of rejects all future inputs including roster; current public pre-race
+    observations are for consultation only. Retrospective captures cannot be
+    treated as historical pre-course input, even when programme dates are old.
+    """
+    token = pmu_client._date_token(race_date)
+    if not all(_positive(n) and n <= 99 for n in (meeting, race)):
+        _fail("INVALID_RACE_ID")
+    pp, ps = _snapshot(programme, f"programme/{token}")
+    rp, rs = _snapshot(participants, f"programme/{token}/R{meeting}/C{race}/participants")
+    captured = max(_time(ps["captured_at"]), _time(rs["captured_at"]))
+    if as_of is not None:
+        if not isinstance(as_of, datetime) or as_of.utcoffset() is None:
+            _fail("INVALID_CUTOFF")
+        if captured > as_of:
+            _fail("POST_CUTOFF")
+    meeting_row, course = _course(pp, meeting, race)
+    start = course.get("heureDepart")
+    if type(start) is not int or not 1_000_000_000_000 <= start <= 4_102_444_800_000:
+        _fail("INVALID_SCHEDULE")
+    scheduled = datetime.fromtimestamp(start / 1000, timezone.utc)
+    title = course.get("libelle")
+    if not _text(title):
+        _fail("MISSING_RACE_TITLE")
+    rows = rp.get("participants")
+    declared = course.get("nombreDeclaresPartants")
+    if not isinstance(rows, list) or not rows or type(declared) is not int or declared != len(rows):
+        _fail("DECLARED_COUNT_MISMATCH")
+    roster, ids, numbers = [], set(), set()
+    post_fields = ("ordreArrivee", "place", "tempsObtenu", "reductionKilometrique",
+                   "commentaireApresCourse")
+    has_result = any(course.get(k) not in (None, False, [], "") for k in
+                     ("ordreArrivee", "incidents", "arriveeDefinitive", "isArriveeDefinitive"))
+    for row in rows:
+        if not isinstance(row, dict):
+            _fail("INVALID_RUNNER")
+        n, h, name, status = (row.get(k) for k in ("numPmu", "idCheval", "nom", "statut"))
+        if (not _positive(n) or n in numbers or type(h) not in (str, int)
+                or not str(h).strip() or str(h) in ids or not _text(name)
+                or status not in ("PARTANT", "NON_PARTANT")):
+            _fail("INVALID_OR_DUPLICATE_RUNNER_IDENTITY")
+        numbers.add(n)
+        ids.add(str(h))
+        roster.append((n, str(h), name, status, row))
+        has_result |= any(row.get(k) not in (None, "", 0, [], {}) for k in post_fields)
+        has_result |= status == "PARTANT" and row.get("incident") not in (None, "", [], {})
+    if captured >= scheduled or has_result:
+        phase = "OFFICIAL_PUBLIC_RETROSPECTIVE"
+    elif course.get("statut") in PRE_START:
+        phase = "OFFICIAL_PUBLIC_CURRENT_UNAUTHENTICATED"
+    else:
+        phase = "OFFICIAL_PUBLIC_PHASE_UNKNOWN"
+    for src in (ps, rs):
+        src["kind"] = phase
+    shared = {k: _field(course.get(raw), _text, ps, raw) for k, (raw, _) in COURSE_FACTORS.items()}
+    track = meeting_row.get("hippodrome")
+    track = track.get("code") if isinstance(track, dict) else None
+    course_track = course.get("hippodrome")
+    course_track = course_track.get("codeHippodrome") if isinstance(course_track, dict) else None
+    shared["track"] = (_missing("CONFLICTING_SOURCE", ps, "hippodrome.code|codeHippodrome")
+                       if track is not None and course_track is not None and track != course_track
+                       else _field(track if track is not None else course_track, _text, ps,
+                                   "hippodrome.code|codeHippodrome"))
+    shared["distance_m"] = (_field(course.get("distance"), _positive, ps, "distance+distanceUnit")
+                            if course.get("distanceUnit") == "METRE"
+                            else _missing("UNIT_UNVERIFIED", ps, "distance+distanceUnit"))
+    shared["start_mode"] = _start_mode(course, ps)
+    # The row data is whitelisted; no market, rank, incidents or result fields copied.
+    output = []
+    for n, h, name, status, row in sorted(roster):
+        factors = dict(shared)
+        for k, (raw, t) in RUNNER_FACTORS.items():
+            valid = _text if t == "CATEGORY" else lambda v: type(v) is int and v >= 0
+            if k == "age":
+                valid = lambda v: type(v) is int and 1 <= v <= 30
+            factors[k] = _field(row.get(raw), valid, rs, raw)
+        mode = shared["start_mode"]["value"]
+        factors["position"] = (_field(row.get("placeCorde"), _positive, rs, "placeCorde")
+                               if mode == "AUTOSTART" else
+                               _missing("NOT_APPLICABLE" if mode == "VOLTE" else "START_UNKNOWN",
+                                        rs, "placeCorde"))
+        for k in HISTORY_FACTORS:
+            factors[k] = _missing("HISTORICAL_EVIDENCE_NOT_JOINED", None)
+        output.append({"number": n, "horse_id": h, "name": name, "status": status,
+                       "identity_source": {**rs, "field": "numPmu|idCheval|nom|statut"},
+                       "factors": factors})
+    active = [r for r in output if r["status"] == "PARTANT"]
+    if not active:
+        _fail("NO_STARTERS")
+    # All-or-nothing slot validity; avoid misleading duplicate slot evidence.
+    if shared["start_mode"]["value"] == "AUTOSTART":
+        slots = [r["factors"]["position"]["value"] for r in active]
+        known = [s for s in slots if s is not None]
+        if len(known) != len(set(known)):
+            for r in active:
+                r["factors"]["position"] = _missing("CONFLICTING_SOURCE", rs, "placeCorde")
+    coverage = {}
+    for k in FACTOR_TYPES:
+        seen = sum(r["factors"][k]["status"] == "OBSERVED" for r in active)
+        coverage[k] = {"observed": seen, "denominator": len(active),
+                       "missing": dict(Counter(r["factors"][k]["missing_reason"] for r in active
+                                               if r["factors"][k]["status"] == "MISSING"))}
+    return {"schema_version": VERSION, "race_id": f"{race_date}/R{meeting}/C{race}",
+            "title": title, "title_source": {**ps, "field": "libelle"},
+            "scheduled_start": scheduled.isoformat(), "schedule_source": {**ps, "field": "heureDepart"},
+            "observed_at": captured.isoformat(), "phase": phase, "authenticated": False,
+            "model_eligible": False, "population": _population(course),
+            "population_source": {**ps, "field": "paris.typePari"},
+            "roster": output, "coverage": coverage,
+            "excluded": [{"number": r["number"], "reason": "NON_PARTANT"}
+                         for r in output if r["status"] == "NON_PARTANT"]}
+
+
+def collect_public_observation(race_date, meeting, race):
+    """Two GETs only via existing client, no publication or archival side effects."""
+    pmu_client._date_token(race_date)
+    if not all(_positive(n) and n <= 99 for n in (meeting, race)):
+        _fail("INVALID_RACE_ID")
+    programme = pmu_client.get_programme_snapshot(race_date)
+    participants = pmu_client.get_participants_snapshot(race_date, meeting, race)
+    return normalize_observation(race_date, meeting, race, programme, participants)
+
+
+def project_mobile(observation):
+    """Proposed compatible #46 v1 research DTO plus explicitly versioned facts.
+
+    Private API/auth/cache must be handled by #41; no route is introduced.
+    Include only active starters; exclusions are separate. Never imply a gel.
+    """
+    if observation.get("schema_version") != VERSION or observation.get("authenticated") is not False:
+        _fail("INVALID_OBSERVATION")
+    active = [row for row in observation["roster"] if row["status"] == "PARTANT"]
+    return {"schema_version": "1", "race_id": observation["race_id"],
+            "date": observation["race_id"].split("/")[0], "title": observation["title"],
+            "model_version": "observations-only-v1", "mode": "RESEARCH", "status": "ABSTAIN",
+            "provenance_verified": False, "frozen_at": None,
+            "abstention_reason": "Consultation officielle non authentifiée D1 ; aucune prédiction.",
+            "expected_runners": len(active), "candidates": [],
+            "runners": [{"number": row["number"], "name": row["name"], "rank": None, "p5": None,
+                         "explanation": "Faits sportifs déclarés ; aucune probabilité calculée.",
+                         "missing_factors": [k for k, v in row["factors"].items() if v["status"] == "MISSING"]}
+                        for row in active],
+            "sporting_facts_v1": {"observed_at": observation["observed_at"], "phase": observation["phase"],
+                                 "population": observation["population"],
+                                 "scheduled_start": observation["scheduled_start"],
+                                 "schedule_source": observation["schedule_source"],
+                                 "title_source": observation["title_source"],
+                                 "population_source": observation["population_source"],
+                                 "excluded": observation["excluded"], "coverage": observation["coverage"],
+                                 "runners": [{"number": r["number"], "factors": r["factors"],
+                                              "identity_source": r["identity_source"]} for r in active]}}
+
+
+def retrospective_batch_v1(observation):
+    """Shape compatible with #44 SourceBatchV1, for retrospective study only.
+
+    Never emit from current unauthenticated captures: #44 has no corresponding
+    provenance kind. The caller must NOT feed this into a past pre-race matrix.
+    Missing cells retain attempted-source details in the observation, not batch.
+    """
+    if (observation.get("schema_version") != VERSION or observation.get("authenticated") is not False
+            or observation.get("phase") != "OFFICIAL_PUBLIC_RETROSPECTIVE"):
+        _fail("RETROSPECTIVE_ONLY")
+    cells = []
+    for row in observation["roster"]:
+        if row["status"] != "PARTANT":
+            continue
+        for factor, cell in row["factors"].items():
+            src = cell["source"]
+            if cell["status"] == "OBSERVED":
+                source = {k: src[k] for k in ("provider", "provider_version", "kind", "reference",
+                                             "payload_sha256", "available_at", "captured_at")}
+                reason = None
+            else:
+                source = None
+                reason = cell["missing_reason"]
+                if reason not in {"NOT_PROVIDED", "NOT_APPLICABLE", "INVALID_FORMAT"}:
+                    reason = "UNVERIFIED"
+            cells.append({"number": row["number"], "factor": factor, "factor_version": 1,
+                          "status": cell["status"], "value": cell["value"],
+                          "source": source, "missing_reason": reason})
+    return {"schema_version": "cpk5.source-batch.v1", "race_id": observation["race_id"],
+            "provider": PROVIDER, "provider_version": 1, "cells": cells}
+
+
+def aggregate_report(observation):
+    """Share only denominators/statuses, not identity, snapshots, or factor values."""
+    return {"schema_version": VERSION, "phase": observation["phase"],
+            "authenticated": False, "model_eligible": False,
+            "population": observation["population"],
+            "declared_count": len(observation["roster"]),
+            "active_count": sum(r["status"] == "PARTANT" for r in observation["roster"]),
+            "excluded_count": len(observation["excluded"]), "coverage": observation["coverage"]}
+
+
+def collect_coverage(races):
+    """Bounded historical/current roster audit via existing client; aggregate only."""
+    races = list(races)
+    if not 1 <= len(races) <= 10 or len(set(races)) != len(races):
+        _fail("INVALID_BATCH")
+    reports, rejected = [], Counter()
+    for identity in races:
+        try:
+            reports.append(aggregate_report(collect_public_observation(*identity)))
+        except pmu_client.PMUError:
+            rejected["SOURCE_UNAVAILABLE"] += 1
+        except ObservationError as exc:
+            rejected[str(exc)] += 1
+        except (TypeError, ValueError):
+            rejected["INVALID_INPUT"] += 1
+    return {"reports": reports, "attempted": len(races), "accepted": len(reports),
+            "rejected": dict(rejected)}
+
+
+def main(argv=None):
+    """Run a bounded coverage audit; stdout contains only the aggregate report."""
+    import argparse
+    import re
+
+    parser = argparse.ArgumentParser(description="Audit de couverture PMU en lecture seule (agrégats uniquement).")
+    parser.add_argument("--race", action="append", required=True, metavar="YYYY-MM-DD/R1/C1")
+    args = parser.parse_args(argv)
+    races = []
+    for value in args.race:
+        m = re.fullmatch(r"(\d{4}-\d{2}-\d{2})/R([1-9]\d?)/C([1-9]\d?)", value)
+        if not m:
+            parser.error("Identité de course invalide.")
+        races.append((m[1], int(m[2]), int(m[3])))
+    try:
+        report = collect_coverage(races)
+    except ObservationError:
+        parser.error("Lot invalide (1 à 10 courses uniques).")
+    print(json.dumps(report, ensure_ascii=False, sort_keys=True))
+    return int(report["accepted"] != report["attempted"])
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

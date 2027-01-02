@@ -1,0 +1,206 @@
+"""Synthetic fixtures only. No network, credentials, real horses or archives."""
+import hashlib
+import json
+import io
+from contextlib import redirect_stdout
+import unittest
+from datetime import datetime, timezone
+from unittest.mock import patch
+
+from app import pmu_client
+from app.dev3_sporting_observations import (
+    FACTOR_TYPES, ObservationError, aggregate_report, collect_coverage,
+    collect_public_observation, normalize_observation, project_mobile, retrospective_batch_v1, main,
+)
+
+DAY = "2030-01-02"
+START = datetime(2030, 1, 2, 14, tzinfo=timezone.utc)
+CAPTURE = "2030-01-02T12:00:00+00:00"
+ROOT = "programme/02012030"
+
+
+def snap(payload, path, when=CAPTURE):
+    digest = hashlib.sha256(json.dumps(payload, ensure_ascii=False, sort_keys=True,
+                                       separators=(",", ":")).encode()).hexdigest()
+    return {"payload": payload, "provenance": {
+        "source": "PMU_TURFINFO", "source_url": f"{pmu_client.BASE_URL}/{path}?specialisation=INTERNET",
+        "http_status": 200, "content_type": "application/json", "payload_sha256": digest,
+        "fetched_at": when}}
+
+
+def fixture():
+    p = {"programme": {"reunions": [{"numOfficiel": 1, "hippodrome": {"code": "FICTIF"},
+        "courses": [{"numOrdre": 3, "libelle": "Course synthétique", "statut": "PROGRAMMEE",
+                     "heureDepart": int(START.timestamp()*1000), "nombreDeclaresPartants": 3,
+                     "discipline": "ATTELE", "specialite": "TROT_ATTELE", "distance": 2100,
+                     "distanceUnit": "METRE", "parcours": "FICTIF",
+                     "conditions": "Test synthétique", "typeDepart": "AUTOSTART",
+                     "paris": [{"typePari": "E_QUINTE_PLUS"}]}]}]}}
+    r = {"participants": [
+        {"numPmu": 1, "idCheval": "synthetic-1", "nom": "Fictif un", "statut": "PARTANT",
+         "age": 5, "placeCorde": 1, "nombreVictoires": 0, "musique": "1a", "driver": "Fictif",
+         "dernierRapportDirect": {"rapport": 9.99}, "gain_secret": "DO_NOT_COPY"},
+        {"numPmu": 2, "idCheval": "synthetic-2", "nom": "Fictif deux", "statut": "PARTANT",
+         "age": 6, "placeCorde": 2},
+        {"numPmu": 3, "idCheval": "synthetic-3", "nom": "Fictif trois", "statut": "NON_PARTANT"}]}
+    return p, r
+
+
+class SportingObservationTest(unittest.TestCase):
+    def build(self, p=None, r=None, when=CAPTURE, **kw):
+        fp, fr = fixture()
+        return normalize_observation(DAY, 1, 3, snap(fp if p is None else p, ROOT, when),
+                                     snap(fr if r is None else r, ROOT+"/R1/C3/participants", when), **kw)
+
+    def test_complete_matrix_and_explicit_absence(self):
+        o = self.build()
+        self.assertEqual(o["population"], "QUINTE_PLUS")
+        self.assertEqual(o["phase"], "OFFICIAL_PUBLIC_CURRENT_UNAUTHENTICATED")
+        self.assertFalse(o["model_eligible"])
+        self.assertFalse(o["authenticated"])
+        self.assertEqual(len(o["roster"]), 3)
+        self.assertEqual(o["excluded"], [{"number": 3, "reason": "NON_PARTANT"}])
+        for r in o["roster"]:
+            self.assertEqual(set(r["factors"]), set(FACTOR_TYPES))
+        one, two = o["roster"][:2]
+        self.assertEqual(one["factors"]["wins"]["value"], 0)
+        self.assertEqual(two["factors"]["wins"]["missing_reason"], "NOT_PROVIDED")
+        self.assertIsNone(two["factors"]["wins"]["value"])
+        self.assertEqual(one["factors"]["driver"]["source"]["available_at"], CAPTURE)
+        self.assertEqual(o["coverage"]["wins"], {"observed": 1, "denominator": 2,
+                                                 "missing": {"NOT_PROVIDED": 1}})
+        self.assertIsNone(one["factors"]["confrontations"]["value"])
+
+    def test_market_and_unknown_keys_not_copied(self):
+        o = self.build()
+        for value in [o, project_mobile(o), aggregate_report(o)]:
+            encoded = json.dumps(value)
+            for x in ("dernierRapportDirect", "rapport", "9.99", "DO_NOT_COPY", "gain_secret"):
+                self.assertNotIn(x, encoded)
+        aggregate = json.dumps(aggregate_report(o))
+        self.assertNotIn("Fictif un", aggregate)
+        self.assertNotIn("synthetic-1", aggregate)
+        self.assertNotIn("payload_sha256", aggregate)
+
+    def test_mobile_abstains_and_only_active_roster(self):
+        dto = project_mobile(self.build())
+        self.assertEqual(dto["schema_version"], "1")
+        self.assertEqual(dto["mode"], "RESEARCH")
+        self.assertEqual(dto["status"], "ABSTAIN")
+        self.assertIsNone(dto["frozen_at"])
+        self.assertFalse(dto["provenance_verified"])
+        self.assertEqual(dto["candidates"], [])
+        self.assertEqual(dto["expected_runners"], 2)
+        self.assertEqual([r["number"] for r in dto["runners"]], [1, 2])
+        self.assertTrue(all(r["rank"] is None and r["p5"] is None for r in dto["runners"]))
+        self.assertIn("confrontations", dto["runners"][0]["missing_factors"])
+
+    def test_reject_mixed_snapshot_identity_and_hash(self):
+        p, r = fixture()
+        s = snap(r, ROOT+"/R1/C4/participants")
+        with self.assertRaisesRegex(ObservationError, "SOURCE_MISMATCH"):
+            normalize_observation(DAY, 1, 3, snap(p, ROOT), s)
+        s = snap(r, ROOT+"/R1/C3/participants")
+        s["payload"]["participants"][0]["age"] = 99
+        with self.assertRaisesRegex(ObservationError, "PAYLOAD_DIGEST_MISMATCH"):
+            normalize_observation(DAY, 1, 3, snap(p, ROOT), s)
+
+    def test_reject_late_snapshot_including_roster(self):
+        with self.assertRaisesRegex(ObservationError, "POST_CUTOFF"):
+            self.build(as_of=datetime(2030, 1, 2, 11, tzinfo=timezone.utc))
+        with self.assertRaisesRegex(ObservationError, "INVALID_CUTOFF"):
+            self.build(as_of=datetime(2030, 1, 2, 13))
+
+    def test_reject_count_duplicates_unknown_status(self):
+        p, r = fixture()
+        r["participants"].pop()
+        with self.assertRaisesRegex(ObservationError, "DECLARED_COUNT_MISMATCH"):
+            self.build(p, r)
+        for field, value in [("numPmu", 1), ("idCheval", "synthetic-1"), ("statut", "UNKNOWN")]:
+            p, r = fixture()
+            r["participants"][1][field] = value
+            with self.subTest(field=field), self.assertRaisesRegex(ObservationError, "INVALID_OR_DUPLICATE"):
+                self.build(p, r)
+
+    def test_unknown_units_conflicting_departure_no_guess(self):
+        p, r = fixture()
+        course = p["programme"]["reunions"][0]["courses"][0]
+        course.pop("distanceUnit")
+        course["modeDepart"] = "VOLTE"
+        o = self.build(p, r)
+        f = o["roster"][0]["factors"]
+        self.assertEqual(f["distance_m"]["missing_reason"], "UNIT_UNVERIFIED")
+        self.assertEqual(f["start_mode"]["missing_reason"], "CONFLICTING_SOURCE")
+        self.assertEqual(f["position"]["missing_reason"], "START_UNKNOWN")
+        course["typeDepart"] = "VOLTE"
+        self.assertEqual(self.build(p, r)["roster"][0]["factors"]["position"]["missing_reason"], "NOT_APPLICABLE")
+
+    def test_duplicate_position_invalidates_active_slots(self):
+        p, r = fixture()
+        r["participants"][1]["placeCorde"] = 1
+        o = self.build(p, r)
+        self.assertEqual(o["coverage"]["position"]["observed"], 0)
+        self.assertEqual(o["coverage"]["position"]["missing"], {"CONFLICTING_SOURCE": 2})
+
+    def test_historical_capture_never_backdated_or_authenticated(self):
+        o = self.build(when="2030-01-03T12:00:00+00:00")
+        self.assertEqual(o["phase"], "OFFICIAL_PUBLIC_RETROSPECTIVE")
+        self.assertEqual(o["roster"][0]["factors"]["music"]["source"]["available_at"],
+                         "2030-01-03T12:00:00+00:00")
+        batch = retrospective_batch_v1(o)
+        self.assertEqual(batch["schema_version"], "cpk5.source-batch.v1")
+        self.assertEqual(len(batch["cells"]), 2*len(FACTOR_TYPES))
+        self.assertTrue(all(c["source"] is None or c["source"]["kind"] == "OFFICIAL_PUBLIC_RETROSPECTIVE"
+                            for c in batch["cells"]))
+        self.assertFalse(o["model_eligible"])
+        with self.assertRaisesRegex(ObservationError, "RETROSPECTIVE_ONLY"):
+            retrospective_batch_v1(self.build())
+
+    def test_post_result_fields_prevent_current_classification(self):
+        p, r = fixture()
+        r["participants"][0]["place"] = 1
+        o = self.build(p, r)
+        self.assertEqual(o["phase"], "OFFICIAL_PUBLIC_RETROSPECTIVE")
+        self.assertNotIn('"place": 1', json.dumps(o))
+        p, r = fixture()
+        p["programme"]["reunions"][0]["courses"][0]["statut"] = "UNKNOWN"
+        self.assertEqual(self.build(p, r)["phase"], "OFFICIAL_PUBLIC_PHASE_UNKNOWN")
+
+    def test_population_not_inferred_from_super_pick5(self):
+        p, r = fixture()
+        p["programme"]["reunions"][0]["courses"][0]["paris"] = [{"typePari": "E_SUPER_PICK5"}]
+        self.assertEqual(self.build(p, r)["population"], "UNKNOWN")
+
+    def test_read_only_transport_reused_and_batch_rejection(self):
+        p, r = fixture()
+        with patch.object(pmu_client, "get_programme_snapshot", return_value=snap(p, ROOT)) as a, \
+             patch.object(pmu_client, "get_participants_snapshot",
+                          return_value=snap(r, ROOT+"/R1/C3/participants")) as b:
+            self.assertEqual(collect_public_observation(DAY, 1, 3)["population"], "QUINTE_PLUS")
+            a.assert_called_once_with(DAY)
+            b.assert_called_once_with(DAY, 1, 3)
+        with patch.object(pmu_client, "get_programme_snapshot", side_effect=pmu_client.PMUError("private")):
+            result = collect_coverage([(DAY, 1, 3)])
+            self.assertEqual(result, {"reports": [], "attempted": 1, "accepted": 0,
+                                      "rejected": {"SOURCE_UNAVAILABLE": 1}})
+        with self.assertRaisesRegex(ObservationError, "INVALID_BATCH"):
+            collect_coverage([(DAY, 1, 3), (DAY, 1, 3)])
+
+
+    def test_cli_outputs_only_aggregate(self):
+        p, r = fixture()
+        with patch.object(pmu_client, "get_programme_snapshot", return_value=snap(p, ROOT)), \
+             patch.object(pmu_client, "get_participants_snapshot",
+                          return_value=snap(r, ROOT+"/R1/C3/participants")):
+            out = io.StringIO()
+            with redirect_stdout(out):
+                code = main(["--race", DAY+"/R1/C3"])
+            report = json.loads(out.getvalue())
+            self.assertEqual(code, 0)
+            self.assertEqual(report["accepted"], 1)
+            self.assertNotIn("Fictif un", out.getvalue())
+            self.assertNotIn("payload_sha256", out.getvalue())
+
+
+if __name__ == "__main__":
+    unittest.main()
