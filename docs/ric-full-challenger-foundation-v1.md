@@ -134,8 +134,8 @@ and explicit JSON dispatch (`parse_learned_wire`):
   relabelled Gaussian latent performance. Parameter intervals alone are not
   joint predictive uncertainty; covariance/posterior and calibrated
   propagation remain future work.
-- `cpk5.ric-full.target-binding.v1`: private source facts per context field,
-  official population designation, unique horse-ID/number roster, per-cell
+- `cpk5.ric-full.target-binding.v1`: private source facts per context field (value digest, unit and quality/explicit
+  non-applicability), official population designation, unique horse-ID/number roster, per-cell
   source/value/unit/quality, source availability and capture before server
   commitment and cutoff, exact matrix digest and declared receipt,
   registry/artifact/base-engine/training-receipt/calibration-artifact
