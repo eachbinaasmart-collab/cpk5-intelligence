@@ -16,7 +16,8 @@ from typing import Literal
 
 from app.extension_contracts import FactorMatrixV1, parse_wire
 
-VERSION = "cpk5.ric-full.foundation.v1"
+VERSION = "cpk5.ric-full.foundation.v2"
+SYNTHETIC_DATE = date(1900, 1, 1)
 Key = tuple[str, int]
 # Explicit sports-only semantic registration, not a generic numeric passthrough.
 # New factors require review and registration (and a versioned upstream spec).
@@ -109,6 +110,9 @@ class SyntheticRegistry:
                     raise ValueError("DUPLICATE_TERM")
                 for term in terms:
                     term.validate()
+                # A×B and B×A, or one factor under two names, are identical.
+                if len({frozenset(t.factors) for t in terms}) != len(terms):
+                    raise ValueError("DUPLICATE_TERM_FACTORS")
         if not math.isclose(sum(s.weight for s in self.scenarios), 1.0, abs_tol=1e-12, rel_tol=0):
             raise ValueError("INVALID_SCENARIO_WEIGHTS")
 
@@ -205,10 +209,20 @@ def evaluate(matrix: FactorMatrixV1, *, registry: SyntheticRegistry | None = Non
             missing[c.number].append(f"{c.factor}@{c.factor_version}:{c.missing_reason}")
         elif c.source.kind != "SYNTHETIC_TEST":
             reasons.add("REAL_EVIDENCE_AUTHENTICATION_NOT_CONNECTED")
+        elif c.source.provider != "FIXTURE":
+            reasons.add("SYNTHETIC_PROVIDER_NOT_RESERVED")
     # Reserve a fictitious date for simulation fixtures. No contemporary
     # race is eligible even if a caller relabels its observations.
-    if not matrix.race_id.startswith("1900-01-01/"):
+    if date.fromisoformat(matrix.race_id.split("/")[0]) != SYNTHETIC_DATE:
         reasons.add("NOT_RESERVED_SYNTHETIC_RACE")
+    # UTC window applies to every time involved, including observed sources.
+    # A reserved ID and matching digest cannot disguise contemporary dates.
+    fixture_times = [matrix.as_of, matrix.scheduled_start]
+    for cell in matrix.cells:
+        if cell.source:
+            fixture_times.extend((cell.source.available_at, cell.source.captured_at))
+    if any(t.astimezone(timezone.utc).date() != SYNTHETIC_DATE for t in fixture_times):
+        reasons.add("SYNTHETIC_TIMESTAMP_OUTSIDE_RESERVED_DAY")
     if matrix.population != "QUINTE_PLUS":
         reasons.add("POPULATION_NOT_TARGET")
     if len(roster) < 5:
@@ -282,17 +296,19 @@ def evaluate(matrix: FactorMatrixV1, *, registry: SyntheticRegistry | None = Non
             if rank <= 5:
                 p5[n] += 1
                 scenario_hits[s.name, n] += 1
-    # P5 ordering distinct from conditional expected finish order. Ties are
-    # explicitly broken deterministically, not evidence of superior ability.
+    # Display all runners. Equal positive P5 shares rank; zero P5 has no
+    # supported rank. Runner number is display order only, never a prediction.
     order = sorted(roster, key=lambda n: (-p5[n], n))
+    ranks = {n: (1 + sum(p5[k] > p5[n] for k in roster) if p5[n] > 0 else None)
+             for n in roster}
     runners = tuple(RunnerResult(
-        n, rank, p5[n]/registry.draws, incident[n]/registry.draws,
+        n, ranks[n], p5[n]/registry.draws, incident[n]/registry.draws,
         rank_sum[n]/finish_count[n] if finish_count[n] else None,
         _wilson(p5[n], registry.draws),
         tuple((s.name, scenario_hits[s.name, n]/scenario_draws[s.name]
                if scenario_draws[s.name] else None) for s in registry.scenarios),
         tuple(contributions[n]), tuple(sorted(missing[n])))
-        for rank, n in enumerate(order, 1))
+        for n in order)
     return Report(VERSION, "SYNTHETIC_TEST_ONLY", matrix.race_id, _utc(matrix.as_of),
                   digest, registry.sha256, (), runners, registry.draws)
 
@@ -315,32 +331,55 @@ def compare_synthetic(report: Report, *, official_fixture_order: tuple[int, ...]
     Brier/hits and pairwise finish-order inversions are distinct metrics.
     Only full fixture arrivals (no incident, tie or late scratch) accepted here.
     """
-    if report.status != "SYNTHETIC_TEST_ONLY":
+    if (report.status != "SYNTHETIC_TEST_ONLY" or report.version != VERSION
+            or report.certified is not False or report.simulations <= 0
+            or not report.race_id.startswith(f"{SYNTHETIC_DATE.isoformat()}/")
+            or datetime.fromisoformat(report.cutoff).utcoffset() is None
+            or datetime.fromisoformat(report.cutoff).astimezone(timezone.utc).date()!=SYNTHETIC_DATE):
         raise ValueError("NO_SYNTHETIC_FORECAST")
     roster = {r.number for r in report.runners}
+    if len(roster)<5 or len(roster)!=len(report.runners):
+        raise ValueError("INVALID_FORECAST_ROSTER")
     if (len(official_fixture_order) != len(roster)
             or set(official_fixture_order) != roster):
         raise ValueError("OUTCOME_ROSTER_MISMATCH")
     if {b.name for b in baselines} != {"MUSIC", "RIC_REDUCED"} or len(baselines) != 2:
         raise ValueError("BOTH_BASELINES_REQUIRED")
     truth = set(official_fixture_order[:5])
-    def metrics(probs, order):
+    def metrics(probs, order, *, conditional_coverage):
         if (set(probs) != roster or any(not _finite(p) or not 0 <= p <= 1 for p in probs.values())
                 or sum(probs.values()) > 5 + 1e-9
-                or set(order) != roster or len(order) != len(roster)):
+                or (order is not None and (set(order) != roster or len(order) != len(roster)))):
             raise ValueError("INVALID_BASELINE")
-        hits = len(truth & set(sorted(roster, key=lambda n: (-probs[n], n))[:5]))
-        idx = {n: i for i, n in enumerate(order)}
-        pairs = sum(idx[a] > idx[b] for i, a in enumerate(official_fixture_order)
-                    for b in official_fixture_order[i+1:])
+        positive = sorted((n for n in roster if probs[n] > 0), key=lambda n: -probs[n])
+        top5_reason = ("FEWER_THAN_FIVE_POSITIVE_P5" if len(positive) < 5 else
+                       "TIED_TOP5_BOUNDARY" if len(positive) > 5 and
+                       probs[positive[4]] == probs[positive[5]] else None)
+        hits = len(truth & set(positive[:5])) if top5_reason is None else None
+        pairs = None
+        if order is not None:
+            idx = {n: i for i, n in enumerate(order)}
+            pairs = sum(idx[a] > idx[b] for i, a in enumerate(official_fixture_order)
+                        for b in official_fixture_order[i+1:])
         return {"hits": hits, "brier": sum((probs[n] - (n in truth))**2 for n in roster)/len(roster),
-                "finish_order_inversions": pairs}
-    result = {"RIC_FULL": metrics({r.number:r.p5 for r in report.runners},
-                                  tuple(r.number for r in sorted(report.runners,
-                                  key=lambda r: (r.conditional_mean_finish is None,
-                                  r.conditional_mean_finish or math.inf, r.number))))}
-    # Uniform has no defensible predicted order; its expected hits and Brier
-    # need not be converted into an arbitrary deterministic ranking.
+                "top5_status": "EVALUABLE" if top5_reason is None else "NOT_EVALUABLE",
+                "top5_reason": top5_reason, "positive_p5_count": len(positive),
+                "finish_order_status": "EVALUABLE" if order is not None else "NOT_EVALUABLE",
+                "finish_order_inversions": pairs,
+                "defined_finish_positions": conditional_coverage,
+                "roster_count": len(roster)}
+    conditional = [r for r in report.runners if r.conditional_mean_finish is not None]
+    means = [r.conditional_mean_finish for r in conditional]
+    order = (tuple(r.number for r in sorted(conditional, key=lambda r: r.conditional_mean_finish))
+             if len(conditional) == len(roster) and len(set(means)) == len(roster)
+             and all(_finite(x) and 1 <= x <= len(roster) for x in means) else None)
+    full = metrics({r.number:r.p5 for r in report.runners}, order,
+                   conditional_coverage=len(conditional))
+    full["finish_order_reason"] = (None if order is not None else
+        "UNDEFINED_CONDITIONAL_FINISH" if len(conditional) < len(roster) else
+        "TIED_OR_INVALID_CONDITIONAL_FINISH")
+    result = {"RIC_FULL": full}
+    # Uniform has no defensible predicted order or unique selection.
     p = 5 / len(roster)
     result["UNIFORM"] = {"expected_hits": 25 / len(roster), "brier": p*(1-p),
                          "finish_order_inversions": None}
@@ -349,7 +388,8 @@ def compare_synthetic(report: Report, *, official_fixture_order: tuple[int, ...]
                 (report.race_id, report.cutoff, report.matrix_sha256)
                 or len(b.probabilities) != len(roster)):
             raise ValueError("BASELINE_NOT_PAIRED")
-        result[b.name] = metrics(dict(b.probabilities), b.finish_order)
+        result[b.name] = metrics(dict(b.probabilities), b.finish_order,
+                                 conditional_coverage=len(b.finish_order))
     return result
 
 
@@ -423,6 +463,9 @@ def evaluate_public_observation(observation: dict) -> PublicAbstention:
     population = observation.get("population")
     if population not in ("QUINTE_PLUS", "ORDINARY", "UNKNOWN"):
         raise ValueError("INVALID_PUBLIC_POPULATION")
+    reasons = ["REAL_EVIDENCE_AUTHENTICATION_NOT_CONNECTED", "NO_VERIFIED_EFFECT_REGISTRY"]
+    if population != "QUINTE_PLUS":
+        reasons.append("POPULATION_NOT_TARGET")
     return PublicAbstention(race_id, observation["phase"], population,
-                            ("REAL_EVIDENCE_AUTHENTICATION_NOT_CONNECTED", "NO_VERIFIED_EFFECT_REGISTRY"),
+                            tuple(reasons),
                             tuple(sorted(runners, key=lambda r: r.number)))
