@@ -1,0 +1,452 @@
+{
+  "races": [
+    {
+      "race_id": "vincennes-amerique-2014",
+      "race_date": "2014-01-26",
+      "discipline": "ATTELE",
+      "track": "VINCENNES",
+      "race_family": "PRIX_AMERIQUE",
+      "distance_m": 2700,
+      "starters": 18,
+      "nonclassified": 3,
+      "source_kind": "PUBLIC_RESULT_REVIEW",
+      "sources": [
+        "https://www.horsesoftheworld.com/fr/trot/prix_amerique/2014/w_p001.shtml",
+        "https://www.canalturf.com/resultats-PMU/2014-01-26/paris-vincennes/97192_grand-prix-d-amerique.html",
+        "https://www.zone-turf.fr/rapports/r1-c6-grand-prix-d-amerique-243006.html"
+      ],
+      "note": "Classement complet recoupé: 15 classés, 3 disqualifiés. Les libellés Nc d'anciennes tables tronquées ne sont pas interprétés comme incidents."
+    },
+    {
+      "race_id": "vincennes-cornulier-2014",
+      "race_date": "2014-01-19",
+      "discipline": "MONTE",
+      "track": "VINCENNES",
+      "race_family": "PRIX_CORNULIER",
+      "distance_m": 2700,
+      "starters": 17,
+      "nonclassified": 4,
+      "source_kind": "PUBLIC_RESULT_REVIEW",
+      "sources": [
+        "https://www.zeturf.fr/fr/course-du-jour/2014-01-19/R1C4-vincennes-prix-de-cornulier",
+        "https://www.canalturf.com/lignes-PMU/2014-04-05/paris-vincennes/100166_prix-theophile-lallouet.html",
+        "https://www.canalturf.com/lignes-PMU/2013-12-28/paris-vincennes/96063_prix-de-bar-le-duc.html",
+        "https://www.canalturf.com/lignes-PMU/2014-02-20/paris-vincennes/98204_prix-du-plateau-de-gravelle.html",
+        "https://www.zone-turf.fr/rapports/r1-c4-prix-de-cornulier-241622.html"
+      ],
+      "note": "13 classés, 4 disqualifiés; les quatre rangs masqués par Zone-Turf (10–13) sont confirmés par les confrontations Canalturf."
+    },
+    {
+      "race_id": "vincennes-amerique-2015",
+      "race_date": "2015-01-25",
+      "discipline": "ATTELE",
+      "track": "VINCENNES",
+      "race_family": "PRIX_AMERIQUE",
+      "distance_m": 2700,
+      "starters": 18,
+      "nonclassified": 4,
+      "source_kind": "PUBLIC_RESULT_REVIEW",
+      "sources": [
+        "https://www.horsesoftheworld.com/fr/trot/prix_amerique/2015/w_p001.shtml",
+        "https://www.canalturf.com/resultats-PMU/2015-01-25/paris-vincennes/113856_prix-d-amerique-opodo.html",
+        "https://www.zone-turf.fr/rapports/r1-c6-prix-d-amerique-opodo-304834.html"
+      ],
+      "note": "Classement complet recoupé: 14 classés, 4 disqualifiés."
+    },
+    {
+      "race_id": "vincennes-cornulier-2015",
+      "race_date": "2015-01-18",
+      "discipline": "MONTE",
+      "track": "VINCENNES",
+      "race_family": "PRIX_CORNULIER",
+      "distance_m": 2700,
+      "starters": 18,
+      "nonclassified": 5,
+      "source_kind": "PUBLIC_RESULT_REVIEW",
+      "sources": [
+        "https://www.canalturf.com/lignes-PMU/2014-08-09/les-sables-d-olonne/106054_prix-louis-bessiere.html",
+        "https://www.canalturf.com/lignes-PMU/2014-11-13/paris-vincennes/110661_prix-de-l-ile-d-oleron.html",
+        "https://www.canalturf.com/resultats-PMU/2015-01-18/paris-vincennes/113547_prix-de-cornulier.html",
+        "https://www.zone-turf.fr/rapports/r1-c4-prix-de-cornulier-303418.html"
+      ],
+      "note": "13 classés, 5 disqualifiés; rang 10 dans l'arrivée Canalturf et 11–13 dans ses confrontations. Les Nc du tableau Geny tronqué ne sont pas des incidents."
+    },
+    {
+      "race_id": "vincennes-amerique-2016",
+      "race_date": "2016-01-31",
+      "discipline": "ATTELE",
+      "track": "VINCENNES",
+      "race_family": "PRIX_AMERIQUE",
+      "distance_m": 2700,
+      "starters": 18,
+      "nonclassified": 4,
+      "source_kind": "PUBLIC_RESULT_REVIEW",
+      "sources": [
+        "https://www.horsesoftheworld.com/fr/trot/prix_amerique/2016/w_p001.shtml",
+        "https://www.canalturf.com/resultats-PMU/2016-01-31/paris-vincennes/130781_prix-d-amerique-opodo.html",
+        "https://www.zone-turf.fr/rapports/r1-c6-prix-d-amerique-opodo-367400.html"
+      ],
+      "note": "Classement complet recoupé: 14 classés, 4 disqualifiés."
+    },
+    {
+      "race_id": "vincennes-cornulier-2016",
+      "race_date": "2016-01-24",
+      "discipline": "MONTE",
+      "track": "VINCENNES",
+      "race_family": "PRIX_CORNULIER",
+      "distance_m": 2700,
+      "starters": 18,
+      "nonclassified": 7,
+      "source_kind": "PUBLIC_RESULT_REVIEW",
+      "sources": [
+        "https://www.geny.com/cheval/2194404-ugo-de-nieul/course/546833",
+        "https://www.canalturf.com/lignes-PMU/2014-10-29/paris-vincennes/109854_prix-des-cevennes.html",
+        "https://www.canalturf.com/resultats-PMU/2016-01-24/paris-vincennes/130468_prix-de-cornulier.html",
+        "https://www.zone-turf.fr/rapports/r1-c4-prix-de-cornulier-366602.html"
+      ],
+      "note": "11 classés, 7 disqualifiés; rangs 10 et 11 vérifiés via Canalturf et fiche Geny, car Zone-Turf n'affiche que 9 rangs."
+    },
+    {
+      "race_id": "vincennes-amerique-2017",
+      "race_date": "2017-01-29",
+      "discipline": "ATTELE",
+      "track": "VINCENNES",
+      "race_family": "PRIX_AMERIQUE",
+      "distance_m": 2700,
+      "starters": 17,
+      "nonclassified": 2,
+      "source_kind": "PUBLIC_RESULT_REVIEW",
+      "sources": [
+        "https://www.grm-turf.com/Le-Turf/Actualites/Prix-d-Amerique/Prix-d-Amerique-2017/arrivee-prix-d-amerique-2017-i8352.html",
+        "https://www.geny.com/en/course/869260/arrivee-rapports",
+        "https://media.wpd.digital/tgn/uploads/2021/12/document.pdf",
+        "https://www.canalturf.com/resultats-PMU/2017-01-29/paris-vincennes/147632_prix-d-amerique-opodo.html"
+      ],
+      "note": "18 inscrits, 1 non-partant; 15 classés et 2 Dai le jour de course. Propulsion, initialement classé, disqualifié administrativement en 2021; sanction exclue du risque sportif à l'arrivée."
+    },
+    {
+      "race_id": "vincennes-cornulier-2017",
+      "race_date": "2017-01-22",
+      "discipline": "MONTE",
+      "track": "VINCENNES",
+      "race_family": "PRIX_CORNULIER",
+      "distance_m": 2700,
+      "starters": 16,
+      "nonclassified": 4,
+      "source_kind": "PUBLIC_RESULT_REVIEW",
+      "sources": [
+        "https://www.geny.com/course/868285-2017-01-22-vincennes-prix-de-cornulier/arrivee-rapports",
+        "https://www.zone-turf.fr/rapports/pmufr/r1-c4-prix-de-cornulier-426528.html"
+      ],
+      "note": "12 classés et 4 Dai sur Geny, cohérent avec Zone-Turf; ZEturf présente une liste de disqualifications incomplète."
+    },
+    {
+      "race_id": "vincennes-amerique-2018",
+      "race_date": "2018-01-28",
+      "discipline": "ATTELE",
+      "track": "VINCENNES",
+      "race_family": "PRIX_AMERIQUE",
+      "distance_m": 2700,
+      "starters": 18,
+      "nonclassified": 3,
+      "source_kind": "PUBLIC_RESULT_REVIEW",
+      "sources": [
+        "https://www.canalturf.com/lignes-PMU/2017-12-10/paris-vincennes/162793_grand-prix-du-bourbonnais.html",
+        "https://www.canalturf.com/lignes-PMU/2016-12-25/paris-vincennes/146167_criterium-continental.html",
+        "https://www.canalturf.com/courses_fiche_cheval.php?idcheval=91306",
+        "https://media.wpd.digital/tgn/uploads/2021/12/document.pdf",
+        "https://www.canalturf.com/resultats-PMU/2018-01-28/paris-vincennes/164953_grand-prix-d-amerique-finale-epiqe-series.html"
+      ],
+      "note": "15 classés le jour de course (rangs 10–15 recoupés par fiches et confrontations), 3 Dai. Sanction administrative ultérieure de Propulsion exclue du risque sportif."
+    },
+    {
+      "race_id": "vincennes-cornulier-2018",
+      "race_date": "2018-01-21",
+      "discipline": "MONTE",
+      "track": "VINCENNES",
+      "race_family": "PRIX_CORNULIER",
+      "distance_m": 2700,
+      "starters": 18,
+      "nonclassified": 2,
+      "source_kind": "PUBLIC_RESULT_REVIEW",
+      "sources": [
+        "https://www.geny.com/course/953770/arrivee-rapports",
+        "https://www.canalturf.com/resultats-PMU/2018-01-21/paris-vincennes/164624_prix-de-cornulier-rmc.html",
+        "https://www.zone-turf.fr/rapports/r1-c4-prix-de-cornulier-rmc-491142.html"
+      ],
+      "note": "16 classés, 2 disqualifiés; effectif et classement de la course recoupés. Aucun non-partant compté."
+    },
+    {
+      "race_id": "vincennes-amerique-2019",
+      "race_date": "2019-01-27",
+      "discipline": "ATTELE",
+      "track": "VINCENNES",
+      "race_family": "PRIX_AMERIQUE",
+      "distance_m": 2700,
+      "starters": 18,
+      "nonclassified": 2,
+      "source_kind": "PUBLIC_RESULT_REVIEW",
+      "sources": [
+        "https://www.geny.com/course/1036245-2019-01-27-vincennes-grand-prix-d-amerique/arrivee-rapports",
+        "https://media.wpd.digital/tgn/uploads/2021/12/document.pdf",
+        "https://www.canalturf.com/resultats-PMU/2019-01-27/paris-vincennes/182309_grand-prix-d-amerique.html",
+        "https://www.zone-turf.fr/rapports/pmufr/r1-c5-grand-prix-d-amerique-559096.html"
+      ],
+      "note": "16 classés le jour de course, 2 Dai; Geny ajoute la disqualification administrative ultérieure de Propulsion, non comptée ici."
+    },
+    {
+      "race_id": "vincennes-cornulier-2019",
+      "race_date": "2019-01-20",
+      "discipline": "MONTE",
+      "track": "VINCENNES",
+      "race_family": "PRIX_CORNULIER",
+      "distance_m": 2700,
+      "starters": 15,
+      "nonclassified": 4,
+      "source_kind": "PUBLIC_RESULT_REVIEW",
+      "sources": [
+        "https://www.geny.com/course/1035197/arrivee-rapports",
+        "https://www.canalturf.com/resultats-PMU/2019-01-20/paris-vincennes/182022_prix-de-cornulier.html",
+        "https://www.zone-turf.fr/rapports/r1-c4-prix-de-cornulier-557998.html"
+      ],
+      "note": "11 classés, 4 disqualifiés; effectif et classement de la course recoupés. Aucun non-partant compté."
+    },
+    {
+      "race_id": "vincennes-amerique-2020",
+      "race_date": "2020-01-26",
+      "discipline": "ATTELE",
+      "track": "VINCENNES",
+      "race_family": "PRIX_AMERIQUE",
+      "distance_m": 2700,
+      "starters": 18,
+      "nonclassified": 3,
+      "source_kind": "PUBLIC_RESULT_REVIEW",
+      "sources": [
+        "https://www.geny.com/course/1124146-2020-01-26-vincennes-grand-prix-d-amerique/arrivee-rapports",
+        "https://media.wpd.digital/tgn/uploads/2021/12/document.pdf",
+        "https://www.canalturf.com/resultats-PMU/2020-01-26/paris-vincennes/202571_grand-prix-d-amerique.html",
+        "https://www.zone-turf.fr/rapports/r1-c7-grand-prix-d-amerique-618642.html"
+      ],
+      "note": "15 classés/non placés à l'arrivée et 3 Dai; Geny signale Propulsion Nc mais conserve un chrono; bulletin SECF 2021 précise sanction administrative ultérieure, exclue."
+    },
+    {
+      "race_id": "vincennes-cornulier-2020",
+      "race_date": "2020-01-19",
+      "discipline": "MONTE",
+      "track": "VINCENNES",
+      "race_family": "PRIX_CORNULIER",
+      "distance_m": 2700,
+      "starters": 16,
+      "nonclassified": 5,
+      "source_kind": "PUBLIC_RESULT_REVIEW",
+      "sources": [
+        "https://www.geny.com/course/1122999-2020-01-19-vincennes-grand-prix-de-cornulier/arrivee-rapports",
+        "https://www.canalturf.com/resultats-PMU/2020-01-19/paris-vincennes/202173_grand-prix-de-cornulier.html",
+        "https://www.zone-turf.fr/rapports/r1-c4-grand-prix-de-cornulier-617824.html"
+      ],
+      "note": "11 classés, 5 disqualifiés; effectif et classement de la course recoupés. Aucun non-partant compté."
+    },
+    {
+      "race_id": "vincennes-amerique-2021",
+      "race_date": "2021-01-31",
+      "discipline": "ATTELE",
+      "track": "VINCENNES",
+      "race_family": "PRIX_AMERIQUE",
+      "distance_m": 2700,
+      "starters": 18,
+      "nonclassified": 3,
+      "source_kind": "PUBLIC_RESULT_REVIEW",
+      "sources": [
+        "https://www.geny.com/course/1202579/arrivee-rapports",
+        "https://www.canalturf.com/resultats-PMU/2021-01-31/paris-vincennes/232285_prix-d-amerique-races-zeturf-legend-race.html"
+      ],
+      "note": "15 classés, 3 disqualifiés; effectif et classement de la course recoupés. Aucun non-partant compté."
+    },
+    {
+      "race_id": "vincennes-cornulier-2021",
+      "race_date": "2021-01-24",
+      "discipline": "MONTE",
+      "track": "VINCENNES",
+      "race_family": "PRIX_CORNULIER",
+      "distance_m": 2700,
+      "starters": 18,
+      "nonclassified": 7,
+      "source_kind": "PUBLIC_RESULT_REVIEW",
+      "sources": [
+        "https://www.geny.com/course/1201433/arrivee-rapports",
+        "https://www.canalturf.com/resultats-PMU/2021-01-24/paris-vincennes/231614_prix-de-cornulier.html",
+        "https://www.zone-turf.fr/rapports/r1-c4-prix-de-cornulier-698430.html"
+      ],
+      "note": "11 classés, 7 disqualifiés; effectif et classement de la course recoupés. Aucun non-partant compté."
+    },
+    {
+      "race_id": "vincennes-amerique-2022",
+      "race_date": "2022-01-30",
+      "discipline": "ATTELE",
+      "track": "VINCENNES",
+      "race_family": "PRIX_AMERIQUE",
+      "distance_m": 2700,
+      "starters": 18,
+      "nonclassified": 3,
+      "source_kind": "PUBLIC_RESULT_REVIEW",
+      "sources": [
+        "https://www.geny.com/course/1290067/arrivee-rapports",
+        "https://www.canalturf.com/resultats-PMU/2022-01-30/paris-vincennes/264699_prix-d-amerique-races-zeturf-legend-race.html"
+      ],
+      "note": "15 classés, 3 disqualifiés; effectif et classement de la course recoupés. Aucun non-partant compté."
+    },
+    {
+      "race_id": "vincennes-cornulier-2022",
+      "race_date": "2022-01-23",
+      "discipline": "MONTE",
+      "track": "VINCENNES",
+      "race_family": "PRIX_CORNULIER",
+      "distance_m": 2700,
+      "starters": 15,
+      "nonclassified": 3,
+      "source_kind": "PUBLIC_RESULT_REVIEW",
+      "sources": [
+        "https://www.geny.com/course/1288906/arrivee-rapports",
+        "https://www.canalturf.com/resultats-PMU/2022-01-23/paris-vincennes/264065_prix-de-cornulier.html",
+        "https://www.zone-turf.fr/rapports/r1-c4-prix-de-cornulier-803228.html"
+      ],
+      "note": "12 classés, 3 disqualifiés; effectif et classement de la course recoupés. Aucun non-partant compté."
+    },
+    {
+      "race_id": "vincennes-amerique-2023",
+      "race_date": "2023-01-29",
+      "discipline": "ATTELE",
+      "track": "VINCENNES",
+      "race_family": "PRIX_AMERIQUE",
+      "distance_m": 2700,
+      "starters": 16,
+      "nonclassified": 5,
+      "source_kind": "PUBLIC_RESULT_REVIEW",
+      "sources": [
+        "https://www.geny.com/course/1379812/arrivee-rapports",
+        "https://www.canalturf.com/resultats-PMU/2023-01-29/paris-vincennes/297134_prix-d-amerique-races-zeturf-legend-race-prix-d-amerique.html"
+      ],
+      "note": "18 inscrits, 2 non-partants; 11 classés et 5 Dai, 16 départs effectifs."
+    },
+    {
+      "race_id": "vincennes-cornulier-2023",
+      "race_date": "2023-01-22",
+      "discipline": "MONTE",
+      "track": "VINCENNES",
+      "race_family": "PRIX_CORNULIER",
+      "distance_m": 2700,
+      "starters": 18,
+      "nonclassified": 2,
+      "source_kind": "PUBLIC_RESULT_REVIEW",
+      "sources": [
+        "https://www.geny.com/course/1378605-2023-01-22-vincennes-prix-de-cornulier/arrivee-rapports",
+        "https://www.canalturf.com/resultats-PMU/2023-01-22/paris-vincennes/296536_prix-de-cornulier.html",
+        "https://www.zone-turf.fr/rapports/r1-c4-prix-de-cornulier-912766.html"
+      ],
+      "note": "16 classés, 2 disqualifiés; effectif et classement de la course recoupés. Aucun non-partant compté."
+    },
+    {
+      "race_id": "vincennes-amerique-2024",
+      "race_date": "2024-01-28",
+      "discipline": "ATTELE",
+      "track": "VINCENNES",
+      "race_family": "PRIX_AMERIQUE",
+      "distance_m": 2700,
+      "starters": 18,
+      "nonclassified": 2,
+      "source_kind": "PUBLIC_RESULT_REVIEW",
+      "sources": [
+        "https://www.geny.com/course/1466317/arrivee-rapports",
+        "https://www.canalturf.com/resultats-PMU/2024-01-28/paris-vincennes/329134_prix-d-amerique-amerique-races-pmu.html",
+        "https://www.zone-turf.fr/rapports/pmu-c7-prix-d-amerique-amerique-races-pmu-1024107.html"
+      ],
+      "note": "16 classés, 2 disqualifiés; effectif et classement de la course recoupés. Aucun non-partant compté."
+    },
+    {
+      "race_id": "vincennes-cornulier-2024",
+      "race_date": "2024-01-21",
+      "discipline": "MONTE",
+      "track": "VINCENNES",
+      "race_family": "PRIX_CORNULIER",
+      "distance_m": 2700,
+      "starters": 18,
+      "nonclassified": 2,
+      "source_kind": "PUBLIC_RESULT_REVIEW",
+      "sources": [
+        "https://www.geny.com/course/1465373-2024-01-21-vincennes-prix-de-cornulier/arrivee-rapports",
+        "https://www.canalturf.com/resultats-PMU/2024-01-21/paris-vincennes/328552_prix-de-cornulier.html",
+        "https://www.zone-turf.fr/rapports/r1-c4-prix-de-cornulier-1023262.html"
+      ],
+      "note": "16 classés, 2 disqualifiés; effectif et classement de la course recoupés. Aucun non-partant compté."
+    },
+    {
+      "race_id": "vincennes-amerique-2025",
+      "race_date": "2025-01-26",
+      "discipline": "ATTELE",
+      "track": "VINCENNES",
+      "race_family": "PRIX_AMERIQUE",
+      "distance_m": 2700,
+      "starters": 18,
+      "nonclassified": 2,
+      "source_kind": "PUBLIC_RESULT_REVIEW",
+      "sources": [
+        "https://www.geny.com/course/1546692/arrivee-rapports",
+        "https://www.canalturf.com/resultats-PMU/2025-01-26/paris-vincennes/361603_prix-d-amerique-amerique-races.html",
+        "https://www.zone-turf.fr/rapports/r1-c6-prix-d-amerique-amerique-races-1076496.html"
+      ],
+      "note": "16 classés, 2 disqualifiés; effectif et classement de la course recoupés. Aucun non-partant compté."
+    },
+    {
+      "race_id": "vincennes-cornulier-2025",
+      "race_date": "2025-01-19",
+      "discipline": "MONTE",
+      "track": "VINCENNES",
+      "race_family": "PRIX_CORNULIER",
+      "distance_m": 2700,
+      "starters": 18,
+      "nonclassified": 5,
+      "source_kind": "PUBLIC_RESULT_REVIEW",
+      "sources": [
+        "https://www.geny.com/course/1545557/arrivee-rapports",
+        "https://www.canalturf.com/resultats-PMU/2025-01-19/paris-vincennes/360982_prix-de-cornulier.html",
+        "https://www.zone-turf.fr/rapports/r1-c4-prix-de-cornulier-1075646.html"
+      ],
+      "note": "13 classés, 5 disqualifiés; effectif et classement de la course recoupés. Aucun non-partant compté."
+    },
+    {
+      "race_id": "vincennes-amerique-2026",
+      "race_date": "2026-01-25",
+      "discipline": "ATTELE",
+      "track": "VINCENNES",
+      "race_family": "PRIX_AMERIQUE",
+      "distance_m": 2700,
+      "starters": 18,
+      "nonclassified": 4,
+      "source_kind": "PUBLIC_RESULT_REVIEW",
+      "sources": [
+        "https://www.geny.com/course/1629515/arrivee-rapports",
+        "https://www.canalturf.com/resultats-PMU/2026-01-25/paris-vincennes/395662_prix-d-amerique-amerique-races.html",
+        "https://www.zone-turf.fr/rapports/r1-c6-prix-d-amerique-amerique-races-1128780.html"
+      ],
+      "note": "14 classés, 4 disqualifiés; effectif et classement de la course recoupés. Aucun non-partant compté."
+    },
+    {
+      "race_id": "vincennes-cornulier-2026",
+      "race_date": "2026-01-18",
+      "discipline": "MONTE",
+      "track": "VINCENNES",
+      "race_family": "PRIX_CORNULIER",
+      "distance_m": 2700,
+      "starters": 18,
+      "nonclassified": 6,
+      "source_kind": "PUBLIC_RESULT_REVIEW",
+      "sources": [
+        "https://www.geny.com/course/1628361/arrivee-rapports",
+        "https://www.canalturf.com/resultats-PMU/2026-01-18/paris-vincennes/395006_prix-de-cornulier.html",
+        "https://www.zone-turf.fr/rapports/pmufr/r1-c4-prix-de-cornulier-1128085.html"
+      ],
+      "note": "12 classés, 6 disqualifiés; effectif et classement de la course recoupés. Aucun non-partant compté."
+    }
+  ],
+  "exclusions": []
+}

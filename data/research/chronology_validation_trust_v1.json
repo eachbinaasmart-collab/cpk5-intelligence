@@ -1,0 +1,7 @@
+{
+  "schema": "cpk5-chronology-validation-trust-v1",
+  "plan_sha256": "0e7b5211839a42b4c2ce96271379c4b23fb2b12b1b78286e5bcf78bfa0b373aa",
+  "approved_reference_sha256": null,
+  "status": "BLOCKED_PENDING_INDEPENDENT_PMU_REFERENCE_AND_ANNOTATIONS",
+  "policy": "Approve only via reviewed repository change after independent verification of participant numbers, names, sources, exact comment hashes, entire cohort and gold labels. No caller override. No raw comments."
+}

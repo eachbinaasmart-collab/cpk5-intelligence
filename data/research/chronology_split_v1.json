@@ -1,0 +1,782 @@
+{
+  "schema": "cpk5-chronology-split-v1",
+  "status": "TARGET_EXPANSION_REQUIRED_UNANNOTATED",
+  "created_on": "2027-01-01",
+  "policy": "Whole-race split. Validation texts must not tune grammar; independent annotation required; source page text is not D1.",
+  "training": [
+    {
+      "race_id": "2026-12-19/R1/C8",
+      "source_url": "https://www.pmu.fr/turf/19122026/r1/c8/",
+      "status": "DEVELOPMENT_USED_V2",
+      "text_hashes": [
+        {
+          "horse_name": "PANTHERE D'INVERNE",
+          "text_sha256": "3f8d347f0ab9c8e7e94cbd237537ead117d9a2dab723422a9f9010a67f75865e"
+        },
+        {
+          "horse_name": "LALUNA DES FORGES",
+          "text_sha256": "9135446d35545d785ff2a4047b8a21b9019ab5fea1c528da43fac890d99913e1"
+        },
+        {
+          "horse_name": "LOUIS VITTON MIJO",
+          "text_sha256": "1f601859122679a7a06a381b394adc0aac1ae338f7aae51366546e95bf29a56e"
+        },
+        {
+          "horse_name": "LUMINOSITY",
+          "text_sha256": "d4a2c6561ebde54104db8849813da4b36e763e38019b08d232e926d1d0997540"
+        },
+        {
+          "horse_name": "MANHATTAN EMGE",
+          "text_sha256": "08e08423753502fd12ba37aa1f4c88cb7831d33ebd9181cdb238040ae2332226"
+        },
+        {
+          "horse_name": "MAGICO DE LOU",
+          "text_sha256": "79485a2beeb7ae1a03a5f4d4cb67c919049d2008847e8d2ad6617bfae7f3a784"
+        },
+        {
+          "horse_name": "LITTLE BROWN",
+          "text_sha256": "e2e042d16466a76fd7ce202b8563226b88c4dd43c4603c611c1da4d387d087cf"
+        },
+        {
+          "horse_name": "LEWIS RIVER",
+          "text_sha256": "a736c2d8f6c5c6942fa6a15c98f3ed04ab5b43f738bfcfb3c845382bea5035d2"
+        },
+        {
+          "horse_name": "LIZZANO D'ALOUETTE",
+          "text_sha256": "07c46f77364dbf0b9ac25129958247ac9b302d4728f5bcb3303892d1d8875fa5"
+        },
+        {
+          "horse_name": "FAR WEST BI",
+          "text_sha256": "359f4119f877b1d5a2d25ffe4f97c70a7800993e3975df1b2afeb04975b61912"
+        },
+        {
+          "horse_name": "LAPIS LAZULI",
+          "text_sha256": "c739580e5ab142d84a8357ed7bbefa911a1459167938cc5adeb74565d6774677"
+        },
+        {
+          "horse_name": "MAKE YOUR DAY",
+          "text_sha256": "d61cd79f723c0ebd165d6d44d25c56afb33acc7a2943f8a3ab27473f97b59019"
+        },
+        {
+          "horse_name": "IZOD ZET",
+          "text_sha256": "4aa500b05d5e9321724468f346740df23e74b621903a87ed181f94b7da428bdf"
+        }
+      ]
+    },
+    {
+      "race_id": "2026-12-19/R1/C7",
+      "source_url": "https://www.pmu.fr/turf/19122026/r1/c7/",
+      "status": "PREVIOUS_PROVISIONAL_EVALUATION_NOW_DEVELOPMENT_NOT_BLIND",
+      "annotation_manifest": "data/research/chronology_provisional_audit.json",
+      "provisional_metrics_by_type": {
+        "cpk5-comment-chronology-v2": {
+          "partition": "training",
+          "race_count": 1,
+          "by_event_kind": {
+            "ACCELERATION": {
+              "tp": 0,
+              "fp": 0,
+              "fn": 1,
+              "precision": null,
+              "recall": 0.0,
+              "f1": 0.0
+            },
+            "EFFORT": {
+              "tp": 0,
+              "fp": 0,
+              "fn": 3,
+              "precision": null,
+              "recall": 0.0,
+              "f1": 0.0
+            },
+            "FINISH_BEHAVIOR": {
+              "tp": 0,
+              "fp": 0,
+              "fn": 2,
+              "precision": null,
+              "recall": 0.0,
+              "f1": 0.0
+            },
+            "POSITION": {
+              "tp": 6,
+              "fp": 0,
+              "fn": 4,
+              "precision": 1.0,
+              "recall": 0.6,
+              "f1": 0.75
+            },
+            "POSITION_CHANGE": {
+              "tp": 2,
+              "fp": 1,
+              "fn": 4,
+              "precision": 0.6666666666666666,
+              "recall": 0.3333333333333333,
+              "f1": 0.4444444444444444
+            },
+            "TRIP_OBSERVATION": {
+              "tp": 0,
+              "fp": 0,
+              "fn": 2,
+              "precision": null,
+              "recall": 0.0,
+              "f1": 0.0
+            }
+          },
+          "by_event_value": {
+            "ACCELERATED": {
+              "tp": 0,
+              "fp": 0,
+              "fn": 1,
+              "precision": null,
+              "recall": 0.0,
+              "f1": 0.0
+            },
+            "BLOCKED": {
+              "tp": 0,
+              "fp": 0,
+              "fn": 1,
+              "precision": null,
+              "recall": 0.0,
+              "f1": 0.0
+            },
+            "FAULT_REPORTED": {
+              "tp": 0,
+              "fp": 0,
+              "fn": 1,
+              "precision": null,
+              "recall": 0.0,
+              "f1": 0.0
+            },
+            "FINISHED_WELL": {
+              "tp": 0,
+              "fp": 0,
+              "fn": 2,
+              "precision": null,
+              "recall": 0.0,
+              "f1": 0.0
+            },
+            "FOLLOWED_PACE": {
+              "tp": 0,
+              "fp": 0,
+              "fn": 3,
+              "precision": null,
+              "recall": 0.0,
+              "f1": 0.0
+            },
+            "FOLLOWED_RIVAL": {
+              "tp": 0,
+              "fp": 0,
+              "fn": 1,
+              "precision": null,
+              "recall": 0.0,
+              "f1": 0.0
+            },
+            "FRONT_GROUP": {
+              "tp": 0,
+              "fp": 0,
+              "fn": 1,
+              "precision": null,
+              "recall": 0.0,
+              "f1": 0.0
+            },
+            "FRONT_GROUP_COVERED": {
+              "tp": 1,
+              "fp": 0,
+              "fn": 0,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "MOVED_BACK": {
+              "tp": 0,
+              "fp": 1,
+              "fn": 1,
+              "precision": 0.0,
+              "recall": 0.0,
+              "f1": 0.0
+            },
+            "MOVED_OUTSIDE": {
+              "tp": 0,
+              "fp": 0,
+              "fn": 1,
+              "precision": null,
+              "recall": 0.0,
+              "f1": 0.0
+            },
+            "ON_LINE": {
+              "tp": 3,
+              "fp": 0,
+              "fn": 1,
+              "precision": 1.0,
+              "recall": 0.75,
+              "f1": 0.8571428571428571
+            },
+            "OVERTAKEN": {
+              "tp": 0,
+              "fp": 0,
+              "fn": 1,
+              "precision": null,
+              "recall": 0.0,
+              "f1": 0.0
+            },
+            "REAR_GROUP": {
+              "tp": 1,
+              "fp": 0,
+              "fn": 1,
+              "precision": 1.0,
+              "recall": 0.5,
+              "f1": 0.6666666666666666
+            },
+            "RELAYED": {
+              "tp": 1,
+              "fp": 0,
+              "fn": 0,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "SHIFTED_LATERALLY": {
+              "tp": 1,
+              "fp": 0,
+              "fn": 0,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "STARTED_BEHIND": {
+              "tp": 0,
+              "fp": 0,
+              "fn": 1,
+              "precision": null,
+              "recall": 0.0,
+              "f1": 0.0
+            },
+            "TOOK_LEAD": {
+              "tp": 1,
+              "fp": 0,
+              "fn": 0,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            }
+          },
+          "version": "cpk5-comment-chronology-v2",
+          "rows": 13,
+          "comments": 12,
+          "comments_with_events": 8,
+          "comment_coverage": 0.6666666666666666,
+          "strict_tp": 8,
+          "strict_fp": 1,
+          "strict_fn": 16,
+          "strict_precision": 0.8888888888888888,
+          "strict_recall": 0.3333333333333333,
+          "strict_f1": 0.48484848484848486
+        },
+        "cpk5-comment-chronology-v3": {
+          "partition": "training",
+          "race_count": 1,
+          "by_event_kind": {
+            "ACCELERATION": {
+              "tp": 1,
+              "fp": 0,
+              "fn": 0,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "EFFORT": {
+              "tp": 2,
+              "fp": 0,
+              "fn": 1,
+              "precision": 1.0,
+              "recall": 0.6666666666666666,
+              "f1": 0.8
+            },
+            "FINISH_BEHAVIOR": {
+              "tp": 0,
+              "fp": 0,
+              "fn": 2,
+              "precision": null,
+              "recall": 0.0,
+              "f1": 0.0
+            },
+            "POSITION": {
+              "tp": 7,
+              "fp": 0,
+              "fn": 3,
+              "precision": 1.0,
+              "recall": 0.7,
+              "f1": 0.8235294117647058
+            },
+            "POSITION_CHANGE": {
+              "tp": 2,
+              "fp": 1,
+              "fn": 4,
+              "precision": 0.6666666666666666,
+              "recall": 0.3333333333333333,
+              "f1": 0.4444444444444444
+            },
+            "TRIP_OBSERVATION": {
+              "tp": 1,
+              "fp": 0,
+              "fn": 1,
+              "precision": 1.0,
+              "recall": 0.5,
+              "f1": 0.6666666666666666
+            }
+          },
+          "by_event_value": {
+            "ACCELERATED": {
+              "tp": 1,
+              "fp": 0,
+              "fn": 0,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "BLOCKED": {
+              "tp": 0,
+              "fp": 0,
+              "fn": 1,
+              "precision": null,
+              "recall": 0.0,
+              "f1": 0.0
+            },
+            "FAULT_REPORTED": {
+              "tp": 1,
+              "fp": 0,
+              "fn": 0,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "FINISHED_WELL": {
+              "tp": 0,
+              "fp": 0,
+              "fn": 2,
+              "precision": null,
+              "recall": 0.0,
+              "f1": 0.0
+            },
+            "FOLLOWED_PACE": {
+              "tp": 2,
+              "fp": 0,
+              "fn": 1,
+              "precision": 1.0,
+              "recall": 0.6666666666666666,
+              "f1": 0.8
+            },
+            "FOLLOWED_RIVAL": {
+              "tp": 0,
+              "fp": 0,
+              "fn": 1,
+              "precision": null,
+              "recall": 0.0,
+              "f1": 0.0
+            },
+            "FRONT_GROUP": {
+              "tp": 0,
+              "fp": 0,
+              "fn": 1,
+              "precision": null,
+              "recall": 0.0,
+              "f1": 0.0
+            },
+            "FRONT_GROUP_COVERED": {
+              "tp": 1,
+              "fp": 0,
+              "fn": 0,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "MOVED_BACK": {
+              "tp": 0,
+              "fp": 1,
+              "fn": 1,
+              "precision": 0.0,
+              "recall": 0.0,
+              "f1": 0.0
+            },
+            "MOVED_OUTSIDE": {
+              "tp": 0,
+              "fp": 0,
+              "fn": 1,
+              "precision": null,
+              "recall": 0.0,
+              "f1": 0.0
+            },
+            "ON_LINE": {
+              "tp": 4,
+              "fp": 0,
+              "fn": 0,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "OVERTAKEN": {
+              "tp": 0,
+              "fp": 0,
+              "fn": 1,
+              "precision": null,
+              "recall": 0.0,
+              "f1": 0.0
+            },
+            "REAR_GROUP": {
+              "tp": 1,
+              "fp": 0,
+              "fn": 1,
+              "precision": 1.0,
+              "recall": 0.5,
+              "f1": 0.6666666666666666
+            },
+            "RELAYED": {
+              "tp": 1,
+              "fp": 0,
+              "fn": 0,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "SHIFTED_LATERALLY": {
+              "tp": 1,
+              "fp": 0,
+              "fn": 0,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "STARTED_BEHIND": {
+              "tp": 0,
+              "fp": 0,
+              "fn": 1,
+              "precision": null,
+              "recall": 0.0,
+              "f1": 0.0
+            },
+            "TOOK_LEAD": {
+              "tp": 1,
+              "fp": 0,
+              "fn": 0,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            }
+          },
+          "version": "cpk5-comment-chronology-v3",
+          "rows": 13,
+          "comments": 12,
+          "comments_with_events": 10,
+          "comment_coverage": 0.8333333333333334,
+          "strict_tp": 13,
+          "strict_fp": 1,
+          "strict_fn": 11,
+          "strict_precision": 0.9285714285714286,
+          "strict_recall": 0.5416666666666666,
+          "strict_f1": 0.6842105263157895
+        }
+      }
+    },
+    {
+      "race_id": "2026-12-27/R1/C4",
+      "source_url": "https://www.pmu.fr/turf/27122026/r1/c4/",
+      "status": "DEVELOPMENT_USED_V3",
+      "text_hashes": [
+        {
+          "horse_name": "LORD DU BASSIN",
+          "text_sha256": "5822e509d54437760160e1634b969cec31775c6103152c7c2c35f2f2ee581daf"
+        },
+        {
+          "horse_name": "FRANK GIO",
+          "text_sha256": "62bbef7a5271772da4c8ee46452dc547a93b0ec09d2b722f84d2391fa41b459c"
+        },
+        {
+          "horse_name": "L'AS DESBOIS",
+          "text_sha256": "89af275aeafa65c1fa48e93a9ac21ca4079fc1a983ba0e9ec1afb1c3e5ddfab6"
+        },
+        {
+          "horse_name": "LIBERTE DE CHOISEL",
+          "text_sha256": "ac574a79ee45604484d6c82c662914345570a1e23d56160ff3a39d0d5c36b64d"
+        },
+        {
+          "horse_name": "LIZA JOSSELYN",
+          "text_sha256": "c290b142363d27bbffb9a33af8065acaf08c540a29c6ebcfe32ded2db604056d"
+        },
+        {
+          "horse_name": "KEEP ASKING",
+          "text_sha256": "3d2b87a838c67d42aa50e021ac82cefc2ea314e65e42c8180d00d642a0673171"
+        },
+        {
+          "horse_name": "LA YUCA",
+          "text_sha256": "5c4bb5c4af1c591d9b412186429003b7b1998d7de3f8e7882a18a07ae0d893aa"
+        },
+        {
+          "horse_name": "LEARN TO FLY",
+          "text_sha256": "6723ecc3d9196d0dc1782305b7ebbe436f7d7936f69e0ef8fb732535fc446825"
+        },
+        {
+          "horse_name": "PHANTOM EXPRESS",
+          "text_sha256": "2e30da1defef5c53d8ae36b8a3cc388bb3b751f2e21af78f3cb1cb841ae81921"
+        },
+        {
+          "horse_name": "LARIANO",
+          "text_sha256": "0a182af9e99abaabecff70f66ca30aee5c85587759c31f3b7984b29c9a8a716e"
+        },
+        {
+          "horse_name": "LOMBOK JIEL",
+          "text_sha256": "33de18617776ad553e5882f3f7d43f59a9158e177ac86bbd554127fe0bb318ab"
+        },
+        {
+          "horse_name": "BULLET THE BLUESKY",
+          "text_sha256": "77d2dcf5f5412daea51e70066360371e85b9fea146d26939da932fa6db4d10d8"
+        },
+        {
+          "horse_name": "FREE TIME JEPSON",
+          "text_sha256": "6359e767ea4fd306accbbd0b2bdc9887c1ad9f7c377df92f1870983cacfa8e96"
+        },
+        {
+          "horse_name": "OLLI BOKO",
+          "text_sha256": "8e63f8da4fd27beb74b029d603a971e76f4531860e5affed3c21bc78f0f36e65"
+        },
+        {
+          "horse_name": "FALCO KILLER GAR",
+          "text_sha256": "3f0cde1ed3bf9371a9e48477233758cf466da6a8a6baa7989f6a88490cb867bb"
+        },
+        {
+          "horse_name": "LOULOU DE MYE",
+          "text_sha256": "97a65af0ba3d11bee8d624fffcadff374021518a22d151d1323f456440c94eff"
+        },
+        {
+          "horse_name": "FIRST OF MIND",
+          "text_sha256": "50e5d64978b5e9a3cffb3c1227877391bc036f61793bcd170297bf867d522ae2"
+        },
+        {
+          "horse_name": "DREAM MINE",
+          "text_sha256": "b8da5c5176f07a381dcd31630587241efad44c7eca50dff773fcb4d7823e8194"
+        }
+      ],
+      "development_coverage": {
+        "cpk5-comment-chronology-v2": {
+          "comments": 18,
+          "comments_with_events": 7,
+          "events": 9
+        },
+        "cpk5-comment-chronology-v3": {
+          "comments": 18,
+          "comments_with_events": 15,
+          "events": 28
+        }
+      }
+    }
+  ],
+  "validation": [
+    {
+      "race_id": "2026-12-31/R1/C6",
+      "race_label": "Prix de Salvanhac",
+      "source_url": "https://www.pmu.fr/turf/31122026/r1/c6/",
+      "expected_comments": 15,
+      "reported_v2_comments_with_events": 0,
+      "status": "RESERVED_TARGET_UNANNOTATED",
+      "quinte_status": "QUINTE_PLUS",
+      "programme_evidence": {
+        "source_url": "https://online.turfinfo.api.pmu.fr/rest/client/7/programme/31122026/R1/C6",
+        "payload_sha256": "bcf6ed58926bdd6e794be2ca25bcbf8a3e43d61fcb3ad11d24fa4fa79aa97113",
+        "observed_on": "2027-01-01",
+        "discipline": "ATTELE",
+        "hasEParis": true,
+        "paris": [
+          {
+            "typePari": "SIMPLE_GAGNANT",
+            "codePari": "SIMPLE_GAGNANT"
+          },
+          {
+            "typePari": "E_SIMPLE_GAGNANT",
+            "codePari": "E_SIMPLE_GAGNANT"
+          },
+          {
+            "typePari": "SIMPLE_PLACE",
+            "codePari": "SIMPLE_PLACE"
+          },
+          {
+            "typePari": "E_SIMPLE_PLACE",
+            "codePari": "E_SIMPLE_PLACE"
+          },
+          {
+            "typePari": "COUPLE_GAGNANT",
+            "codePari": "COUPLE_GAGNANT"
+          },
+          {
+            "typePari": "E_COUPLE_GAGNANT",
+            "codePari": "E_COUPLE_GAGNANT"
+          },
+          {
+            "typePari": "COUPLE_PLACE",
+            "codePari": "COUPLE_PLACE"
+          },
+          {
+            "typePari": "E_COUPLE_PLACE",
+            "codePari": "E_COUPLE_PLACE"
+          },
+          {
+            "typePari": "DEUX_SUR_QUATRE",
+            "codePari": "DEUX_SUR_QUATRE"
+          },
+          {
+            "typePari": "E_DEUX_SUR_QUATRE",
+            "codePari": "E_DEUX_SUR_QUATRE"
+          },
+          {
+            "typePari": "MULTI",
+            "codePari": "MULTI"
+          },
+          {
+            "typePari": "E_MULTI",
+            "codePari": "E_MULTI"
+          },
+          {
+            "typePari": "TIERCE",
+            "codePari": "TIERCE"
+          },
+          {
+            "typePari": "E_TIERCE",
+            "codePari": "E_TIERCE"
+          },
+          {
+            "typePari": "QUARTE_PLUS",
+            "codePari": "QUARTE_PLUS"
+          },
+          {
+            "typePari": "E_QUARTE_PLUS",
+            "codePari": "E_QUARTE_PLUS"
+          },
+          {
+            "typePari": "QUINTE_PLUS",
+            "codePari": "QUINTE_PLUS"
+          },
+          {
+            "typePari": "E_QUINTE_PLUS",
+            "codePari": "E_QUINTE_PLUS"
+          },
+          {
+            "typePari": "REPORT_PLUS",
+            "codePari": "REPORT_PLUS"
+          },
+          {
+            "typePari": "E_REPORT_PLUS",
+            "codePari": "E_REPORT_PLUS"
+          }
+        ]
+      }
+    },
+    {
+      "race_id": "2026-12-12/R1/C8",
+      "race_label": "Prix Ariste Hemard",
+      "source_url": "https://www.pmu.fr/turf/12122026/r1/c8/",
+      "expected_comments": 15,
+      "reported_v2_comments_with_events": 1,
+      "status": "RESERVED_AUXILIARY_UNANNOTATED",
+      "quinte_status": "ORDINARY",
+      "programme_evidence": {
+        "source_url": "https://online.turfinfo.api.pmu.fr/rest/client/7/programme/12122026/R1/C8",
+        "payload_sha256": "945a1c79a068041e08122fc7c31dc3ca00e40c3a2a3354db5ff0ea1704976ae9",
+        "observed_on": "2027-01-01",
+        "discipline": "ATTELE",
+        "hasEParis": true,
+        "paris": [
+          {
+            "typePari": "SIMPLE_GAGNANT",
+            "codePari": "SIMPLE_GAGNANT"
+          },
+          {
+            "typePari": "E_SIMPLE_GAGNANT",
+            "codePari": "E_SIMPLE_GAGNANT"
+          },
+          {
+            "typePari": "SIMPLE_PLACE",
+            "codePari": "SIMPLE_PLACE"
+          },
+          {
+            "typePari": "E_SIMPLE_PLACE",
+            "codePari": "E_SIMPLE_PLACE"
+          },
+          {
+            "typePari": "COUPLE_GAGNANT",
+            "codePari": "COUPLE_GAGNANT"
+          },
+          {
+            "typePari": "E_COUPLE_GAGNANT",
+            "codePari": "E_COUPLE_GAGNANT"
+          },
+          {
+            "typePari": "COUPLE_PLACE",
+            "codePari": "COUPLE_PLACE"
+          },
+          {
+            "typePari": "E_COUPLE_PLACE",
+            "codePari": "E_COUPLE_PLACE"
+          },
+          {
+            "typePari": "DEUX_SUR_QUATRE",
+            "codePari": "DEUX_SUR_QUATRE"
+          },
+          {
+            "typePari": "E_DEUX_SUR_QUATRE",
+            "codePari": "E_DEUX_SUR_QUATRE"
+          },
+          {
+            "typePari": "TRIO",
+            "codePari": "TRIO"
+          },
+          {
+            "typePari": "E_TRIO",
+            "codePari": "E_TRIO"
+          },
+          {
+            "typePari": "MULTI",
+            "codePari": "MULTI"
+          },
+          {
+            "typePari": "E_MULTI",
+            "codePari": "E_MULTI"
+          },
+          {
+            "typePari": "REPORT_PLUS",
+            "codePari": "REPORT_PLUS"
+          },
+          {
+            "typePari": "E_REPORT_PLUS",
+            "codePari": "E_REPORT_PLUS"
+          },
+          {
+            "typePari": "SUPER_PICK5",
+            "codePari": "SUPER_PICK5"
+          },
+          {
+            "typePari": "E_SUPER_PICK5",
+            "codePari": "E_SUPER_PICK5"
+          }
+        ]
+      }
+    }
+  ],
+  "reported_baseline_provenance": "User audit; not reproduced in this revision; validation precision/recall unknown.",
+  "population_policy": "Quinté+ only for target metrics; ordinary only for auxiliary reader diagnostics. Reserve additional whole official Quinté+ races without inspecting extractor outputs. No candidate is a completed validation until independent review.",
+  "expansion": {
+    "status": "PENDING_NEW_RESERVED_QUINTE",
+    "minimum_additional_target_races": 1,
+    "candidate_race_ids": [
+      "2027-01-02/R1/C4"
+    ],
+    "rule": "Verify official programme and final full comment roster before adding to validation; exclude any course used for grammar development; no labels or metrics before approval.",
+    "candidates": [
+      {
+        "race_id": "2027-01-02/R1/C4",
+        "status": "OFFICIAL_PROGRAMME_CONFIRMED_AWAITING_RACE_AND_COMMENTS",
+        "source_url": "https://online.turfinfo.api.pmu.fr/rest/client/7/programme/02012027/R1/C4",
+        "programme_payload_sha256": "26b821fd3de2f9916618b2db7685d1890e1d4b15335ab59455f2facd42e7f584",
+        "quinte_status": "QUINTE_PLUS",
+        "discipline": "ATTELE"
+      }
+    ]
+  }
+}

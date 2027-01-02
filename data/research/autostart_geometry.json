@@ -1,0 +1,23 @@
+{
+  "version": "cpk5-autostart-geometry-v1",
+  "records": [],
+  "review_notes": [
+    {
+      "source_url": "https://doc.letrot.com/site/conditions_generales_des_programmes_2023.pdf#page=9",
+      "fact": "First-line eligibility depends on career gains; retained assigned slots after withdrawals. No general width established.",
+      "usable_for_geometry": false
+    },
+    {
+      "source_url": "https://pro.letrot.com/siteinstit/A4/20221014_VINCENNES_TROT_COULEUR.pdf#page=6",
+      "track": "VIN",
+      "layout": "GRANDE PISTE",
+      "distance": 2100,
+      "date": "2022-10-14",
+      "race_label": "CHAMPIONNAT EUROPEEN DES 3 ANS",
+      "front_width": 9,
+      "rear_width": 7,
+      "usable_for_geometry": false,
+      "reason": "Race-specific exception. Exact pre-declaration publication timestamp not established; do not extend to other races."
+    }
+  ]
+}

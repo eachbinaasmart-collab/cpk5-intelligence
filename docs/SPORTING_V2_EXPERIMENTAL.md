@@ -1,0 +1,33 @@
+# CPK5 V2 — moteur sportif expérimental (27 décembre 2026)
+
+## Décision de conception
+
+Séparer le calcul sportif du marché. Aucun rapport, cote, favori ou score IA ne participe au classement V2. Le modèle V1 et l'archive des rapports PMU sont conservés pour la comparaison ultérieure, jamais utilisés dans cette route. Les champs P5 marché et CPK5 sont donc `null`, et ne sont pas remplacés artificiellement. La P5 reste une estimation de modèle, pas une probabilité calibrée démontrée.
+
+`POST /api/v2/sporting/analyze` est une route expérimentale sans écriture. Elle accepte 5 à 22 chevaux déclarés partants dans une course attelée, avec un instant de capture, une référence de snapshot et des preuves des observations. Les entrées sont strictes; les champs supplémentaires sont rejetés (y compris cotes/résultats/score IA). La source PMU déclarée ne signifie pas que l'API en a vérifié l'authenticité. `USER_SUPPLIED` est autorisé en développement; aucune donnée reconstruite ou rétrospective ne doit alimenter la calibration. Ne pas utiliser les fiches actualisées après le départ comme snapshots historiques. Le branchement automatique à l'archive PMU reste à faire.
+
+## Calcul
+
+Musique attelée : cinq sorties au minimum, plus récente d'abord. Les courses montées sont exclues. `0a` est hors Top 5 mais pas un incident, tandis que `Da`, `Ga`, `Aa` sont comptées comme incidents. Une chaîne non reconnue entraîne une abstention. `nombrePlaces` n'est jamais interprété comme Top 5. Forme des cinq dernières sorties : points 100/90/80/70/60/40/30/20/10 pour 1er à 9e, 0 au-delà et pour incidents; poids 5/4/3/2/1. Si une musique reconstruite est fournie avec une référence antérieure, mélange à 50/50 en analyse exploratoire, mais exclu de l'apprentissage initial.
+
+Score sans recul (sur 100) : `(32 classe + 20 forme + 10 régularité Top5 + 20 aptitude + 10 fiabilité + 5 ferrure)/97`. Classe, aptitude et ferrure sont des notes estimées justifiées par une source; aucune statistique driver/entraîneur inventée. Aucun bonus de gains bruts automatique; les gains ne sont pas comparables entre échelons dans un handicap. Les chiffres de pondération sont des hypothèses, pas des paramètres entraînés. Données nécessaires manquantes => P5 indisponibles pour tous les partants, pas d'imputation 50.
+
+Poids `w_i = exp(score_i / T - gamma * recul_i / 25)`, `T=18`, `gamma_initial=(0.20*12/0.97)/18 ≈ 0.13746`. Recul relatif 0/25/50 m, jamais déduit automatiquement d'un champ PMU non vérifié. Les P5 sont les marginales exactes de Plackett-Luce (tirage sans remise) par programmation dynamique jusqu'à cinq rangs. Somme des P5 = 5, chacune entre 0 et 1. La route expérimentale utilise gamma initial fixe, pas le posterior ajusté a posteriori.
+
+E3 : performances passées significatives sourcées, repli récent explicite (moyenne des 3 premières sorties au moins 15 points sous la moyenne des autres), reprise documentée, fiabilité >= 50%, aucune longue absence sans préparation signalée. F2 : Top5 musique >= 50%, fiabilité >= 75%, disponibilité confirmée et référencée; une disponibilité inconnue ne suffit pas. Les deux blocs peuvent être admissibles pour un cheval, mais ils ne peuvent pas se chevaucher dans le ticket. Maximiser exactement la somme des P5 avec 3E + 2F distincts et, pour un handicap, au moins deux chevaux au premier échelon. Cette contrainte est expérimentale, à tester hors échantillon contre 0, 1 et 3. Si impossible, abstention E/F explicite, tout en gardant le Top5 libre si les notes sont complètes. Aucun outsider forcé.
+
+## Apprentissage après arrivée (hors route HTTP)
+
+`app/sporting_calibration.py` fournit le calcul Bayésien sur une grille gamma 0 à 1.4 par pas 0.02, prior gaussien tronqué centré sur gamma initial, sigma 0.25. La vraisemblance est la probabilité de la composition constatée du Top5 en chevaux du premier échelon. Avec un seul échelon, gamma n'est pas actualisé. La prévision par intégration du posterior, le Brier par partant, le Brier uniforme et les nombres de chevaux trouvés sont calculés **avant** la mise à jour. Le verrou refuse une course déjà traitée, un état postérieur au snapshot ou une source rétrospective. Il ne constitue pas une preuve cryptographique de l'heure d'archivage ou d'authenticité PMU : l'opérateur doit vérifier la référence, le roster définitif, l'absence de non-partant tardif et les ex aequo, avant d'appeler la fonction. L'état n'est pas persisté automatiquement. Les paramètres de score, de disponibilité et de composition E/F n'apprennent pas encore automatiquement.
+
+## Retour d'expérience : Finale GNT 30/11/2025, R1C4
+
+Données de discussion (fiche ZEturf fournie par le demandeur, pas une archive PMU pré-course certifiée) : arrivée rapportée 9-11-1-6-10, quatre du premier échelon. E3+F2 initial 12-13-16-17-18 : 0/5; sportif libre initial 12-13-16-6-17 : 1/5; marché indicatif 17-9-6-12-8 : 2/5. Brier uniforme 0.200617. Reconstruction manuelle avec le résultat connu : ticket 6-12-9-18-16, 2/5, Brier 0.193609 (in-sample); correction fixe Brier 0.196792, posterior seul sur anciens scores 0.212545. Moyenne du prior 0.253496, moyenne du posterior expérimental 0.313041. Ces chiffres décrivent le prototype rétrospectif de la discussion, **pas un backtest de cette nouvelle route ni un gain établi**. Ni le résultat ni les notes corrigées ni le posterior de cette course ne sont embarqués dans le moteur en production. Règles et choix de seuils restent à valider. Le Prix Ténor de Baune du 27/12/2026 a fait l'objet d'une analyse manuelle, sans résultat utilisé ici.
+
+## Prochain chantier (avant tout déploiement)
+
+1. Connecter le dataset sportif PMU aux snapshots datés et archivés, établir les dates de départ réelles, la ferrure, les distances effectivement engagées, la classe, les courses préparatoires, la disponibilité et la provenance par champ; les notes qualitatives ne sont pas des taux PMU.
+2. Séparer le snapshot pré-départ du résultat PMU officiel. Réconcilier roster, non-partants, ex aequo et arrivée complète. Conserver les prévisions figées avant l'arrivée, l'empreinte, la version, le journal d'apprentissage et son état. Ne pas accepter un horodatage seulement déclaré comme preuve.
+3. Validation chronologique par discipline sur un échantillon couvrant plusieurs saisons : entraînement, calibration, test intouché; comparer uniforme, sportif libre, E3+F2, contraintes de recul et marché tenu à part. Brier, calibration par classes de P5, hits/5, taux d'abstention, intervalles d'incertitude par course. Pas de sélection après lecture de l'arrivée.
+4. Étendre l'analyse à plus de 22 partants et aux autres disciplines uniquement après conception de critères propres. Aucun basculement de V1 ou activation automatique du posterior.
+

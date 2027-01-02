@@ -1,0 +1,423 @@
+{
+  "schema": "cpk5-chronology-annotation-manifest-v1",
+  "status": "PROVISIONAL_SAME_AUTHOR_NOT_INDEPENDENT_ANNOTATION",
+  "source_url": "https://www.pmu.fr/turf/19122026/r1/c7/",
+  "retrieved_on": "2027-01-01",
+  "notes": "Distinct race, not independent annotator; sampled public page search representation. Disclaimer excluded from coverage but tested for false positives. No raw copyrighted comment text committed.",
+  "labels": [
+    {
+      "id": "1",
+      "horse_name": "NEGOCIABLE",
+      "gold": [
+        {
+          "start": 0,
+          "end": 33,
+          "kind": "POSITION",
+          "value": "ON_LINE",
+          "polarity": "AFFIRMED",
+          "phase": null,
+          "line": 3
+        },
+        {
+          "start": 43,
+          "end": 89,
+          "kind": "POSITION_CHANGE",
+          "value": "MOVED_OUTSIDE",
+          "polarity": "AFFIRMED",
+          "phase": "INTERSECTION_OF_TRACKS",
+          "line": null
+        }
+      ],
+      "is_comment": true,
+      "text_sha256": "36a0fa99ae32fd32ad44f4acb156db638bb7badf51ddecd57cf9f065824e702a"
+    },
+    {
+      "id": "2",
+      "horse_name": "RAM JAM",
+      "gold": [
+        {
+          "start": 0,
+          "end": 33,
+          "kind": "POSITION",
+          "value": "ON_LINE",
+          "polarity": "AFFIRMED",
+          "phase": null,
+          "line": 4
+        },
+        {
+          "start": 43,
+          "end": 100,
+          "kind": "POSITION_CHANGE",
+          "value": "FOLLOWED_RIVAL",
+          "polarity": "AFFIRMED",
+          "phase": "INTERSECTION_OF_TRACKS",
+          "line": null
+        }
+      ],
+      "is_comment": true,
+      "text_sha256": "e26ebb9efa720e0a56dde96c7fac0dd9c449a879d475e01c09fc976b09929d95"
+    },
+    {
+      "id": "3",
+      "horse_name": "NOTHINGELSEMATTERS",
+      "gold": [
+        {
+          "start": 0,
+          "end": 55,
+          "kind": "POSITION",
+          "value": "FRONT_GROUP_COVERED",
+          "polarity": "AFFIRMED",
+          "phase": "PLAIN",
+          "line": null
+        },
+        {
+          "start": 100,
+          "end": 142,
+          "kind": "FINISH_BEHAVIOR",
+          "value": "FINISHED_WELL",
+          "polarity": "AFFIRMED",
+          "phase": "FINISH",
+          "line": null
+        }
+      ],
+      "is_comment": true,
+      "text_sha256": "c6824ef7a8a366e958c06b859c10f16549c199eb03da8c9f73f87fce5359c577"
+    },
+    {
+      "id": "4",
+      "horse_name": "NOTTINGEN",
+      "gold": [
+        {
+          "start": 0,
+          "end": 25,
+          "kind": "POSITION",
+          "value": "TOOK_LEAD",
+          "polarity": "AFFIRMED",
+          "phase": "PLAIN",
+          "line": null
+        },
+        {
+          "start": 27,
+          "end": 58,
+          "kind": "POSITION_CHANGE",
+          "value": "OVERTAKEN",
+          "polarity": "AFFIRMED",
+          "phase": "MID_HOME_STRAIGHT",
+          "line": null
+        }
+      ],
+      "is_comment": true,
+      "text_sha256": "6dde3adea04b1ad6e7e1edf95b8357718f6e5e9adc7376ebe4ea43aef0c0c2dc"
+    },
+    {
+      "id": "5",
+      "horse_name": "NON STOP DE FOOT",
+      "gold": [
+        {
+          "start": 0,
+          "end": 30,
+          "kind": "POSITION_CHANGE",
+          "value": "RELAYED",
+          "polarity": "AFFIRMED",
+          "phase": "PLAIN",
+          "line": null
+        }
+      ],
+      "is_comment": true,
+      "text_sha256": "0f11c9cb5635b4299f49151a481cdab75a0905f75c01cdf609ca397211a33caa"
+    },
+    {
+      "id": "6",
+      "horse_name": "NELSON DE CHANLECY",
+      "gold": [
+        {
+          "start": 0,
+          "end": 54,
+          "kind": "POSITION_CHANGE",
+          "value": "MOVED_BACK",
+          "polarity": "AFFIRMED",
+          "phase": "PLAIN",
+          "line": 3
+        },
+        {
+          "start": 56,
+          "end": 102,
+          "kind": "TRIP_OBSERVATION",
+          "value": "BLOCKED",
+          "polarity": "AFFIRMED",
+          "phase": "LAST_TURN",
+          "line": null
+        },
+        {
+          "start": 104,
+          "end": 123,
+          "kind": "FINISH_BEHAVIOR",
+          "value": "FINISHED_WELL",
+          "polarity": "AFFIRMED",
+          "phase": "FINISH",
+          "line": null
+        }
+      ],
+      "is_comment": true,
+      "text_sha256": "2cc6a2bf18e1ea0fca13a040a347f44ba4c936ddd640ac8b92343fbe24f14e7f"
+    },
+    {
+      "id": "7",
+      "horse_name": "ICEBERG BI",
+      "gold": [
+        {
+          "start": 0,
+          "end": 33,
+          "kind": "POSITION",
+          "value": "ON_LINE",
+          "polarity": "AFFIRMED",
+          "phase": null,
+          "line": 4
+        },
+        {
+          "start": 47,
+          "end": 84,
+          "kind": "POSITION_CHANGE",
+          "value": "SHIFTED_LATERALLY",
+          "polarity": "AFFIRMED",
+          "phase": "LAST_TURN",
+          "line": null
+        },
+        {
+          "start": 85,
+          "end": 146,
+          "kind": "ACCELERATION",
+          "value": "ACCELERATED",
+          "polarity": "NEGATED",
+          "phase": "HOME_STRAIGHT",
+          "line": null
+        }
+      ],
+      "is_comment": true,
+      "text_sha256": "c72648b1cba72cf2c7521969a30ac84692881f400e56a8d5937f892b0a78f78e"
+    },
+    {
+      "id": "8",
+      "horse_name": "CHECK THIS GARDE",
+      "gold": [
+        {
+          "start": 0,
+          "end": 34,
+          "kind": "POSITION",
+          "value": "FRONT_GROUP",
+          "polarity": "AFFIRMED",
+          "phase": "PLAIN",
+          "line": null
+        }
+      ],
+      "is_comment": true,
+      "text_sha256": "0fd3753bb6029a7b6e5a5cc67f566ade236e9eb11cfd51c35957ac02f4cc0182"
+    },
+    {
+      "id": "9",
+      "horse_name": "NEW SUCCESS",
+      "gold": [
+        {
+          "start": 0,
+          "end": 32,
+          "kind": "POSITION",
+          "value": "ON_LINE",
+          "polarity": "AFFIRMED",
+          "phase": null,
+          "line": 5
+        },
+        {
+          "start": 46,
+          "end": 100,
+          "kind": "EFFORT",
+          "value": "FOLLOWED_PACE",
+          "polarity": "NEGATED",
+          "phase": "LAST_TURN",
+          "line": null
+        }
+      ],
+      "is_comment": true,
+      "text_sha256": "63788c9d617b53480e1039b442f15cfb7373722fa71b1a29815574f1134f20da"
+    },
+    {
+      "id": "10",
+      "horse_name": "NEVER FORGET",
+      "gold": [
+        {
+          "start": 0,
+          "end": 24,
+          "kind": "POSITION",
+          "value": "REAR_GROUP",
+          "polarity": "AFFIRMED",
+          "phase": null,
+          "line": null
+        },
+        {
+          "start": 26,
+          "end": 74,
+          "kind": "EFFORT",
+          "value": "FOLLOWED_PACE",
+          "polarity": "NEGATED",
+          "phase": "LAST_TURN",
+          "line": null
+        }
+      ],
+      "is_comment": true,
+      "text_sha256": "97a65af0ba3d11bee8d624fffcadff374021518a22d151d1323f456440c94eff"
+    },
+    {
+      "id": "11",
+      "horse_name": "ISMAELE",
+      "gold": [
+        {
+          "start": 0,
+          "end": 31,
+          "kind": "POSITION",
+          "value": "STARTED_BEHIND",
+          "polarity": "AFFIRMED",
+          "phase": "DEPARTURE",
+          "line": null
+        },
+        {
+          "start": 33,
+          "end": 61,
+          "kind": "POSITION",
+          "value": "REAR_GROUP",
+          "polarity": "AFFIRMED",
+          "phase": null,
+          "line": null
+        },
+        {
+          "start": 63,
+          "end": 117,
+          "kind": "EFFORT",
+          "value": "FOLLOWED_PACE",
+          "polarity": "NEGATED",
+          "phase": "LAST_TURN",
+          "line": null
+        }
+      ],
+      "is_comment": true,
+      "text_sha256": "3e252f81949067c6756ef772e9fc6ab1bac3c01650636405bc93eeb8501fb27b"
+    },
+    {
+      "id": "12",
+      "horse_name": "NANO UP STAR",
+      "gold": [
+        {
+          "start": 0,
+          "end": 30,
+          "kind": "TRIP_OBSERVATION",
+          "value": "FAULT_REPORTED",
+          "polarity": "AFFIRMED",
+          "phase": null,
+          "line": null
+        }
+      ],
+      "is_comment": true,
+      "text_sha256": "50e5d64978b5e9a3cffb3c1227877391bc036f61793bcd170297bf867d522ae2"
+    },
+    {
+      "id": "13",
+      "horse_name": "NICOU CHAK",
+      "gold": [],
+      "is_comment": false,
+      "text_sha256": "a34897e74fc926f96f4c0e2b493fe8f32b6a0636c735618390ab0bbe5567376c"
+    }
+  ],
+  "metrics": {
+    "old": {
+      "version": "cpk5-comment-chronology-v1",
+      "rows": 13,
+      "comments": 12,
+      "comments_with_events": 0,
+      "comment_coverage": 0.0,
+      "strict_tp": 0,
+      "strict_fp": 0,
+      "strict_fn": 24,
+      "strict_precision": null,
+      "strict_recall": 0.0,
+      "strict_f1": 0.0
+    },
+    "new": {
+      "version": "cpk5-comment-chronology-v2",
+      "rows": 13,
+      "comments": 12,
+      "comments_with_events": 8,
+      "comment_coverage": 0.6666666666666666,
+      "strict_tp": 8,
+      "strict_fp": 1,
+      "strict_fn": 16,
+      "strict_precision": 0.8888888888888888,
+      "strict_recall": 0.3333333333333333,
+      "strict_f1": 0.48484848484848486
+    }
+  },
+  "development_coverage": {
+    "cpk5-comment-chronology-v1": {
+      "comments": 13,
+      "comments_with_events": 0,
+      "events": 0
+    },
+    "cpk5-comment-chronology-v2": {
+      "comments": 13,
+      "comments_with_events": 13,
+      "events": 33
+    }
+  },
+  "development_source_url": "https://www.pmu.fr/turf/19122026/r1/c8/",
+  "development_text_hashes": [
+    {
+      "horse_name": "PANTHERE D'INVERNE",
+      "text_sha256": "3f8d347f0ab9c8e7e94cbd237537ead117d9a2dab723422a9f9010a67f75865e"
+    },
+    {
+      "horse_name": "LALUNA DES FORGES",
+      "text_sha256": "9135446d35545d785ff2a4047b8a21b9019ab5fea1c528da43fac890d99913e1"
+    },
+    {
+      "horse_name": "LOUIS VITTON MIJO",
+      "text_sha256": "1f601859122679a7a06a381b394adc0aac1ae338f7aae51366546e95bf29a56e"
+    },
+    {
+      "horse_name": "LUMINOSITY",
+      "text_sha256": "d4a2c6561ebde54104db8849813da4b36e763e38019b08d232e926d1d0997540"
+    },
+    {
+      "horse_name": "MANHATTAN EMGE",
+      "text_sha256": "08e08423753502fd12ba37aa1f4c88cb7831d33ebd9181cdb238040ae2332226"
+    },
+    {
+      "horse_name": "MAGICO DE LOU",
+      "text_sha256": "79485a2beeb7ae1a03a5f4d4cb67c919049d2008847e8d2ad6617bfae7f3a784"
+    },
+    {
+      "horse_name": "LITTLE BROWN",
+      "text_sha256": "e2e042d16466a76fd7ce202b8563226b88c4dd43c4603c611c1da4d387d087cf"
+    },
+    {
+      "horse_name": "LEWIS RIVER",
+      "text_sha256": "a736c2d8f6c5c6942fa6a15c98f3ed04ab5b43f738bfcfb3c845382bea5035d2"
+    },
+    {
+      "horse_name": "LIZZANO D'ALOUETTE",
+      "text_sha256": "07c46f77364dbf0b9ac25129958247ac9b302d4728f5bcb3303892d1d8875fa5"
+    },
+    {
+      "horse_name": "FAR WEST BI",
+      "text_sha256": "359f4119f877b1d5a2d25ffe4f97c70a7800993e3975df1b2afeb04975b61912"
+    },
+    {
+      "horse_name": "LAPIS LAZULI",
+      "text_sha256": "c739580e5ab142d84a8357ed7bbefa911a1459167938cc5adeb74565d6774677"
+    },
+    {
+      "horse_name": "MAKE YOUR DAY",
+      "text_sha256": "d61cd79f723c0ebd165d6d44d25c56afb33acc7a2943f8a3ab27473f97b59019"
+    },
+    {
+      "horse_name": "IZOD ZET",
+      "text_sha256": "4aa500b05d5e9321724468f346740df23e74b621903a87ed181f94b7da428bdf"
+    }
+  ]
+}

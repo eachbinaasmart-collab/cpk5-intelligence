@@ -44,7 +44,7 @@ async function authorized(request, env) {
   // accidentally identical. That configuration fails closed for writes.
   if (env.READ_TOKEN && await constantTimeEqual(env.READ_TOKEN, supplied)) {
     const path = new URL(request.url).pathname;
-    return request.method === "GET" && (path === "/v1/snapshots" || isShadowRoute(path));
+    return request.method === "GET" && (path === "/v1/snapshots" || path === "/v1/ordinary-index" || isShadowRoute(path));
   }
   return Boolean(env.INGEST_TOKEN) && await constantTimeEqual(env.INGEST_TOKEN, supplied);
 }
@@ -73,6 +73,26 @@ export default {
     }
 
     if (isShadowRoute(url.pathname)) return shadowJournal(request,env);
+
+    // Metadata only; the reader still verifies raw D1 payloads independently.
+    if (url.pathname === "/v1/ordinary-index" && request.method === "GET") {
+      const day=url.searchParams.get("date"), cursor=url.searchParams.get("after") || "0";
+      if (!validDate(day) || !/^\d{1,15}$/.test(cursor) || !Number.isSafeInteger(Number(cursor))) {
+        return json({error:"invalid_ordinary_cursor"},422);
+      }
+      try {
+        const result=await env.DB.prepare(
+          `SELECT i.seq,i.meeting AS indexed_meeting,i.race AS indexed_race,
+                  s.snapshot_id,s.race_date,s.snapshot_type,s.meeting,s.race,s.fetched_at,s.payload_sha256
+           FROM ordinary_programme_refs i JOIN pmu_snapshots s ON s.snapshot_id=i.snapshot_id
+           WHERE i.race_date=? AND i.seq>? ORDER BY i.seq LIMIT 100`
+        ).bind(day,Number(cursor)).all();
+        const rows=result.results || [];
+        return json({results:rows,pagination:"ordinary_seq_v1",next_after:rows.length===100?rows[99].seq:null});
+      } catch { return json({error:"ordinary_index_unavailable"},503); }
+    }
+
+
 
     if (request.method === "POST" && url.pathname === "/v1/snapshots") {
       let body;

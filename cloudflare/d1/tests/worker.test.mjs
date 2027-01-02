@@ -181,3 +181,18 @@ test("malformed or incorrect canonical input fails closed", async () => {
   }
   assert.equal(db.state.writes,0);
 });
+
+test("ordinary index is metadata-only, read-authorized, paginated and fail-closed", async () => {
+  const db=fakeDb(), env={DB:db,READ_TOKEN:"reader",INGEST_TOKEN:"writer"};
+  const req=(method,token,query)=>new Request("https://archive.example/v1/ordinary-index?"+query,
+    {method,headers:{Authorization:"Bearer "+token}});
+  const r=await worker.fetch(req("GET","reader","date=2026-12-26&after=23"),env);
+  assert.equal(r.status,200);
+  assert.equal((await r.json()).pagination,"ordinary_seq_v1");
+  assert.match(db.state.sql,/i.seq>\? ORDER BY i.seq LIMIT 100/);
+  assert.deepEqual(db.state.values,["2026-12-26",23]);
+  assert.doesNotMatch(db.state.sql,/payload_json/);
+  assert.equal((await worker.fetch(req("POST","reader","date=2026-12-26"),env)).status,401);
+  assert.equal((await worker.fetch(req("GET","wrong","date=2026-12-26"),env)).status,401);
+  assert.equal((await worker.fetch(req("GET","reader","date=2026-12-26&after=-1"),env)).status,422);
+});
