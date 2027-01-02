@@ -324,6 +324,33 @@ class SportingObservationTest(unittest.TestCase):
                     "status", "applicable", "not_applicable", "unknown",
                     "observed", "missing", "rate")), expected)
 
+    def test_forecast_validity_is_not_issue_time(self):
+        p, r = fixture()
+        future = int((NOW + timedelta(hours=1)).timestamp()*1000)
+        meteo = {"datePrevision":future, "nebulositeLibelleLong":"Clair", "temperature":15}
+        p["programme"]["reunions"][0]["meteo"] = meteo
+
+        def weather():
+            return self.build(p, r)["roster"][0]["factors"]
+
+        fields = weather()
+        stamp = fields["weather_forecast_at"]
+        self.assertEqual(stamp["raw_date_prevision_ms"], future)
+        self.assertIsNone(stamp["issued_at"])
+        self.assertIsNone(stamp["valid_at"])
+        self.assertEqual(fields["weather_description"]["missing_reason"], "FORECAST_TIME_UNVERIFIED")
+        meteo.update(dateValidite=future, dateEmission=future-7200000)
+        fields = weather()
+        stamp = fields["weather_forecast_at"]
+        self.assertLess(stamp["issued_at"], stamp["available_at"])
+        self.assertLess(stamp["available_at"], stamp["valid_at"])
+        self.assertEqual(fields["weather_description"]["value"], "Clair")
+        meteo["dateEmission"] = future
+        fields = weather()
+        self.assertEqual(fields["weather_forecast_at"]["missing_reason"], "ISSUED_AFTER_CAPTURE")
+        self.assertIsNone(fields["weather_description"]["value"])
+        self.assertIsNone(fields["weather_description"]["raw_weather"]["temperature"]["value"])
+
     def test_mobile_versioned_coverage(self):
         for mode, expected in (
             ("VOLTE", ("NOT_APPLICABLE", 0, 3, 0, 0, 0, None)),
