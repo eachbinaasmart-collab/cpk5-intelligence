@@ -5,6 +5,7 @@ Consumes aggregate receipts produced by the authenticated read-only verifier
 select individual runners, publish predictions, or grant certification.
 """
 import argparse
+import hashlib
 from collections import Counter
 from datetime import date, datetime, timezone
 import json
@@ -201,6 +202,16 @@ def matched(rows):
     }
 
 
+MODEL_KEYS = ("engine_revision","candidate_module","candidate_version","candidate_variant")
+
+
+def fit_corpus_sha256(source, records):
+    """Bind already authenticated input commitments; not a D1 authenticator."""
+    body={"source":source,"inputs":sorted(records,key=lambda r:r["race_id"])}
+    return hashlib.sha256(json.dumps(body,sort_keys=True,separators=(",",":"),
+                                     ensure_ascii=False,allow_nan=False).encode()).hexdigest()
+
+
 def evaluate(plan, receipts, missed, *, as_of):
     """Evaluate only registered races. Inputs must come from private trusted logs.
 
@@ -216,7 +227,8 @@ def evaluate(plan, receipts, missed, *, as_of):
     phases = plan["phases"]
     require(isinstance(phases, list) and 1 <= len(phases) <= 3)
     reports, registered_ids, previous = [], set(), None
-    calibration_scored = set()
+    calibration_scored = {}
+    calibration_source = None
     used_digests = set()
     for phase, (name, target) in zip(phases, PHASES):
         require(phase["name"] == name and matches(SHA, phase["engine_revision"])
@@ -227,16 +239,28 @@ def evaluate(plan, receipts, missed, *, as_of):
         require(opened <= now and (closed is None or opened <= closed <= now))
         if previous is not None:
             require(previous < opened)
+        paired_min = phase.get("min_paired_races")
         if name == "VALIDATION":
+            require(type(paired_min) is int and paired_min >= target)
             lock = phase["calibration_lock"]
             locked = utc(lock["frozen_at_utc"])
             fitted = unique_ids(lock["fit_race_ids"])
             require(previous <= locked < opened and matches(HEX, lock["artifact_sha256"])
-                    and len(fitted) >= 30 and fitted <= calibration_scored
+                    and len(fitted) >= 30 and fitted <= set(calibration_scored)
                     and lock["engine_revision"] == phase["engine_revision"]
                     and lock["candidate_version"] == phase["candidate_version"]
                     and lock["candidate_module"] == phase["candidate_module"]
-                    and lock["candidate_variant"] == phase["candidate_variant"])
+                    and lock["candidate_variant"] == phase["candidate_variant"]
+                    and lock.get("fit_source") == calibration_source
+                    and calibration_source == {k:phase[k] for k in MODEL_KEYS}
+                    and matches(VERSION,lock.get("transformation_version"))
+                    and lock.get("fit_corpus_sha256") == fit_corpus_sha256(
+                        calibration_source,[calibration_scored[rid] for rid in fitted]))
+            # No cross-model/variant migration is implemented or trusted yet.
+        elif name == "CALIBRATION":
+            calibration_source = {k:phase[k] for k in MODEL_KEYS}
+        if paired_min is not None:
+            require(type(paired_min) is int and paired_min >= target)
         records = phase["races"]
         require(isinstance(records, list))
         counts, states_c, states_m = Counter(), Counter(), Counter()
@@ -279,7 +303,9 @@ def evaluate(plan, receipts, missed, *, as_of):
                 detail.update(candidate_status=cs, music_status=ms,
                               uniform_hits_predictive_interval_95pct=u["interval"])
                 if name == "CALIBRATION" and c is not None:
-                    calibration_scored.add(rid)
+                    calibration_scored[rid]={"race_id":rid,
+                        "forecast_sha256":receipts[rid]["forecast_sha256"],
+                        "settlement_sha256":receipts[rid]["settlement_sha256"]}
             race_details.append(detail)
         n = len(records)
         c_scores = [c for c,_,_ in rows if c is not None]
@@ -291,6 +317,9 @@ def evaluate(plan, receipts, missed, *, as_of):
         if closed is not None:
             require(minimum_met and pending == 0)
         comparison = matched(rows)
+        benchmark_ready = (paired_min is not None and comparison["races"] >= paired_min)
+        # Stage completeness is not benchmark coverage; abstentions remain in
+        # the enrolled denominator and never become paired scores.
         reports.append({
             "phase": name, "target": target, "registered": n, "verified_receipts": verified,
             "capture_coverage": verified/n if n else None,
@@ -304,6 +333,10 @@ def evaluate(plan, receipts, missed, *, as_of):
             "candidate_vs_uniform": versus_uniform(rows, 0),
             "music_vs_uniform": versus_uniform(rows, 1),
             "matched": comparison, "races": race_details,
+            "min_paired_races": paired_min,
+            "paired_coverage": comparison["races"]/n if n else None,
+            "benchmark_comparison_ready": benchmark_ready,
+            "validation_comparable": name=="VALIDATION" and minimum_met and benchmark_ready and closed is not None,
         })
         previous = closed
         # An open stage cannot be skipped, even if the numeric target is met.

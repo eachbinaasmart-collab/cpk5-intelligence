@@ -130,3 +130,46 @@ Le reçu de validation doit porter `calibration_artifact_sha256` authentifié.
   NOT_ESTABLISHED, même lorsque tous les compteurs synthétiques passent.
   Le contrôle de la calibration réelle, des seuils de qualité prédictive et
   de l'indépendance du test appartient à une recette auditée distincte.
+
+## Inscription privée pré-fenêtre (P0.1)
+
+`scripts/quinte_enrollment.py` enveloppe exclusivement un vrai passage du
+cycle SHADOW du pin a309b99153aec76bd9dd88c131232d0857ee527f. Il vérifie le
+programme relu D1, reconstruit les Quinté+ officiels exhaustifs, exige l'état
+pré-départ et l'intégralité des entrées WAITING_WINDOW, ajoute le manifeste
+pilote au rapport, puis exige le GET exact, le hash et l'heure serveur
+strictement antérieurs à la fenêtre. Le lecteur D1 du pin contrôle le contenu
+et les métadonnées source. L'inscription ne donne aucun crédit de règlement.
+Une preuve déjà présente est relue ; une perte de réponse est résolue par GET
+exact, sans créer un nouveau document. La présence de plusieurs manifestes
+est rejetée. La lecture peut être coûteuse : pagination complète, budget fini,
+échec fermé si incomplet. La concurrence entre inscriptions doit être
+sérialisée par l'opérateur autorisé.
+
+Exécution seulement après revue du code, dans un environnement privé disposant
+des trois variables D1 habituelles et d'un checkout Git propre du pin exact.
+Le workflow de production reste inchangé ; ne pas exposer les secrets à un
+workflow de PR ni contourner les protections main.
+
+```sh
+python /chemin/recherche/scripts/quinte_enrollment.py --engine-root /chemin/pin --date YYYY-MM-DD
+```
+
+Le programme ne produit que le reçu agrégé PASS (identité du jour, compteur et
+empreintes) ou un blocage catégorisé. Aucun manifeste ni contenu brut dans les
+journaux publics. Aucun secret ne doit être envoyé dans la conversation.
+Le reçu authentique n'a pas encore été obtenu dans l'environnement local :
+les trois variables D1 sont absentes. Un résultat de fixture ne constitue pas
+une inscription. Ne jamais recréer rétroactivement une preuve manquée.
+
+## Contrôles de comparaison et provenance du calibrateur
+
+La phase VALIDATION exige un seuil de courses appariées préenregistré
+(`min_paired_races` >= 60). `minimum_met` décrit les compteurs techniques ;
+`benchmark_comparison_ready` et `validation_comparable` restent distincts.
+Les abstentions ne deviennent pas des scores. Le verrou de calibration exige
+le modèle source exact, version de transformation et empreinte du corpus
+d'entrée (identités et empreintes de gel/règlement). Toute migration de modèle
+ou de variante est refusée jusqu'à compatibilité authentifiée explicite ;
+l'évaluateur ne prouve pas la signature du calibrateur ou la provenance D1
+des JSON. Aucune certification.

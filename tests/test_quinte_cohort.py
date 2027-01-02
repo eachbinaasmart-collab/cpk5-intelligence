@@ -5,7 +5,7 @@ import json
 from math import comb
 import unittest
 
-from scripts.quinte_cohort import evaluate, no_duplicate_keys, SCHEMA
+from scripts.quinte_cohort import evaluate, no_duplicate_keys, SCHEMA, MODEL_KEYS, fit_corpus_sha256
 
 EPOCH = datetime(2035, 1, 1, tzinfo=timezone.utc)
 NOW = (EPOCH + timedelta(days=200)).isoformat()
@@ -59,6 +59,7 @@ def phase(name, first, count, *, close=False):
     return {"name":name, "opened_at_utc":at(first), "closed_at_utc":at(first+count, 1) if close else None,
             "engine_revision":"a"*40, "candidate_module":"RIC_FULL", "candidate_version":"test",
             "candidate_variant":"raw", "music_version":"music-test",
+            "min_paired_races":{"PILOT":2,"CALIBRATION":30,"VALIDATION":60}[name],
             "races":[enrolled(i) for i in range(first, first+count)]}
 
 
@@ -187,6 +188,27 @@ class CohortTests(unittest.TestCase):
         r=all_receipts(p)
         for record in v["races"]:
             r[record["race_id"]]["calibration_artifact_sha256"]="f"*64
+        source={k:p["phases"][1][k] for k in MODEL_KEYS}
+        fit=[{"race_id":rec["race_id"],"forecast_sha256":r[rec["race_id"]]["forecast_sha256"],
+              "settlement_sha256":r[rec["race_id"]]["settlement_sha256"]} for rec in p["phases"][1]["races"]]
+        v["calibration_lock"].update(fit_source=source,transformation_version="synthetic-test",
+                                     fit_corpus_sha256=fit_corpus_sha256(source,fit))
+        wrong=copy.deepcopy(p)
+        wrong["phases"][2]["candidate_module"]="RIC_REDUCED"
+        wrong["phases"][2]["calibration_lock"]["candidate_module"]="RIC_REDUCED"
+        with self.assertRaises(ValueError): self.report(p=wrong,r=r)
+        # Even with 60 scores, missing MUSIC means zero paired comparisons.
+        missing_music=copy.deepcopy(r)
+        for rec in v["races"]:
+            rr=missing_music[rec["race_id"]]
+            rr["modules"]["MUSIC"]["decision"]="ABSTENTION"
+            rr["sporting_aggregate"]["modules"]["MUSIC"]={"decision":"ABSTENTION","raw":None,"experimental_calibrated":None}
+        closed=copy.deepcopy(p);closed["phases"][2]["closed_at_utc"]=at(97)
+        stage=self.report(p=closed,r=missing_music)["phases"][-1]
+        self.assertTrue(stage["minimum_met"])
+        self.assertFalse(stage["benchmark_comparison_ready"])
+        self.assertFalse(stage["validation_comparable"])
+        self.assertEqual(stage["matched"]["races"],0)
         # Without the artifact binding, current PR #30 receipts are insufficient.
         missing=copy.deepcopy(r)
         del missing[v["races"][0]["race_id"]]["calibration_artifact_sha256"]
