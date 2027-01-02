@@ -3,7 +3,7 @@ from datetime import timedelta
 from types import SimpleNamespace
 import unittest
 
-from scripts.quinte_proof import verify
+from scripts.quinte_proof import _verify
 from scripts.quinte_enrollment import canonical, digest
 import test_quinte_enrollment as fixture
 
@@ -52,7 +52,7 @@ class SyntheticProof(unittest.TestCase):
             self.row[name + "_json"] = raw
             self.row[name + "_sha256"] = digest(raw)
             self.s["forecast_sha256"] = self.row["forecast_sha256"]
-        return verify(self.e, self.sha, 1, race, pair=lambda *a, **kw: {"score": "synthetic"})
+        return _verify(self.e, self.sha, 1, race, pair=lambda *a, **kw: {"score": "synthetic"})
 
     def test_valid_and_read_only(self):
         proof = self.run_proof()

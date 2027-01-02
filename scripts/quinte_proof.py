@@ -1,10 +1,13 @@
 """Private, read-only reconciliation. No training, pilot credit or publication.
 
 Inject #45 Enrollment with pinned #26 read-only journal and archive reader.
-The caller must verify the runtime checkout separately. No CLI or credentials.
+Run under an isolated interpreter with the clean pinned worktree first.
 """
 from datetime import timedelta
 import json
+from pathlib import Path
+import subprocess
+import sys
 
 from scripts.quinte_enrollment import PIN, WINDOW, canonical, digest, utc
 
@@ -22,12 +25,44 @@ def document(row, name):
     return body
 
 
+def require_engine():
+    """Check checkout before importing engine code and validate actual module origins."""
+    root = Path(sys.path[0]).resolve()
+    check(sys.flags.isolated and sys.dont_write_bytecode and sys.pycache_prefix is None)
+
+    def git(*args):
+        return subprocess.check_output(["git", "--no-replace-objects", "-C", str(root), *args],
+                                       text=True).strip()
+
+    check(git("rev-parse", "--show-toplevel") == str(root) and git("rev-parse", "HEAD") == PIN)
+    check(not git("status", "--porcelain", "--ignored", "--untracked-files=all"))
+    for name, module in tuple(sys.modules.items()):
+        if name.startswith(("app.", "scripts.")) and name not in (
+                "scripts.quinte_enrollment", "scripts.quinte_proof"):
+            expected = root.joinpath(*name.split(".")).with_suffix(".py")
+            check(Path(module.__file__).resolve() == expected)
+            check(expected.read_bytes() == subprocess.check_output(
+                ["git", "--no-replace-objects", "-C", str(root), "show",
+                 PIN + ":" + expected.relative_to(root).as_posix()]))
+    return PIN
+
+
 def pinned_pair(f, s, sha, *, reader):
+    require_engine()
     from app.shadow_archive import verify_shadow_pair
-    return verify_shadow_pair(f, s, sha, reader=reader)
+    require_engine()
+    result = verify_shadow_pair(f, s, sha, reader=reader)
+    require_engine()
+    return result
 
 
-def verify(enrollment, cycle_sha, meeting, race, *, pair=pinned_pair):
+def verify(enrollment, cycle_sha, meeting, race):
+    revision = require_engine()
+    binding = _verify(enrollment, cycle_sha, meeting, race, pair=pinned_pair)
+    return dict(binding, replay_revision=revision)
+
+
+def _verify(enrollment, cycle_sha, meeting, race, *, pair):
     """Return a private binding only. pair is a trusted replay implementation."""
     check(all(type(n) is int and 1 <= n <= 99 for n in (meeting, race)))
     check(getattr(enrollment.journal, "write_token", None) is None)
