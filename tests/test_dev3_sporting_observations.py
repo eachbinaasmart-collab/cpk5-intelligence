@@ -4,18 +4,20 @@ import json
 import io
 from contextlib import redirect_stdout
 import unittest
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 from unittest.mock import patch
 
 from app import pmu_client
 from app.dev3_sporting_observations import (
-    FACTOR_TYPES, FACTOR_NAMES, ObservationError, aggregate_report, collect_coverage,
+    FACTOR_TYPES, FACTOR_NAMES, V1_BATCH_NAMES, ObservationError, aggregate_report, collect_coverage,
     collect_public_observation, normalize_observation, project_mobile, retrospective_batch_v1, main,
 )
 
 DAY = "2030-01-02"
 START = datetime(2030, 1, 2, 14, tzinfo=timezone.utc)
 CAPTURE = "2030-01-02T12:00:00+00:00"
+NOW = datetime.fromisoformat(CAPTURE)
+DAY_MS = int(datetime(2030,1,1,23,tzinfo=timezone.utc).timestamp()*1000)
 ROOT = "programme/02012030"
 
 
@@ -29,8 +31,9 @@ def snap(payload, path, when=CAPTURE):
 
 
 def fixture():
-    p = {"programme": {"reunions": [{"numOfficiel": 1, "hippodrome": {"code": "FICTIF"},
-        "courses": [{"numOrdre": 3, "libelle": "Course synthétique", "statut": "PROGRAMMEE",
+    p = {"programme": {"date": DAY_MS, "timezoneOffset": 3600000,
+        "reunions": [{"numOfficiel": 1, "dateReunion": DAY_MS, "timezoneOffset": 3600000, "hippodrome": {"code": "FICTIF"},
+        "courses": [{"numOrdre": 3, "numReunion": 1, "timezoneOffset": 3600000, "libelle": "Course synthétique", "statut": "PROGRAMMEE",
                      "heureDepart": int(START.timestamp()*1000), "nombreDeclaresPartants": 3,
                      "discipline": "ATTELE", "specialite": "TROT_ATTELE", "distance": 2100,
                      "distanceUnit": "METRE", "parcours": "FICTIF",
@@ -73,7 +76,7 @@ class SportingObservationTest(unittest.TestCase):
 
     def test_market_and_unknown_keys_not_copied(self):
         o = self.build()
-        for value in [o, project_mobile(o), aggregate_report(o)]:
+        for value in [o, project_mobile(o, now=NOW), aggregate_report(o)]:
             encoded = json.dumps(value)
             for x in ("dernierRapportDirect", "rapport", "9.99", "DO_NOT_COPY", "gain_secret"):
                 self.assertNotIn(x, encoded)
@@ -83,7 +86,7 @@ class SportingObservationTest(unittest.TestCase):
         self.assertNotIn("payload_sha256", aggregate)
 
     def test_mobile_abstains_and_only_active_roster(self):
-        dto = project_mobile(self.build())
+        dto = project_mobile(self.build(), now=NOW)
         self.assertEqual(dto["schema_version"], "1")
         self.assertEqual(dto["mode"], "RESEARCH")
         self.assertEqual(dto["status"], "ABSTAIN")
@@ -149,7 +152,7 @@ class SportingObservationTest(unittest.TestCase):
                          "2030-01-03T12:00:00+00:00")
         batch = retrospective_batch_v1(o)
         self.assertEqual(batch["schema_version"], "cpk5.source-batch.v1")
-        self.assertEqual(len(batch["cells"]), 2*len(FACTOR_TYPES))
+        self.assertEqual(len(batch["cells"]), 2*len(V1_BATCH_NAMES))
         self.assertNotIn("confrontations", {c["factor"] for c in batch["cells"]})
         self.assertTrue(all(c["source"] is None or c["source"]["kind"] == "OFFICIAL_PUBLIC_RETROSPECTIVE"
                             for c in batch["cells"]))
@@ -171,6 +174,11 @@ class SportingObservationTest(unittest.TestCase):
         p, r = fixture()
         p["programme"]["reunions"][0]["courses"][0]["paris"] = [{"typePari": "E_SUPER_PICK5"}]
         self.assertEqual(self.build(p, r)["population"], "UNKNOWN")
+        p["programme"]["reunions"][0]["courses"][0]["hasEParis"]=True
+        ordinary=self.build(p,r)
+        self.assertEqual(ordinary["population"],"ORDINARY")
+        with self.assertRaisesRegex(ObservationError,"TARGET_NOT_VERIFIED_QUINTE_PLUS"):
+            project_mobile(ordinary,now=NOW)
 
     def test_read_only_transport_reused_and_batch_rejection(self):
         p, r = fixture()
@@ -188,6 +196,111 @@ class SportingObservationTest(unittest.TestCase):
         with self.assertRaisesRegex(ObservationError, "INVALID_BATCH"):
             collect_coverage([(DAY, 1, 3), (DAY, 1, 3)])
 
+
+    def test_gain_raw_zero_missing_invalid_and_no_conversion(self):
+        p,r=fixture()
+        r["participants"][0]["gainsParticipant"]={"gainsCarriere":0}
+        r["participants"][1]["gainsParticipant"]={"gainsCarriere": "100"}
+        o=self.build(p,r)
+        fs=o["roster"][0]["factors"]
+        self.assertEqual(fs["gains_carriere_raw"]["value"],0)
+        self.assertIsNone(fs["gains_carriere_raw"]["unit"])
+        self.assertEqual(fs["gains_carriere_eur"]["missing_reason"],"UNIT_UNVERIFIED")
+        self.assertEqual(o["roster"][1]["factors"]["gains_carriere_raw"]["missing_reason"],"INVALID_FORMAT")
+        self.assertEqual(o["roster"][2]["factors"]["gains_carriere_raw"]["missing_reason"],"NOT_PROVIDED")
+
+    def test_gains_exact_public_display_scope_and_unit(self):
+        p,r=fixture()
+        rows=[]
+        for i,q in enumerate(r["participants"]):
+            q["gainsParticipant"]={"gainsCarriere":i*100}
+            rows.append({"number":q["numPmu"],"name":q["nom"],"euro":i})
+        display={"race_id":DAY+"/R1/C3","source_url":"https://www.pmu.fr/turf/02012030/r1/c3/",
+                 "captured_at":CAPTURE,"rows":rows}
+        o=self.build(p,r,gain_display=display)
+        self.assertEqual(o["roster_check"],"PUBLIC_DISPLAY_ROSTER_MATCHED")
+        self.assertEqual(o["coverage"]["gains_carriere_eur"]["observed"],2)
+        self.assertEqual(o["roster"][0]["factors"]["gains_carriere_eur"]["value"],0)
+        self.assertEqual(o["roster"][1]["factors"]["gains_carriere_raw"]["unit"],"EUR_CENT")
+        self.assertFalse(o["model_eligible"])
+        display["rows"][1]["euro"]=2
+        with self.assertRaisesRegex(ObservationError,"GAIN_DISPLAY_UNIT_UNVERIFIED"):
+            self.build(p,r,gain_display=display)
+        display["rows"][1]["name"]="Autre"
+        with self.assertRaisesRegex(ObservationError,"GAIN_DISPLAY_ROSTER_DIVERGENT"):
+            self.build(p,r,gain_display=display)
+
+    def test_calendar_rejects_wrong_day_and_accepts_local_midnight(self):
+        p,r=fixture()
+        c=p["programme"]["reunions"][0]["courses"][0]
+        c["heureDepart"]+=86400000
+        with self.assertRaisesRegex(ObservationError,"COURSE_DATE_MISMATCH"):
+            self.build(p,r)
+        c["heureDepart"]=DAY_MS # Jan 1 UTC, but Jan 2 source-local midnight.
+        o=self.build(p,r,when="2030-01-01T22:55:00+00:00")
+        self.assertEqual(o["phase"],"OFFICIAL_PUBLIC_CURRENT_UNAUTHENTICATED")
+        c["heureDepart"]+=86400000
+        c["isDepartAJPlusUn"]=True
+        self.assertEqual(self.build(p,r)["phase"],"OFFICIAL_PUBLIC_CURRENT_UNAUTHENTICATED")
+        p["programme"]["date"]+=86400000
+        with self.assertRaisesRegex(ObservationError,"PROGRAMME_DATE_MISMATCH"):
+            self.build(p,r)
+
+    def test_roster_and_snapshot_time_rejections(self):
+        p,r=fixture()
+        c=p["programme"]["reunions"][0]["courses"][0]
+        c["participants"]=[{"numPmu":q["numPmu"],"idCheval":q["idCheval"]} for q in r["participants"]]
+        self.assertEqual(self.build(p,r)["roster_check"],"EMBEDDED_ROSTER_MATCHED")
+        c["participants"][1]["idCheval"]="autre"
+        with self.assertRaisesRegex(ObservationError,"EMBEDDED_ROSTER_DIVERGENT"):
+            self.build(p,r)
+        p,r=fixture()
+        r["numReunion"]=2
+        with self.assertRaisesRegex(ObservationError,"PARTICIPANTS_IDENTITY_MISMATCH"):
+            self.build(p,r)
+        p,r=fixture()
+        with self.assertRaisesRegex(ObservationError,"SNAPSHOT_SKEW"):
+            normalize_observation(DAY,1,3,snap(p,ROOT),snap(r,ROOT+"/R1/C3/participants","2030-01-02T12:06:00+00:00"))
+
+    def test_mobile_only_quinte_and_fresh_current_or_explicit_history(self):
+        p,r=fixture()
+        c=p["programme"]["reunions"][0]["courses"][0]
+        c["paris"]=[{"typePari":"E_SUPER_PICK5"}]
+        with self.assertRaisesRegex(ObservationError,"TARGET_NOT_VERIFIED_QUINTE_PLUS"):
+            project_mobile(self.build(p,r),now=NOW)
+        with self.assertRaisesRegex(ObservationError,"STALE_CURRENT_OBSERVATION"):
+            project_mobile(self.build(),now=NOW+timedelta(minutes=16))
+        h=self.build(when="2030-01-03T12:00:00+00:00")
+        when=datetime(2030,1,3,12,tzinfo=timezone.utc)
+        with self.assertRaisesRegex(ObservationError,"TARGET_PHASE_NOT_CURRENT"):
+            project_mobile(h,now=when)
+        dto=project_mobile(h,now=when,allow_history=True)
+        self.assertTrue(dto["sporting_facts_v1"]["is_history"])
+        self.assertEqual(len(dto["sporting_facts_v1"]["non_partants"]),1)
+
+    def test_public_discipline_contexts_are_separate(self):
+        p,r=fixture()
+        c=p["programme"]["reunions"][0]["courses"][0]
+        for discipline,speciality,expected in (("ATTELE","TROT_ATTELE","ATTELE_AUTOSTART"),
+            ("PLAT","PLAT","PLAT"),("HAIE","OBSTACLE","HAIE"),("STEEPLECHASE","OBSTACLE","STEEPLECHASE")):
+            c["discipline"],c["specialite"]=discipline,speciality
+            self.assertEqual(self.build(p,r)["roster"][0]["factors"]["sporting_family"]["value"],expected)
+        c["discipline"],c["specialite"],c["typeDepart"]="ATTELE","TROT_ATTELE","VOLTE"
+        self.assertEqual(self.build(p,r)["roster"][0]["factors"]["sporting_family"]["value"],"ATTELE_VOLTE")
+
+    def test_explicit_surface_conflict_and_ground_time(self):
+        p,r=fixture()
+        c=p["programme"]["reunions"][0]["courses"][0]
+        c.update(typePiste="GAZON",parcours="PISTE EN SABLE FIBRE",penetrometre={"intitule":"PSF"})
+        f=self.build(p,r)["roster"][0]["factors"]
+        self.assertEqual(f["surface"]["missing_reason"],"CONFLICTING_SOURCE")
+        c.update(typePiste="HERBE",parcours="GAZON",penetrometre={"intitule":"Très lourd","heureMesure":"2030-01-02T11:00"})
+        f=self.build(p,r)["roster"][0]["factors"]
+        self.assertEqual(f["surface"]["value"],"GAZON")
+        self.assertEqual(f["ground"]["value"],"Très lourd")
+        self.assertEqual(f["ground"]["measured_at"],"2030-01-02T10:00:00+00:00")
+        c["penetrometre"]["heureMesure"]="2030-01-02T14:00"
+        self.assertEqual(self.build(p,r)["roster"][0]["factors"]["ground"]["missing_reason"],"MEASUREMENT_AFTER_CAPTURE")
 
     def test_cli_outputs_only_aggregate(self):
         p, r = fixture()

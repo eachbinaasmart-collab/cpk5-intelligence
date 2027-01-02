@@ -1,0 +1,45 @@
+name: Dev3 D1 interface research
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "app/dev3_*.py"
+      - "tests/test_dev3_*.py"
+      - ".github/workflows/dev3-d1-interface-research.yml"
+  push:
+    branches: ["feat/dev3-sporting-data-lot1"]
+
+permissions:
+  contents: read
+
+jobs:
+  pinned-research-contract:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Dev3 isolated branch
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          path: dev3
+      - name: Checkout Dot-attested research interfaces
+        uses: actions/checkout@v4
+        with:
+          ref: 7067f6246a716ebaad3606e468ce9b63c58bf6d3
+          persist-credentials: false
+          path: research
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install research dependencies
+        working-directory: research
+        run: python -m pip install -r requirements.txt
+      - name: Verify exact contract and run synthetic integration
+        run: |
+          test "$(git -C research rev-parse HEAD)" = "7067f6246a716ebaad3606e468ce9b63c58bf6d3"
+          cp dev3/app/dev3_source_identity.py dev3/app/dev3_d1_evidence.py research/app/
+          cp dev3/tests/test_dev3_d1_evidence.py research/tests/
+          cd research
+          python -c "from app.dev3_d1_evidence import _bindings; _bindings()"
+          python -m unittest discover -s tests -p 'test_dev3_d1_evidence.py' -v

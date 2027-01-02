@@ -9,6 +9,8 @@ import hashlib
 import json
 from collections import Counter
 from datetime import datetime, timezone
+from app.dev3_source_identity import (IdentityError, MAX_PAIR_SKEW, MAX_VIEW_AGE,
+    validate_calendar, validate_embedded_roster, verify_gain_display, epoch_ms, official_surface_ground)
 
 from app import pmu_client
 
@@ -41,7 +43,15 @@ HISTORY_FACTORS = ("normalized_class", "normalized_age_cohort", "gain_band",
 FACTOR_TYPES = {**{k: t for k, (_, t) in COURSE_FACTORS.items()},
                 **{k: t for k, (_, t) in RUNNER_FACTORS.items()},
                 "track": "CATEGORY", "distance_m": "NUMBER", "start_mode": "CATEGORY",
-                "position": "NUMBER"}
+                "position": "NUMBER", "gains_carriere_raw": "NUMBER",
+                "gains_carriere_eur": "NUMBER", "sporting_family": "CATEGORY",
+                "surface": "CATEGORY", "ground": "CATEGORY",
+                "weather_description": "CATEGORY", "weather_forecast_at": "CATEGORY",
+                "handicap_distance_raw": "NUMBER", "handicap_weight_raw": "NUMBER",
+                "corde": "CATEGORY"}
+# A cross-check with two source records cannot be flattened into #43's
+# single-source v1 cell without losing the unit evidence.
+V1_BATCH_NAMES = tuple(k for k in FACTOR_TYPES if k != "gains_carriere_eur")
 # Historical evidence slots are explicit absences, not proposed typed #43 factors.
 FACTOR_NAMES = (*FACTOR_TYPES, *HISTORY_FACTORS)
 
@@ -137,7 +147,16 @@ def _population(course):
     if any(not isinstance(b, dict) or not _text(b.get("typePari"))
            or b.get("codePari", b.get("typePari")) != b.get("typePari") for b in bets):
         return "UNKNOWN"
-    return "QUINTE_PLUS" if any(b["typePari"] in ("E_QUINTE_PLUS", "QUINTE_PLUS") for b in bets) else "UNKNOWN"
+    types = {b["typePari"] for b in bets}
+    if types & {"E_QUINTE_PLUS", "QUINTE_PLUS"}:
+        return "QUINTE_PLUS"
+    known = {"E_SIMPLE_GAGNANT", "E_SIMPLE_PLACE", "E_COUPLE_GAGNANT", "E_COUPLE_PLACE",
+             "E_COUPLE_ORDRE", "E_DEUX_SUR_QUATRE", "E_MINI_MULTI", "E_MULTI", "E_TIERCE",
+             "E_QUARTE_PLUS", "E_REPORT_PLUS", "E_TRIO", "E_TRIO_ORDRE", "E_SUPER_PICK5",
+             "E_SUPER_QUATRE", "COUPLE_ORDRE_INTERNATIONAL", "SIMPLE_GAGNANT_INTERNATIONAL",
+             "SIMPLE_PLACE_INTERNATIONAL"}
+    known |= {k[2:] for k in known if k.startswith("E_")}
+    return "ORDINARY" if course.get("hasEParis") is True and types <= known else "UNKNOWN"
 
 
 def _start_mode(course, src):
@@ -154,7 +173,7 @@ def _start_mode(course, src):
     return _missing("CONFLICTING_SOURCE" if explicit else "NOT_PROVIDED", src, "|".join(fields))
 
 
-def normalize_observation(race_date, meeting, race, programme, participants, *, as_of=None):
+def normalize_observation(race_date, meeting, race, programme, participants, *, as_of=None, gain_display=None):
     """Build private complete declared-roster x factor matrix from two snapshots.
 
     as_of rejects all future inputs including roster; current public pre-race
@@ -166,17 +185,23 @@ def normalize_observation(race_date, meeting, race, programme, participants, *, 
         _fail("INVALID_RACE_ID")
     pp, ps = _snapshot(programme, f"programme/{token}")
     rp, rs = _snapshot(participants, f"programme/{token}/R{meeting}/C{race}/participants")
-    captured = max(_time(ps["captured_at"]), _time(rs["captured_at"]))
+    pg_at, pr_at = _time(ps["captured_at"]), _time(rs["captured_at"])
+    if abs(pg_at-pr_at) > MAX_PAIR_SKEW:
+        _fail("SNAPSHOT_SKEW")
+    captured = max(pg_at, pr_at)
     if as_of is not None:
         if not isinstance(as_of, datetime) or as_of.utcoffset() is None:
             _fail("INVALID_CUTOFF")
         if captured > as_of:
             _fail("POST_CUTOFF")
     meeting_row, course = _course(pp, meeting, race)
-    start = course.get("heureDepart")
-    if type(start) is not int or not 1_000_000_000_000 <= start <= 4_102_444_800_000:
-        _fail("INVALID_SCHEDULE")
-    scheduled = datetime.fromtimestamp(start / 1000, timezone.utc)
+    try:
+        scheduled = validate_calendar(race_date, meeting, race, pp, meeting_row, course)
+    except IdentityError as exc:
+        _fail(str(exc))
+    for key, expected in (("numReunion", meeting), ("numOrdre", race)):
+        if key in rp and (type(rp[key]) is not int or rp[key] != expected):
+            _fail("PARTICIPANTS_IDENTITY_MISMATCH")
     title = course.get("libelle")
     if not _text(title):
         _fail("MISSING_RACE_TITLE")
@@ -202,6 +227,16 @@ def normalize_observation(race_date, meeting, race, programme, participants, *, 
         roster.append((n, str(h), name, status, row))
         has_result |= any(row.get(k) not in (None, "", 0, [], {}) for k in post_fields)
         has_result |= status == "PARTANT" and row.get("incident") not in (None, "", [], {})
+    race_id = f"{race_date}/R{meeting}/C{race}"
+    try:
+        roster_check = validate_embedded_roster(course, rows)
+        attested = verify_gain_display(gain_display, race_id=race_id, participants=rows,
+                                       captured_at=captured, as_of=as_of)
+    except IdentityError as exc:
+        _fail(str(exc))
+    if attested is not None:
+        roster_check = "PUBLIC_DISPLAY_ROSTER_MATCHED"
+        captured = max(captured, _time(attested["source"]["captured_at"]))
     if captured >= scheduled or has_result:
         phase = "OFFICIAL_PUBLIC_RETROSPECTIVE"
     elif course.get("statut") in PRE_START:
@@ -223,6 +258,41 @@ def normalize_observation(race_date, meeting, race, programme, participants, *, 
                             if course.get("distanceUnit") == "METRE"
                             else _missing("UNIT_UNVERIFIED", ps, "distance+distanceUnit"))
     shared["start_mode"] = _start_mode(course, ps)
+    discipline = course.get("discipline")
+    speciality = course.get("specialite")
+    family = None
+    if (discipline, speciality) == ("ATTELE", "TROT_ATTELE") and shared["start_mode"]["value"] in ("VOLTE", "AUTOSTART"):
+        family = "ATTELE_" + shared["start_mode"]["value"]
+    elif (discipline, speciality) in {("PLAT", "PLAT"), ("HAIE", "OBSTACLE"), ("STEEPLECHASE", "OBSTACLE"), ("MONTE", "TROT_MONTE")}:
+        family = discipline
+    shared["sporting_family"] = (_field(family, _text, ps, "discipline|specialite|typeDepart") if family
+                                 else _missing("DISCIPLINE_OR_START_UNKNOWN", ps, "discipline|specialite|typeDepart"))
+    shared["corde"] = _field(course.get("corde"), _text, ps, "corde")
+    # Explicit source codes only; no inference from track, layout or weather.
+    sg=official_surface_ground(course,available_at=pg_at)
+    shared["surface"] = (_field(sg["surface"], _text, ps, "surface|typePiste|parcours|penetrometre.intitule")
+                         if sg["surface"] else _missing(sg["surface_reason"],ps,"surface|typePiste|parcours|penetrometre.intitule"))
+    shared["surface"]["source_codes"]=sg["surface_sources"]
+    shared["ground"] = (_field(sg["ground"], _text, ps, "etatTerrain|terrain|penetrometre.intitule")
+                        if sg["ground"] else _missing(sg["ground_reason"],ps,"etatTerrain|terrain|penetrometre.intitule"))
+    shared["ground"]["measured_at"]=sg["ground_measured_at"]
+    weather = meeting_row.get("meteo")
+    weather = weather if isinstance(weather, dict) else {}
+    when = weather.get("datePrevision")
+    try:
+        weather_time = epoch_ms(when).isoformat() if when is not None else None
+    except IdentityError:
+        weather_time = None
+    shared["weather_forecast_at"] = _field(weather_time, _text, ps, "meteo.datePrevision")
+    shared["weather_description"] = (_field(weather.get("nebulositeLibelleLong"), _text, ps, "meteo.nebulositeLibelleLong")
+                                    if weather_time is not None else _missing("FORECAST_TIME_UNVERIFIED", ps, "meteo.datePrevision"))
+    # Source values are collected with their own provenance but never given a
+    # guessed measurement unit or confused with a ground observation.
+    shared["weather_description"]["raw_weather"] = {
+        key: {**(_field(weather.get(key), valid, ps, "meteo."+key) if weather_time else
+                 _missing("FORECAST_TIME_UNVERIFIED",ps,"meteo."+key)), "unit":None}
+        for key,valid in (("temperature",lambda v:type(v) is int),("forceVent",lambda v:type(v) is int and v>=0),
+                          ("directionVent",_text))}
     # The row data is whitelisted; no market, rank, incidents or result fields copied.
     output = []
     for n, h, name, status, row in sorted(roster):
@@ -232,6 +302,29 @@ def normalize_observation(race_date, meeting, race, programme, participants, *, 
             if k == "age":
                 valid = lambda v: type(v) is int and 1 <= v <= 30
             factors[k] = _field(row.get(raw), valid, rs, raw)
+        gains = row.get("gainsParticipant")
+        raw = gains.get("gainsCarriere") if isinstance(gains, dict) else None
+        factors["gains_carriere_raw"] = _field(raw, lambda v: type(v) is int and v >= 0,
+                                              rs, "gainsParticipant.gainsCarriere")
+        factors["gains_carriere_raw"]["unit"] = "EUR_CENT" if attested is not None else None
+        factors["gains_carriere_raw"]["unit_status"] = "ATTESTED_FOR_THIS_RACE" if attested is not None else "UNIT_UNVERIFIED"
+        if attested is not None:
+            factors["gains_carriere_raw"]["unit_evidence"] = attested["source"]
+            factors["gains_carriere_eur"] = _field(attested["values"][n], lambda v: type(v) is int and v >= 0,
+                                                   attested["source"], "Gains (EUR)")
+            factors["gains_carriere_eur"]["unit"] = "EUR"
+            factors["gains_carriere_eur"]["quality"] = "EXACT_ROSTER_DISPLAY_MATCH"
+            factors["gains_carriere_eur"]["raw_source"] = factors["gains_carriere_raw"]["source"]
+            factors["gains_carriere_eur"]["available_at"] = max(pr_at,_time(attested["source"]["available_at"])).isoformat()
+        else:
+            factors["gains_carriere_eur"] = _missing("UNIT_UNVERIFIED", rs, "gainsParticipant.gainsCarriere")
+            factors["gains_carriere_eur"]["unit"] = None
+        # Handicap quantities are raw, not normalized into guessed kg/metres.
+        for k, rawkey, applicable in (("handicap_distance_raw", "handicapDistance", discipline in ("ATTELE", "MONTE")),
+                                      ("handicap_weight_raw", "handicapPoids", discipline in ("PLAT","HAIE","STEEPLECHASE"))):
+            factors[k] = (_field(row.get(rawkey), lambda v: type(v) is int and v>=0, rs, rawkey)
+                          if applicable else _missing("NOT_APPLICABLE", rs, rawkey))
+            factors[k]["unit"] = None
         mode = shared["start_mode"]["value"]
         factors["position"] = (_field(row.get("placeCorde"), _positive, rs, "placeCorde")
                                if mode == "AUTOSTART" else
@@ -258,7 +351,9 @@ def normalize_observation(race_date, meeting, race, programme, participants, *, 
         coverage[k] = {"observed": seen, "denominator": len(active),
                        "missing": dict(Counter(r["factors"][k]["missing_reason"] for r in active
                                                if r["factors"][k]["status"] == "MISSING"))}
-    return {"schema_version": VERSION, "race_id": f"{race_date}/R{meeting}/C{race}",
+    return {"schema_version": VERSION, "race_id": race_id,
+            "roster_check": roster_check, "unit_attestation": attested["source"] if attested else None,
+            "oldest_snapshot_at": min(pg_at,pr_at).isoformat(),
             "title": title, "title_source": {**ps, "field": "libelle"},
             "scheduled_start": scheduled.isoformat(), "schedule_source": {**ps, "field": "heureDepart"},
             "observed_at": captured.isoformat(), "phase": phase, "authenticated": False,
@@ -269,17 +364,17 @@ def normalize_observation(race_date, meeting, race, programme, participants, *, 
                          for r in output if r["status"] == "NON_PARTANT"]}
 
 
-def collect_public_observation(race_date, meeting, race):
+def collect_public_observation(race_date, meeting, race, *, gain_display=None):
     """Two GETs only via existing client, no publication or archival side effects."""
     pmu_client._date_token(race_date)
     if not all(_positive(n) and n <= 99 for n in (meeting, race)):
         _fail("INVALID_RACE_ID")
     programme = pmu_client.get_programme_snapshot(race_date)
     participants = pmu_client.get_participants_snapshot(race_date, meeting, race)
-    return normalize_observation(race_date, meeting, race, programme, participants)
+    return normalize_observation(race_date, meeting, race, programme, participants, gain_display=gain_display)
 
 
-def project_mobile(observation):
+def project_mobile(observation, *, now=None, allow_history=False):
     """Proposed compatible #46 v1 research DTO plus explicitly versioned facts.
 
     Private API/auth/cache must be handled by #41; no route is introduced.
@@ -287,6 +382,18 @@ def project_mobile(observation):
     """
     if observation.get("schema_version") != VERSION or observation.get("authenticated") is not False:
         _fail("INVALID_OBSERVATION")
+    if observation.get("population") != "QUINTE_PLUS":
+        _fail("TARGET_NOT_VERIFIED_QUINTE_PLUS")
+    now = datetime.now(timezone.utc) if now is None else now
+    if not isinstance(now, datetime) or now.utcoffset() is None or now < _time(observation["observed_at"]):
+        _fail("INVALID_VIEW_TIME")
+    phase = observation.get("phase")
+    if phase == "OFFICIAL_PUBLIC_CURRENT_UNAUTHENTICATED":
+        if (now - _time(observation["oldest_snapshot_at"]) > MAX_VIEW_AGE
+                or now >= _time(observation["scheduled_start"])):
+            _fail("STALE_CURRENT_OBSERVATION")
+    elif not (allow_history and phase == "OFFICIAL_PUBLIC_RETROSPECTIVE"):
+        _fail("TARGET_PHASE_NOT_CURRENT")
     active = [row for row in observation["roster"] if row["status"] == "PARTANT"]
     return {"schema_version": "1", "race_id": observation["race_id"],
             "date": observation["race_id"].split("/")[0], "title": observation["title"],
@@ -300,6 +407,11 @@ def project_mobile(observation):
                         for row in active],
             "sporting_facts_v1": {"observed_at": observation["observed_at"], "phase": observation["phase"],
                                  "population": observation["population"],
+                                 "roster_check": observation["roster_check"],
+                                 "is_history": phase == "OFFICIAL_PUBLIC_RETROSPECTIVE",
+                                 "non_partants": [{"number": r["number"], "name": r["name"],
+                                                   "identity_source": r["identity_source"]}
+                                                  for r in observation["roster"] if r["status"] == "NON_PARTANT"],
                                  "scheduled_start": observation["scheduled_start"],
                                  "schedule_source": observation["schedule_source"],
                                  "title_source": observation["title_source"],
@@ -323,7 +435,7 @@ def retrospective_batch_v1(observation):
     for row in observation["roster"]:
         if row["status"] != "PARTANT":
             continue
-        for factor in FACTOR_TYPES:
+        for factor in V1_BATCH_NAMES:
             cell = row["factors"][factor]
             src = cell["source"]
             if cell["status"] == "OBSERVED":
@@ -347,6 +459,8 @@ def aggregate_report(observation):
     return {"schema_version": VERSION, "race_id": observation["race_id"],
             "phase": observation["phase"], "authenticated": False, "model_eligible": False,
             "population": observation["population"],
+            "roster_check": observation["roster_check"],
+            "gain_unit_attested": observation["unit_attestation"] is not None,
             "declared_count": len(observation["roster"]),
             "active_count": sum(r["status"] == "PARTANT" for r in observation["roster"]),
             "excluded_count": len(observation["excluded"]), "coverage": observation["coverage"]}
