@@ -35,10 +35,10 @@ class Diagnostic:
     observations: int
 
 
-def _estimate(rows, labels, penalty=RIDGE):
+def _estimate(rows, labels, penalty=RIDGE, *, weights=None):
     """Minimize mean binary log loss plus penalty * ||beta||² / 2.
 
-    Gradient descent uses the global logistic curvature bound X'X/(4n).
+    Gradient descent uses the weighted logistic curvature bound X'WX/4.
     Reject rank defects before regularization can conceal them.
     """
     x = np.asarray(rows, dtype=float)
@@ -47,21 +47,25 @@ def _estimate(rows, labels, penalty=RIDGE):
             or not np.isfinite(x).all() or set(y.tolist()) != {0., 1.}
             or not np.isfinite(penalty) or penalty <= 0):
         raise ValueError("INVALID_SYNTHETIC_DESIGN")
-    singular = np.linalg.svd(x, compute_uv=False)
+    w = np.ones(len(y)) if weights is None else np.asarray(weights, dtype=float)
+    if w.shape != y.shape or not np.isfinite(w.sum()) or np.any(w <= 0):
+        raise ValueError("INVALID_WEIGHTS")
+    w = w / w.sum()
+    singular = np.linalg.svd(x * np.sqrt(w[:, None]), compute_uv=False)
     if np.count_nonzero(singular > singular[0] * 1e-10) != x.shape[1]:
         raise ValueError("NON_IDENTIFIABLE")
     beta = np.zeros(x.shape[1])
-    curvature = singular[0] ** 2 / (4 * len(y)) + penalty
+    curvature = singular[0] ** 2 / 4 + penalty
     for _ in range(10000):
         z = x @ beta
         residual = np.exp(-np.logaddexp(0., -z)) - y
-        gradient = x.T @ residual / len(y) + penalty * beta
+        gradient = x.T @ (w * residual) + penalty * beta
         if np.linalg.norm(gradient) < 1e-10:
             break
         beta -= gradient / curvature
     else:
         raise ValueError("NO_CONVERGENCE")
-    loss = np.logaddexp(0., (1 - 2*y) * z).mean()
+    loss = w @ np.logaddexp(0., (1 - 2*y) * z)
     if not np.isfinite(loss) or not np.isfinite(beta).all():
         raise ValueError("NONFINITE_FIT")
     return Diagnostic(tuple(map(float, beta)), float(loss), float(np.log(2)), len(y))
