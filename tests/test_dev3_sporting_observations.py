@@ -302,6 +302,28 @@ class SportingObservationTest(unittest.TestCase):
         c["penetrometre"]["heureMesure"]="2030-01-02T14:00"
         self.assertEqual(self.build(p,r)["roster"][0]["factors"]["ground"]["missing_reason"],"MEASUREMENT_AFTER_CAPTURE")
 
+    def test_coverage_v2_applicability(self):
+        for mode, expected in (
+            ("VOLTE", ("NOT_APPLICABLE", 0, 3, 0, 0, 0, None)),
+            (None, ("UNKNOWN", 0, 0, 3, 0, 0, None)),
+            ("AUTOSTART", ("PARTIAL", 3, 0, 0, 2, 1, 2/3)),
+        ):
+            with self.subTest(mode=mode):
+                p, r = fixture()
+                r["participants"][2]["statut"] = "PARTANT"
+                p["programme"]["reunions"][0]["courses"][0]["typeDepart"] = mode
+                report = aggregate_report(self.build(p, r))
+                dto = report["coverage_v2"]
+                self.assertEqual(dto["schema_version"], "cpk5.sporting-coverage.v2")
+                fields = dto["factors"]
+                self.assertEqual(fields["distance_m"]["scope"], "RACE")
+                self.assertEqual(fields["distance_m"]["observed"], 1)
+                self.assertEqual(report["coverage"]["distance_m"]["denominator"], 3)
+                position = fields["position"]
+                self.assertEqual(tuple(position[k] for k in (
+                    "status", "applicable", "not_applicable", "unknown",
+                    "observed", "missing", "rate")), expected)
+
     def test_cli_outputs_only_aggregate(self):
         p, r = fixture()
         with patch.object(pmu_client, "get_programme_snapshot", return_value=snap(p, ROOT)), \
@@ -314,6 +336,9 @@ class SportingObservationTest(unittest.TestCase):
             self.assertEqual(code, 0)
             self.assertEqual(report["accepted"], 1)
             self.assertEqual(report["reports"][0]["race_id"], DAY+"/R1/C3")
+            fields = report["reports"][0]["coverage_v2"]["factors"]
+            self.assertEqual(fields["position"]["applicable"], 2)
+            self.assertEqual(fields["position"]["rate"], 1)
             self.assertNotIn("Fictif un", out.getvalue())
             self.assertNotIn("payload_sha256", out.getvalue())
 
