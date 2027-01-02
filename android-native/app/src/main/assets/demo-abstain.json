@@ -1,0 +1,93 @@
+{
+  "schema_version": "1",
+  "race_id": "fixture-abstain",
+  "date": "2000-01-02",
+  "title": "Course fictive — abstention",
+  "model_version": "fixture-ui-1",
+  "mode": "DEMO",
+  "status": "ABSTAIN",
+  "provenance_verified": false,
+  "frozen_at": null,
+  "abstention_reason": "Données sportives et provenance indisponibles.",
+  "expected_runners": 7,
+  "runners": [
+    {
+      "number": 7,
+      "name": "Exemple G",
+      "rank": null,
+      "p5": null,
+      "explanation": "Aucune donnée sportive vérifiable dans cet exemple.",
+      "missing_factors": [
+        "données sportives réelles",
+        "provenance vérifiée"
+      ]
+    },
+    {
+      "number": 6,
+      "name": "Exemple F",
+      "rank": null,
+      "p5": null,
+      "explanation": "Aucune donnée sportive vérifiable dans cet exemple.",
+      "missing_factors": [
+        "données sportives réelles",
+        "provenance vérifiée"
+      ]
+    },
+    {
+      "number": 5,
+      "name": "Exemple E",
+      "rank": null,
+      "p5": null,
+      "explanation": "Aucune donnée sportive vérifiable dans cet exemple.",
+      "missing_factors": [
+        "données sportives réelles",
+        "provenance vérifiée"
+      ]
+    },
+    {
+      "number": 4,
+      "name": "Exemple D",
+      "rank": null,
+      "p5": null,
+      "explanation": "Aucune donnée sportive vérifiable dans cet exemple.",
+      "missing_factors": [
+        "données sportives réelles",
+        "provenance vérifiée"
+      ]
+    },
+    {
+      "number": 3,
+      "name": "Exemple C",
+      "rank": null,
+      "p5": null,
+      "explanation": "Aucune donnée sportive vérifiable dans cet exemple.",
+      "missing_factors": [
+        "données sportives réelles",
+        "provenance vérifiée"
+      ]
+    },
+    {
+      "number": 2,
+      "name": "Exemple B",
+      "rank": null,
+      "p5": null,
+      "explanation": "Aucune donnée sportive vérifiable dans cet exemple.",
+      "missing_factors": [
+        "données sportives réelles",
+        "provenance vérifiée"
+      ]
+    },
+    {
+      "number": 1,
+      "name": "Exemple A",
+      "rank": null,
+      "p5": null,
+      "explanation": "Aucune donnée sportive vérifiable dans cet exemple.",
+      "missing_factors": [
+        "données sportives réelles",
+        "provenance vérifiée"
+      ]
+    }
+  ],
+  "candidates": []
+}
