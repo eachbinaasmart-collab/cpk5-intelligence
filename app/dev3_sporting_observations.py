@@ -389,6 +389,36 @@ def normalize_observation(race_date, meeting, race, programme, participants, *, 
                          for r in output if r["status"] == "NON_PARTANT"]}
 
 
+def faq_context_v1(left, right):
+    """Compare two normalized runner rows for Dev1 evidence only, never select a cohort.
+
+    Exact raw handicap equality is not proof of equal weight or setback.
+    No proximity thresholds, unit inference or retrospective eligibility.
+    """
+    if any(row["status"] != "PARTANT" for row in (left, right)):
+        _fail("NON_PARTANT")
+    a, b = left["factors"], right["factors"]
+    axes = {}
+    for key in ("sporting_family", "discipline", "start_mode", "distance_m",
+                "track", "layout", "corde", "handicap_weight_raw", "handicap_distance_raw",
+                "weather_description", "ground", "surface"):
+        x, y = a[key], b[key]
+        if (key.startswith("handicap_") and
+                all(cell["missing_reason"] == "NOT_APPLICABLE" for cell in (x, y))
+                and a["sporting_family"]["value"]
+                and a["sporting_family"]["value"] == b["sporting_family"]["value"]):
+            axes[key] = "NOT_APPLICABLE"
+        elif any(cell["status"] != "OBSERVED" or not cell["source"] for cell in (x, y)):
+            axes[key] = "UNKNOWN"
+        elif key.startswith("handicap_") and (not x.get("unit") or x["unit"] != y.get("unit")):
+            axes[key] = "UNIT_UNVERIFIED"
+        else:
+            axes[key] = "EQUAL" if x["value"] == y["value"] else "DIFFERENT"
+    return {"schema_version": "cpk5.faq-context.v1", "axes": axes,
+            "model_eligible": False,
+            "strict_match": all(v in ("EQUAL", "NOT_APPLICABLE") for v in axes.values())}
+
+
 def collect_public_observation(race_date, meeting, race, *, gain_display=None):
     """Two GETs only via existing client, no publication or archival side effects."""
     pmu_client._date_token(race_date)
