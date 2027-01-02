@@ -173,6 +173,30 @@ def _start_mode(course, src):
     return _missing("CONFLICTING_SOURCE" if explicit else "NOT_PROVIDED", src, "|".join(fields))
 
 
+def _coverage_v2(shared, active):
+    """Dev2 read-only DTO. Legacy coverage counts roster cells, never use it for rates."""
+    factors = {}
+    for key in FACTOR_NAMES:
+        context = key in shared
+        cells = [shared[key]] if context else [row["factors"][key] for row in active]
+        reasons = Counter(cell["missing_reason"] for cell in cells if cell["status"] == "MISSING")
+        na = reasons.pop("NOT_APPLICABLE", 0)
+        unknown = reasons.pop("START_UNKNOWN", 0)
+        applicable = len(cells) - na - unknown
+        missing = sum(reasons.values())
+        observed = applicable - missing
+        factors[key] = {
+            "scope": "RACE" if context else "RUNNER",
+            "status": ("NOT_APPLICABLE" if na == len(cells) else
+                       "UNKNOWN" if unknown == len(cells) else
+                       "MISSING" if not observed else "PARTIAL" if missing else "OBSERVED"),
+            "applicable": applicable, "not_applicable": na, "unknown": unknown,
+            "observed": observed, "missing": missing, "missing_reasons": dict(reasons),
+            "rate": observed / applicable if applicable else None,
+        }
+    return {"schema_version": "cpk5.sporting-coverage.v2", "factors": factors}
+
+
 def normalize_observation(race_date, meeting, race, programme, participants, *, as_of=None, gain_display=None):
     """Build private complete declared-roster x factor matrix from two snapshots.
 
@@ -360,6 +384,7 @@ def normalize_observation(race_date, meeting, race, programme, participants, *, 
             "model_eligible": False, "population": _population(course),
             "population_source": {**ps, "field": "paris.typePari"},
             "roster": output, "coverage": coverage,
+            "coverage_v2": _coverage_v2(shared, active),
             "excluded": [{"number": r["number"], "reason": "NON_PARTANT"}
                          for r in output if r["status"] == "NON_PARTANT"]}
 
@@ -463,6 +488,7 @@ def aggregate_report(observation):
             "gain_unit_attested": observation["unit_attestation"] is not None,
             "declared_count": len(observation["roster"]),
             "active_count": sum(r["status"] == "PARTANT" for r in observation["roster"]),
+            "coverage_v2": observation.get("coverage_v2"),
             "excluded_count": len(observation["excluded"]), "coverage": observation["coverage"]}
 
 
