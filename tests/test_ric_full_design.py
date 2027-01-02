@@ -17,7 +17,7 @@ class Design(unittest.TestCase):
             rows = {str(h): dict(age=h, rain=rain, product=rain*1*1,
                                  interaction=h*rain, alias=100*h, margin=20-h)
                     for h in range(1, 7)}
-            self.races[str(i)] = Race(str(i), "scope", event, event, "QUINTE_VERIFIED", rows)
+            self.races[str(i)] = Race(str(i), "scope", event, event, "QUINTE_VERIFIED", rows, tuple(str(n) for n in range(1, 7)))
 
     def eligible(self, key):
         return self.races[key]
@@ -34,6 +34,40 @@ class Design(unittest.TestCase):
         self.assertEqual(predict(b).status, "ABSTAIN")
         self.assertIsNone(predict(b).uncertainty)
         self.assertEqual(self.audit("unknown").reason, "UNVERIFIED_DESIGN")
+
+    def test_missing_calibration_terms_exclude_whole_race(self):
+        rows = {str(h): {"not_age": 0} for h in range(1, 7)}
+        self.races["2"] = replace(self.races["2"], rows=rows)
+        result = self.audit("age", "interaction")
+        self.assertEqual(result.support, (2, 12, 6, 1))
+        self.assertEqual(result.exclusions, (("CALIBRATION", 0, "MISSING_TERM", "age"),
+                                             ("CALIBRATION", 0, "MISSING_TERM", "interaction")))
+        self.assertIsNone(result.rank)
+        self.assertEqual(predict(result).status, "ABSTAIN")
+
+    def test_each_phase_rejects_one_bad_value(self):
+        for key, phase, support in [("1", "TRAIN", (1,6,6,2)), ("3", "CALIBRATION", (2,12,6,1))]:
+            row = self.races[key].rows["6"]
+            original = row["age"]
+            for bad in (None, True, "1", float("nan"), float("inf"), -float("inf"), 10**500):
+                with self.subTest(phase=phase, value=bad):
+                    row["age"] = bad
+                    result = self.audit("age", "interaction")
+                    self.assertEqual(result.support, support)
+                    self.assertEqual(result.exclusions[0][:2], (phase, 1))
+                    self.assertIsNone(result.rank)
+            row["age"] = original
+
+    def test_calibration_roster_identity(self):
+        race = self.races["2"]
+        for changed in (replace(race, roster=race.roster + ("1",)),
+                        replace(race, roster=(" ",) + race.roster[1:]),
+                        replace(race, rows={**race.rows, "unexpected": {"age": 3}}),
+                        replace(race, rows=dict(list(race.rows.items())[:-1]))):
+            self.races["2"] = changed
+            result = self.audit("age")
+            self.assertEqual(result.exclusions, (("CALIBRATION", 0, "ROSTER_MISMATCH", None),))
+            self.assertEqual(result.support[-1], 1)
 
     def test_cohorts(self):
         for ids, target in [(("1","3"),"4"), (("2","2"),"4"), (("2","3"),"3")]:
